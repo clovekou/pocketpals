@@ -57,6 +57,18 @@ recently (with their Google email, visible only to admins) and who is online.
 4. **Anything stored on the player goes in the save** (`store.js` → `newSave` / `normalizeSave`) and gets a
    control on **Admin → Player**.
 
+## Navigation and design system
+- Five tabs: **Home** (closes any screen), **Pokémon**, **Explore** (the big middle button), **Bag** (sub-tabs Items · Shop) and
+  **Profile** (sub-tabs Trainer · Friends · Settings). Nothing was removed: the Shop moved into the Bag tab and Friends and
+  Settings into Profile. Tab names are in Game settings → Interface.
+- The header: tap your profile for the Profile tab, the coin or gem pill for the Shop, and the flag for Quests (a red number
+  means rewards are ready to claim).
+- Profile → Trainer is the trainer card: level, EXP to the next level, coins and gems, and stats (caught, seen, explores,
+  dungeons cleared), with links to Quests and the Pokédex.
+- Styles use the design tokens at the top of `css/base.css`: a type scale (`--fs-2xs` … `--fs-3xl`), spacing (`--sp-1` …
+  `--sp-8`, a 4-px grid), corner radii (`--r-xs` … `--r-xl`, `--r-pill`), shadows, motion (`--ease`, `--dur-fast/--dur/--dur-slow`)
+  and `--tap` (44 px). Use them instead of raw numbers. Animations are switched off for players who ask for reduced motion.
+
 ## Admin dashboard
 - **Overview**: live player stats, needs, quick adjustments (+coins, +gems, fill needs, level up, clear cooldowns, fast time).
 - **Player**: edit the save directly (profile, needs, bag, quest progress) or start a new player.

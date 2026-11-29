@@ -22,6 +22,7 @@ PP.ICONS = {
   candy: '<rect x="8" y="8" width="8" height="8" rx="4"/><path d="M8 12L4 9v6zM16 12l4-3v6z"/>',
   egg: '<path d="M12 3c3.5 0 6.5 5 6.5 10a6.5 6.5 0 0 1-13 0C5.5 8 8.5 3 12 3z"/>',
   box: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>',
+  home: '<path d="M4 10.5L12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/>',
   pin: '<path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/>',
   flag: '<path d="M5.5 21V4M5.5 4H17l-2.2 4 2.2 4H5.5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',

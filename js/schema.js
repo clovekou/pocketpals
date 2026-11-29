@@ -29,9 +29,12 @@ PP.SCHEMA = {
   version: 1,
   // Bump this when new default rows are added (e.g. a rebuilt item catalogue). Saved game data from
   // an older version gets the new rows merged in; rows the admin already has are left alone.
-  contentVersion: 35,
+  contentVersion: 36,
   // One-time changes to rows of older saved data (e.g. retiring areas that were replaced).
   rowUpdates: [
+    // five-tab navigation: the Shop is inside the Bag tab, Friends inside Profile
+    { v: 36, collection: 'tutorial', ids: ['shop'], set: { target: 'tab-bag', text: 'Your Bag holds your items, and its Shop tab sells all kinds of useful things. Spend your coins wisely!' } },
+    { v: 36, collection: 'tutorial', ids: ['profile'], set: { target: 'tab-profile', text: 'And this is you, {name}! Your Profile has your trainer card, friends and settings.' } },
     { v: 5, collection: 'locations', ids: ['meadow', 'woods', 'hollow'], set: { enabled: false } },
     // areas now open as the story reaches them, instead of by level and visits
     { v: 7, collection: 'locations', ids: ['fernway-trail', 'brookhaven', 'willowbank-path', 'mossglow-woods', 'bloomhaven'], set: { unlockLevel: 1, reqAreas: [] } },
@@ -137,6 +140,7 @@ PP.SCHEMA = {
       { key: 'partnerExpShare', label: 'Care EXP the partner also gets', type: 'int', min: 0, max: 500, def: 100, suffix: '%', help: 'Care actions, items and explores give trainer EXP; the partner Pokémon gets this share as its own EXP.' },
       { key: 'petScale', label: 'Pokémon size on screen', type: 'number', min: 1, max: 8, step: 0.5, def: 3.5, suffix: '× pixels', help: 'Each sprite pixel is drawn this many screen pixels wide. Each Pokémon can also have its own size.' },
       { key: 'petGround', label: 'Where it stands', type: 'int', min: 30, max: 95, def: 66, suffix: '% down', help: 'Height of its feet in the play area.' },
+      { key: 'nameplateOn', label: 'Name plate under your main Pokémon', type: 'bool', def: true, help: 'Its name and level, on a small label under its feet.' },
       { key: 'mainMarker', label: 'Marker above your main Pokémon', type: 'bool', def: true, help: 'A small gold triangle so players know which one is their main.' },
       { key: 'buddiesOn', label: 'Show the rest of the team on the home screen', type: 'bool', def: true, help: 'Your other team Pokémon play further back: they walk, nap and chat with each other.' },
       { key: 'buddyScale', label: 'Team size on screen', type: 'int', min: 30, max: 100, def: 55, suffix: '% of the main', help: 'Smaller looks further away.' },
@@ -214,11 +218,13 @@ PP.SCHEMA = {
       { key: 'wildLabel', label: 'Label above the wild areas', type: 'text', def: 'Gen 1', max: 20, help: 'Shown as a tab above Explore → Wild battles. Leave empty to hide it.' },
       { key: 'exploreOpen', label: 'Exploring open', type: 'bool', def: true },
       { key: 'shopOpen', label: 'Shop open', type: 'bool', def: true },
+      { key: 'tabHome', label: 'Tab name: Home', type: 'text', def: 'Home', max: 12 },
       { key: 'tabBag', label: 'Tab name: Bag', type: 'text', def: 'Bag', max: 12 },
       { key: 'tabPals', label: 'Tab name: Pokemon', type: 'text', def: 'Pokemon', max: 12 },
       { key: 'tabExplore', label: 'Tab name: Explore', type: 'text', def: 'Explore', max: 12 },
       { key: 'tabParty', label: 'Tab name: Friends', type: 'text', def: 'Friends', max: 12 },
       { key: 'tabShop', label: 'Tab name: Shop', type: 'text', def: 'Shop', max: 12 },
+      { key: 'tabProfile', label: 'Tab name: Profile', type: 'text', def: 'Profile', max: 12 },
     ] },
     { id: 'system', label: 'System', icon: 'database', desc: 'Housekeeping.', fields: [
       { key: 'logLimit', label: 'Activity log keeps', type: 'int', min: 20, max: 5000, def: 500, suffix: 'entries' },
@@ -287,7 +293,7 @@ PP.SCHEMA = {
       fields: [
         { key: 'id', label: 'ID', type: 'id' },
         { key: 'enabled', label: 'Shown', type: 'bool', def: true },
-        { key: 'target', label: 'Highlight', type: 'select', def: 'none', options: [['none', 'Nothing (just talk)'], ['profile', 'Profile card'], ['wallet', 'Coins & gems'], ['needs', 'Needs bars'], ['care', 'Care button'], ['pet', 'Your Pokémon'], ['area', 'Area card'], ['quest', 'Quest card'], ['tab-bag', 'Bag tab'], ['tab-pals', 'Pokemon tab'], ['tab-explore', 'Explore tab'], ['tab-party', 'Friends tab'], ['tab-shop', 'Shop tab']] },
+        { key: 'target', label: 'Highlight', type: 'select', def: 'none', options: [['none', 'Nothing (just talk)'], ['profile', 'Profile card'], ['wallet', 'Coins & gems'], ['needs', 'Needs bars'], ['care', 'Care button'], ['pet', 'Your Pokémon'], ['area', 'Area card'], ['quest', 'Quest card'], ['quests', 'Quests button'], ['tab-home', 'Home tab'], ['tab-pals', 'Pokemon tab'], ['tab-explore', 'Explore tab'], ['tab-bag', 'Bag tab (and Shop)'], ['tab-profile', 'Profile tab (Friends, Settings)'], ['tab-party', 'Friends (Profile tab)'], ['tab-shop', 'Shop (Bag tab)']] },
         { key: 'text', label: 'What the Professor says', type: 'textarea', def: '', max: 300 },
       ],
       rows: [
@@ -296,9 +302,9 @@ PP.SCHEMA = {
         { id: 'care', enabled: true, target: 'care', text: 'Tap Care to feed, play with, wash or rest {pokemon}. Each action needs a short break before you can use it again.' },
         { id: 'quest', enabled: true, target: 'quest', text: 'Quests give you goals. Finish one, then claim your reward here.' },
         { id: 'explore', enabled: true, target: 'tab-explore', text: 'Explore takes you to new areas, where you can find coins, gems and items.' },
-        { id: 'shop', enabled: true, target: 'tab-shop', text: 'The Shop sells all kinds of useful items. Spend your coins wisely!' },
+        { id: 'shop', enabled: true, target: 'tab-bag', text: 'Your Bag holds your items, and its Shop tab sells all kinds of useful things. Spend your coins wisely!' },
         { id: 'pc', enabled: true, target: 'tab-pals', text: 'Every Pokémon you own is kept in your PC box here. You can choose your partner and your profile icon.' },
-        { id: 'profile', enabled: true, target: 'profile', text: 'And this is you, {name}! Tap your profile any time to change your name or icon.' },
+        { id: 'profile', enabled: true, target: 'tab-profile', text: 'And this is you, {name}! Your Profile has your trainer card, friends and settings.' },
       ],
     },
 

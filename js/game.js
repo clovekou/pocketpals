@@ -35,12 +35,21 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   const sig = {};               // last-rendered signatures, so cards only re-render when they change
 
   const TABS = [
-    { id: 'bag', icon: 'bag', label: 'tabBag' },
+    { id: 'home', icon: 'home', label: 'tabHome' },
     { id: 'pals', icon: 'pokeball', label: 'tabPals' },
     { id: 'explore', icon: 'compass', label: 'tabExplore', center: true },
-    { id: 'party', icon: 'users', label: 'tabParty' },
-    { id: 'shop', icon: 'cart', label: 'tabShop' },
+    { id: 'bag', icon: 'bag', label: 'tabBag' },
+    { id: 'profile', icon: 'user', label: 'tabProfile' },
   ];
+  // which tab lights up for each screen: the Shop lives in the Bag tab, Friends and Settings in Profile
+  const TAB_OF = { pals: 'pals', explore: 'explore', bag: 'bag', shop: 'bag', profile: 'profile', party: 'profile', settings: 'profile' };
+  // screens that share one tab show sub-tabs at the top: [kind, label]
+  const GROUPS = {
+    bag: () => [['bag', 'Items', 'bag'], ['shop', data.settings.tabShop, 'cart']],
+    profile: () => [['profile', 'Trainer', 'user'], ['party', data.settings.tabParty, 'users'], ['settings', 'Settings', 'sliders']],
+  };
+  const groupOf = kind => (kind === 'bag' || kind === 'shop' ? 'bag' : kind === 'profile' || kind === 'party' || kind === 'settings' ? 'profile' : null);
+  const lightTab = kind => document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.tab === (TAB_OF[kind] || 'home')));
   const needOf = id => data.needs.find(n => n.id === id);
   const itemOf = id => data.items.find(i => i.id === id);
   const locOf = id => data.locations.find(l => l.id === id);
@@ -792,7 +801,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   // ---------------- rendering: structure ----------------
   function renderShell() {
     const s = data.settings;
-    $('settingsBtn').innerHTML = I('sliders');
+    $('questBtn').innerHTML = I('flag') + '<span class="icon-badge tnum" id="questBadge" hidden></span>';
     $('sheetClose').innerHTML = I('close');
     document.querySelector('#coinPill .pill-ic').innerHTML = I('coin');
     document.querySelector('#gemPill .pill-ic').innerHTML = I('gem');
@@ -814,10 +823,13 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         </button>`).join('')}</div>`;
     setCare(careOpen);
     $('tabbar').innerHTML = TABS.map(t => {
-      const closed = (t.id === 'explore' && !s.exploreOpen) || (t.id === 'shop' && !s.shopOpen);
-      return `<button class="tab${t.center ? ' center' : ''}${closed ? ' closed' : ''}" data-do="sheet" data-kind="${t.id}">
+      const closed = t.id === 'explore' && !s.exploreOpen;
+      const act = t.id === 'home' ? 'data-do="home"' : `data-do="sheet" data-kind="${t.id}"`;
+      return `<button class="tab${t.center ? ' center' : ''}${closed ? ' closed' : ''}" ${act} data-tab="${t.id}" aria-label="${esc(s[t.label])}">
         ${t.center ? `<span class="tab-fab">${I(t.icon)}</span>` : I(t.icon)}<span>${esc(s[t.label])}</span></button>`;
     }).join('');
+    lightTab(sheetKind);
+    updateFriendsBadge();
     $('banner').hidden = !s.announcement.trim();
     $('banner').innerHTML = I('megaphone') + `<span>${esc(s.announcement)}</span>`;
     $('locCard').hidden = !s.showLocation;
@@ -994,8 +1006,25 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       petCtx.fillStyle = '#ffcf3f'; petCtx.strokeStyle = 'rgba(60,40,0,.55)'; petCtx.lineWidth = 2; petCtx.lineJoin = 'round';
       petCtx.shadowColor = 'rgba(0,0,0,.25)'; petCtx.shadowBlur = 4; petCtx.fill(); petCtx.shadowBlur = 0; petCtx.stroke();
     }
+    if (s.nameplateOn && !talking) drawNameplate(x, y, H);
     if (P.act && (P.act.loop ? at > P.act.dur : done)) P.act = null;
     placeReact(t, x, y, box.h * scale, W);
+  }
+  /** a soft name plate under the main Pokémon: its name and level */
+  function drawNameplate(x, y, H) {
+    const e = partnerEntry(); if (!e) return;
+    const name = labelOf(e), lv = `Lv ${e.level}`, g = petCtx;
+    g.save();
+    g.font = '700 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    const nw = g.measureText(name).width; g.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    const lw = g.measureText(lv).width, w = nw + lw + 26, h = 22, px = x - w / 2, py = Math.min(y + 10, H - h - 6);
+    g.fillStyle = 'rgba(14, 20, 38, .58)';
+    g.beginPath(); if (g.roundRect) g.roundRect(px, py, w, h, h / 2); else g.rect(px, py, w, h); g.fill();
+    g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.font = '700 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    g.fillText(name, px + 10, py + h / 2 + .5);
+    g.fillStyle = '#ffd34d'; g.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    g.fillText(lv, px + 16 + nw, py + h / 2 + .5);
+    g.restore();
   }
   // ---------------- the rest of the team, playing further back ----------------
   const BUD = {};                       // uid → { x, y, tx, ty, dir, mode: idle|walk|sleep|chat, until, with, bubble, hop }
@@ -1469,8 +1498,8 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   }
   // spotlight on the part of the screen being explained
   const TARGETS = { profile: '.profile', wallet: '.wallet', needs: '#needs', care: '.act-toggle', area: '#locCard', quest: '#questCard',
-    'tab-bag': '.tab[data-kind="bag"]', 'tab-pals': '.tab[data-kind="pals"]', 'tab-explore': '.tab[data-kind="explore"]',
-    'tab-party': '.tab[data-kind="party"]', 'tab-shop': '.tab[data-kind="shop"]' };
+    'tab-home': '.tab[data-tab="home"]', 'tab-bag': '.tab[data-tab="bag"]', 'tab-pals': '.tab[data-tab="pals"]', 'tab-explore': '.tab[data-tab="explore"]',
+    'tab-profile': '.tab[data-tab="profile"]', 'tab-party': '.tab[data-tab="profile"]', 'tab-shop': '.tab[data-tab="bag"]', quests: '#questBtn' };
   function targetRect(t) {
     const app = $('app').getBoundingClientRect();
     if (t === 'pet') {
@@ -1496,7 +1525,12 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   }
 
   // ---------------- rendering: values (every second) ----------------
+  function updateQuestBadge() {
+    const b = $('questBadge'); if (!b) return;
+    const n = readyQuests().length; b.textContent = n > 9 ? '9+' : n; b.hidden = !n;
+  }
   function update() {
+    updateQuestBadge();
     if (SO.on) updateFriendsBadge();
     const s = data.settings, t = Date.now();
     $('pName').textContent = save.name;
@@ -1574,7 +1608,8 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
 
   // ---------------- sheets ----------------
   const priceTag = (n, cur) => `<span class="price tnum${cur === 'gems' ? ' gem' : ''}">${I(cur === 'gems' ? 'gem' : 'coin')}${fmt(n)}</span>`;
-  const empty = (icon, title, text) => `<div class="empty">${I(icon)}<b>${esc(title)}</b>${esc(text)}</div>`;
+  /** an empty state: icon, a title, a line of help and (optionally) one action { label, kind } that opens a screen */
+  const empty = (icon, title, text, act) => `<div class="empty"><span class="empty-ic">${I(icon)}</span><b>${esc(title)}</b>${text ? `<span>${esc(text)}</span>` : ''}${act ? `<button class="btn btn-primary btn-sm" data-do="sheet" data-kind="${esc(act.kind)}">${esc(act.label)}</button>` : ''}</div>`;
   const itemColor = it => (needOf(it.effectNeed) || {}).color || 'var(--text-3)';
   /** an item's picture if it has one, otherwise its line icon */
   const itemPic = it => it.image ? `<img class="pix" src="${esc(encodeURI(it.image))}" alt="" loading="lazy" decoding="async">` : I(it.icon);
@@ -1620,7 +1655,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
             ${evoItemIds().has(it.id) || it.id === 'rare-candy' ? `<button class="btn btn-primary btn-sm" data-do="bag-on" data-id="${esc(it.id)}" data-mode="use">Use on…</button>` : ''}
             ${holdable(it) ? `<button class="btn btn-sm" data-do="bag-on" data-id="${esc(it.id)}" data-mode="give">Give</button>` : ''}
             ${it.sell > 0 ? `<button class="btn btn-sm" data-do="sell" data-id="${esc(it.id)}">Sell ${fmt(it.sell)}</button>` : ''}
-          </div></div>${bagPick && bagPick.id === it.id ? bagPickHTML(it) : ''}`).join('') : empty('bag', 'Your bag is empty', 'Buy things in the shop or find them while exploring.') };
+          </div></div>${bagPick && bagPick.id === it.id ? bagPickHTML(it) : ''}`).join('') : empty('bag', 'Your bag is empty', 'Buy things in the shop or find them while exploring.', data.settings.shopOpen ? { label: `Visit the ${data.settings.tabShop}`, kind: 'shop' } : null) };
     },
     shop() {
       if (!data.settings.shopOpen) return { title: data.settings.tabShop, body: empty('cart', 'The shop is closed', 'Check back later.') };
@@ -1803,6 +1838,38 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       if (friendView && SO.friend(friendView)) return { title, body: friendPageHTML(SO.friend(friendView)) };
       friendView = null;
       return { title, body: friendsListHTML() };
+    },
+    profile() {
+      const s = data.settings, max = save.level >= s.maxLevel, need = S.expNeed(save.level, data), have = Math.min(save.exp, need);
+      const av = avatarSpecies(), pic = av && PP.Sprite.portrait(av.folder);
+      const days = Math.max(1, Math.floor((Date.now() - save.createdAt) / 864e5) + 1);
+      const clears = Object.values(save.dungeons || {}).reduce((a, g) => a + (g.clears || 0), 0);
+      const ready = readyQuests().length;
+      const tile = (ic, n, label, c) => `<div class="stat-tile" style="--c:${c}">${I(ic)}<b class="tnum">${fmt(n)}</b><span>${label}</span></div>`;
+      return { title: s.tabProfile, body: `
+        <section class="trainer-card">
+          <div class="tc-top">
+            <span class="tc-avatar">${pic ? `<img src="${esc(pic)}" alt="">` : I('user')}</span>
+            <div class="tc-who"><b>${esc(save.name)}</b><span>Trainer for ${days} day${days === 1 ? '' : 's'}</span></div>
+            <span class="tc-level"><small>Lv</small><b class="tnum">${save.level}</b></span>
+          </div>
+          <div class="tc-exp">
+            <div class="bar"><i style="width:${max ? 100 : have / need * 100}%"></i></div>
+            <div class="tc-exp-row tnum"><span>${max ? 'Max level reached' : `${fmt(have)} / ${fmt(need)} EXP`}</span>${max ? '' : `<span>${fmt(need - have)} to Lv ${save.level + 1}</span>`}</div>
+          </div>
+          <div class="tc-wallet"><span>${I('coin')}<b class="tnum">${fmt(save.coins)}</b> ${esc(coinName())}</span><span>${I('gem')}<b class="tnum">${fmt(save.gems)}</b> ${esc(gemName())}</span></div>
+        </section>
+        <div class="stat-grid">
+          ${tile('pokeball', Object.keys(save.dex.caught).length, 'Caught', '#e5484d')}
+          ${tile('search', Object.keys(save.dex.seen).length, 'Seen', '#2f86eb')}
+          ${tile('compass', save.stats.explores, 'Explores', '#2f9e6b')}
+          ${tile('flag', clears, 'Dungeons cleared', '#e9a100')}
+        </div>
+        <button class="row row-link" data-do="sheet" data-kind="quests"><span class="row-ic" style="--c:var(--gold)">${I('flag')}</span>
+          <div class="row-main"><div class="row-title">Quests</div><div class="row-sub">${ready ? `${ready} reward${ready === 1 ? '' : 's'} ready to claim` : 'Daily goals, exploring and achievements'}</div></div>
+          ${ready ? `<span class="tab-dot">${ready}</span>` : ''}${I('chevron')}</button>
+        <button class="row row-link" data-do="sheet" data-kind="pals"><span class="row-ic" style="--c:#e5484d">${I('pokeball')}</span>
+          <div class="row-main"><div class="row-title">Pokémon & Pokédex</div><div class="row-sub">${save.box.length} Pokémon in your PC box</div></div>${I('chevron')}</button>` };
     },
     settings() {
       const icon = (avatarSpecies() || {}).id, owned = [...new Set(save.box.map(b => b.species))].map(speciesOf).filter(Boolean);
@@ -2080,7 +2147,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   }
   let firstSocial = true;
   function updateFriendsBadge() {
-    const tab = document.querySelector('.tab[data-kind="party"]'); if (!tab) return;
+    const tab = document.querySelector('.tab[data-tab="profile"]'); if (!tab) return;
     let b = tab.querySelector('.tab-badge'); const n = friendAlerts();
     if (!b) { b = document.createElement('span'); b.className = 'tab-badge'; tab.appendChild(b); }
     b.textContent = n > 9 ? '9+' : n; b.hidden = !n;
@@ -2377,18 +2444,21 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (kind === 'shop' && !data.settings.shopOpen) return toast('The shop is closed right now');
     if (kind === 'starter') data.pokemon.filter(p => p.starter).forEach(p => PP.Sprite.preload(p.folder, ['Idle', 'Hop']));
     if (kind === 'quests' && sheetKind !== 'quests') questTab = null;    // open on the tab with something to claim
+    if (sheetKind === 'party' && kind !== 'party') closeChat();
+    const fresh = sheetKind !== kind && groupOf(sheetKind) !== groupOf(kind) || !groupOf(kind);
     sheetKind = kind; $('sheet').hidden = false;
+    if (fresh) $('sheetBody').scrollTop = 0;
     $('sheet').classList.toggle('locked', kind === 'starter');
     $('sheetClose').hidden = kind === 'starter';
     renderSheet();
-    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.kind === kind));
+    lightTab(kind);
   }
   /** close the open sheet; the starter screen only closes once a Pokémon is chosen (force) */
   function closeSheet(force) {
     if (sheetKind === 'starter' && force !== true) return;
     if (sheetKind === 'party') closeChat();
     sheetKind = null; $('sheet').hidden = true; $('sheet').classList.remove('locked');
-    document.querySelectorAll('.tab').forEach(t => t.classList.remove('on'));
+    lightTab(null);
   }
   function renderSheet() {
     if (!sheetKind || !SHEETS[sheetKind]) return;
@@ -2397,7 +2467,11 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (a && (a.id === 'nameInput' || a.id === 'petNameInput' || a.id === 'nickInput' || a.id === 'resetName')) return;   // don't wipe what's being typed
     if (sheetKind === 'party' && a && (a.id === 'chatInput' || a.id === 'friendSearch')) return;
     if (sheetKind === 'shop' && a && a.id === 'shopSearch' && $('shopGrid')) { refreshShop(); return; }
-    const v = SHEETS[sheetKind]();
+    const v = SHEETS[sheetKind](), g = groupOf(sheetKind);
+    if (g) {                                            // Bag → Items / Shop, Profile → Trainer / Friends / Settings
+      v.title = g === 'bag' ? data.settings.tabBag : data.settings.tabProfile;
+      v.body = `<div class="seg sub-tabs" role="tablist">${GROUPS[g]().map(([k, label, ic]) => `<button class="seg-btn${k === sheetKind ? ' on' : ''}" role="tab" aria-selected="${k === sheetKind}" data-do="sheet" data-kind="${k}">${I(ic)}${esc(label)}${k === 'party' && friendAlerts() ? `<span class="tab-dot">${friendAlerts()}</span>` : ''}</button>`).join('')}</div>` + v.body;
+    }
     $('sheetTitle').textContent = v.title;
     body.innerHTML = v.body;
     body.scrollTop = scroll;
@@ -2413,9 +2487,13 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   }
 
   // ---------------- toasts ----------------
-  function toast(text) {
+  const WARN = /^(not enough|locked|wait |the .*closed|exploring is closed|your team can|no |can.t|you can.t|this dungeon is closed|choose|pick)/i;
+  function toast(text, kind) {
+    kind = kind || (WARN.test(text) ? 'warn' : /!$/.test(text) ? 'good' : 'info');
     const box = $('toasts'), el = document.createElement('div');
-    el.className = 'toast'; el.textContent = text;
+    el.className = `toast ${kind}`; el.setAttribute('role', kind === 'warn' ? 'alert' : 'status');
+    el.innerHTML = (kind === 'info' ? '' : I(kind === 'warn' ? 'lock' : 'check')) + `<span>${esc(text)}</span>`;
+    if (kind === 'warn') PP.Audio.sfx('click');
     box.appendChild(el);
     while (box.children.length > 3) box.firstChild.remove();
     setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 260); }, 2200);
@@ -2477,6 +2555,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'take-held': takeHeld(id); renderSheet(); break;
       case 'walk-leave': if (walk && !walk.done && confirm('Head back now? You won’t get this trip’s rewards.')) { S.log('explore', `Left ${walk.l.name} early`); endWalk(true); } break;
       case 'walk-close': endWalk(true); break;
+      case 'home': closeSheet(); break;
       case 'center-heal': centerHeal(); break;
       case 'install': installApp(); break;
       case 'dun-go': startDungeon(dunOf(id)); break;

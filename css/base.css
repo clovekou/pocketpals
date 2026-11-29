@@ -25,6 +25,23 @@
   --r-lg: 20px;
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  /* ---- design tokens: use these instead of raw numbers ---- */
+  /* type scale */
+  --fs-2xs: 10.5px; --fs-xs: 11.5px; --fs-sm: 13px; --fs-md: 14.5px; --fs-lg: 17px; --fs-xl: 20px; --fs-2xl: 26px; --fs-3xl: 32px;
+  --fw-medium: 600; --fw-bold: 700; --fw-heavy: 800;
+  /* spacing (4-px grid) */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px;
+  /* corner radius */
+  --r-xs: 6px; --r-xl: 28px; --r-pill: 999px;
+  /* elevation */
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, .06);
+  /* motion: quick and soft; everything respects prefers-reduced-motion */
+  --ease: cubic-bezier(.2, .8, .2, 1); --ease-spring: cubic-bezier(.3, 1.5, .5, 1);
+  --dur-fast: 120ms; --dur: 200ms; --dur-slow: 320ms;
+  /* touch: the smallest comfortable tap target */
+  --tap: 44px;
+  /* semantic colours */
+  --info: var(--accent); --success: var(--good); --danger: var(--bad);
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -59,7 +76,7 @@ body {
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; background: none; border: 0; padding: 0; }
 button:disabled { cursor: not-allowed; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-xs); }
 h1, h2, h3, p { margin: 0; }
 .num, .tnum { font-variant-numeric: tabular-nums; }
 
@@ -67,19 +84,20 @@ h1, h2, h3, p { margin: 0; }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  height: 34px; padding: 0 14px; border-radius: var(--r-sm); font-size: 13px; font-weight: 600;
+  height: 40px; padding: 0 var(--sp-4); border-radius: var(--r-sm); font-size: var(--fs-sm); font-weight: var(--fw-bold);
   background: var(--surface-2); border: 1px solid var(--border); color: var(--text); white-space: nowrap;
-  transition: background .15s, border-color .15s, opacity .15s, transform .1s;
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), opacity var(--dur), transform var(--dur-fast) var(--ease);
 }
 .btn:hover:not(:disabled) { border-color: var(--border-strong); }
-.btn:active:not(:disabled) { transform: scale(.97); }
+.btn:active:not(:disabled) { transform: scale(.96); }
 .btn:disabled { opacity: .45; }
 .btn .ic { width: 16px; height: 16px; }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .btn-primary:hover:not(:disabled) { border-color: var(--accent); filter: brightness(1.05); }
 .btn-danger { color: var(--bad); }
 .btn-danger:hover:not(:disabled) { border-color: var(--bad); }
-.btn-sm { height: 28px; padding: 0 10px; font-size: 12px; }
+.btn-sm { height: 34px; padding: 0 var(--sp-3); font-size: var(--fs-xs); position: relative; }
+.btn-sm::after { content: ""; position: absolute; inset: -5px 0; }      /* a taller tap area than it looks */
 
 .bar { height: 6px; border-radius: 99px; background: var(--track); overflow: hidden; }
 .bar > i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--c, var(--accent)); transition: width .4s ease; }
@@ -139,3 +157,8 @@ body > .update-bar { position: fixed; max-width: 520px; margin: 0 auto; }
 .update-go { height: 34px; padding: 0 14px; border-radius: 11px; border: 0; background: #ffd34d; color: #3a2400; font: inherit; font-weight: 750; font-size: 13.5px; cursor: pointer; }
 .update-go:disabled { opacity: .7; }
 @media (prefers-reduced-motion: reduce) { .update-bar { transition: none; } }
+
+/* ---------- shared feedback ---------- */
+@keyframes pp-pop-in { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes pp-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
