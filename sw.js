@@ -26,7 +26,7 @@ self.addEventListener('install', e => {
       get('./index.html').then(async r => { html = await r.clone().text(); await pages.put('./index.html', r.clone()); await pages.put('./', r); }),
       get('./offline.html').then(r => pages.put('./offline.html', r)),
       get('./manifest.webmanifest').then(r => pages.put('./manifest.webmanifest', r)),
-      ...['icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'icon-32.png'].map(f => get('./assets/icons/' + f).then(r => assets.put('./assets/icons/' + f, r))),
+      ...['icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'icon-32.png', 'icon.svg'].map(f => get('./assets/icons/' + f).then(r => assets.put('./assets/icons/' + f, r))),
     ]);
     const urls = [...new Set([...html.matchAll(/(?:src|href)="([^"]+\?v=\d+)"/g)].map(m => m[1]))];
     await Promise.allSettled(urls.map(u => code.match(u).then(hit => hit || get(u).then(r => code.put(u, r)))));

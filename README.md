@@ -318,6 +318,15 @@ Measured in Chrome at normal speed and with the CPU slowed 6× (a low-end phone)
   failing silently. Another tab's saves are picked up automatically; online saves never let an older copy replace newer progress.
 - Hosting is unchanged (GitHub Pages + Firebase for sign-in and sync); no new dependencies or services.
 
+## Testing
+`tools/qa/qa.py` plays the real game in Chrome with Playwright (development only: `pip install playwright`, then run
+`python3 tools/serve.py 8642` and `python3 tools/qa/qa.py`). It covers the new-player tutorial, returning players, navigation,
+the Pokémon collection, winning and losing wild battles, trainer level-ups, training caps, area unlocks, the shop, items and
+quests, saving and refreshing (also mid-battle and mid-dungeon), offline start-up, the installed-app layout, rotation and
+small-screen scrolling, on iPhone-sized, Android-sized, small-phone, tablet and desktop screens, and checks that every
+picture the data refers to exists and is published. It fails on any JavaScript error, failed request or sideways overflow.
+**It runs in desktop Chrome: real iPhones/Android devices (Safari, notches, touch, the home-screen app) still need a manual check.**
+
 ## Sprite files
 - Only what the game loads is in the repo: each Pokémon's `AnimData.xml`, its 9 animation sheets (Idle, Walk, Sleep, Hop, Eat,
   Nod, Attack, Hurt, Pose) and its portraits. Shadows, offsets, other animations and alternate forms stay on the developer's

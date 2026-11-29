@@ -2949,6 +2949,18 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   requestAnimationFrame(petFrame);
   let ticks = 0;
   setInterval(() => { advance(); update(); idleReact(); if (++ticks % 5 === 0) { persist(); expShareCatchUp(); } }, 1000);
+  // offline: keep this player's own Pokémon (sprites and portraits), the home background and the title-screen faces in the
+  // service worker's picture cache now, so the installed game shows them offline even if they were first loaded before
+  // the service worker was in control (sw.js serves 'pp-assets-v1' first)
+  setTimeout(() => {
+    if (!('caches' in window) || location.protocol !== 'https:' && location.hostname !== 'localhost') return;
+    const urls = new Set(), add = u => u && urls.add(new URL(u, location.href).href);
+    const sprite = sp => { const a = PP.SPRITES && PP.SPRITES[sp.folder]; if (!a) return; ['Idle', 'Walk', 'Hop', 'Eat', 'Sleep', 'Nod', 'Attack', 'Hurt', 'Pose'].forEach(n => { const m = PP.Sprite.anim(sp.folder, n); m && add(m.src); }); add(PP.Sprite.portrait(sp.folder)); };
+    teamEntries().forEach(e => { const sp = speciesOf(e.species); sp && sprite(sp); });
+    data.pokemon.filter(p => p.starter).forEach(sp => add(PP.Sprite.portrait(sp.folder)));
+    const bg = data.backgrounds.find(b => b.id === data.settings.homeBackground); bg && add(encodeURI(bg.image));
+    caches.open('pp-assets-v1').then(c => Promise.all([...urls].map(u => c.match(u).then(hit => hit || c.add(u).catch(() => {}))))).catch(() => {});
+  }, 4000);
   // ask the browser to keep the game's storage (the save) even when the device is short on space
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {}); } catch (e) {}
   // home-screen shortcuts (manifest "shortcuts"): index.html?open=explore opens that screen once the game is ready
