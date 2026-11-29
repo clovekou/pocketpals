@@ -175,7 +175,7 @@
   function newSave(d) {
     const s = d.settings, t = Date.now();
     return {
-      v: 1, name: s.defaultName, level: s.startLevel, exp: 0, coins: s.startCoins, gems: s.startGems,
+      v: SAVE_VERSION, name: s.defaultName, level: s.startLevel, exp: 0, coins: s.startCoins, gems: s.startGems,
       needs: Object.fromEntries(d.needs.map(n => [n.id, n.start])),
       inventory: {}, quests: {}, counters: {}, cooldowns: {},
       location: (d.locations[0] || {}).id || '',
@@ -205,11 +205,35 @@
     if (round) n = Math.round(n);
     return Math.max(lo, Math.min(hi, n));
   }
+  // ---------- save versions and migrations ----------
+  // The save carries a version. A save from older code is upgraded step by step (oldest first) before it's cleaned up,
+  // and a copy of it is kept first ('pp2.save.pre-v<N>'). Fields this code doesn't know are carried through untouched,
+  // so a tab still running older (cached) code can never strip what newer code added.
+  const SAVE_VERSION = 2;
+  const SAVE_MIGRATIONS = [
+    { v: 2, what: 'each Pokémon has its own level (very old saves shared the player’s); a team always exists', up(raw) {
+      const s = Object.assign({}, raw);
+      if (Array.isArray(s.box)) s.box = s.box.map(e => (e && e.level == null ? Object.assign({}, e, { level: Number(s.level) || 5 }) : e));
+      if ((!Array.isArray(s.team) || !s.team.length) && s.partner) s.team = [s.partner];
+      return s;
+    } },
+  ];
+  let saveIsNewer = false;
+  function migrateSave(raw) {
+    const from = Number(raw.v) || 1;
+    saveIsNewer = from > SAVE_VERSION;
+    if (from >= SAVE_VERSION) return raw;
+    try { const k = 'pp2.save.pre-v' + SAVE_VERSION; if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify(raw)); } catch (e) {}
+    return SAVE_MIGRATIONS.filter(m => m.v > from).sort((a, b) => a.v - b.v).reduce((s, m) => m.up(s), raw);
+  }
+  // the fields normalizeSave builds; anything else in a save is kept as it is
+  const KNOWN_ENTRY = new Set(['uid', 'species', 'nickname', 'since', 'level', 'exp', 'caughtAt', 'friendship', 'held', 'hp', 'shiny']);
   function normalizeSave(raw, d) {
     const base = newSave(d);
     if (!raw || typeof raw !== 'object') return base;
+    raw = migrateSave(raw);
     const s = d.settings, out = {};
-    out.v = 1;
+    out.v = Math.max(SAVE_VERSION, Number(raw.v) || 1);          // never lower a newer save's version
     out.name = String(raw.name == null ? base.name : raw.name).slice(0, 20).trim() || base.name;
     out.level = num(raw.level, 1, 999, base.level, true);        // never lowered, even above the level cap
     out.exp = num(raw.exp, 0, 1e12, 0, true);
@@ -233,13 +257,14 @@
     const rawBox = Array.isArray(raw.box) ? raw.box : (raw.pet ? [{ uid: 'p1', species: raw.pet, nickname: raw.petName, since: raw.petSince }] : []);
     const uids = new Set();
     out.box = rawBox.filter(e => e && known(e.species)).map((e, i) => {
+      const extra = Object.fromEntries(Object.entries(e).filter(([k]) => !KNOWN_ENTRY.has(k)));      // fields from newer code
       let uid = String(e.uid || 'p' + (i + 1)).replace(/[^\w-]/g, '').slice(0, 24) || 'p' + (i + 1);
       while (uids.has(uid)) uid += 'x';
       uids.add(uid);
       const sp = d.pokemon.find(p => p.id === e.species);
       const level = num(e.level != null ? e.level : raw.level, 1, 100, 5, true);      // older saves shared one level
       const exp = Math.max(num(e.exp, 0, 1e9, 0, true), expForLevel(sp && sp.growth, level));
-      return { uid, species: e.species, nickname: String(e.nickname || '').slice(0, 16).trim(), since: Number(e.since) || Date.now(),
+      return { ...extra, uid, species: e.species, nickname: String(e.nickname || '').slice(0, 16).trim(), since: Number(e.since) || Date.now(),
         level: levelForExp(sp && sp.growth, exp), exp, caughtAt: String(e.caughtAt || '').slice(0, 40),
         friendship: num(e.friendship, 0, 255, 70, true), held: d.items.some(it => it.id === e.held) ? e.held : '',
         hp: e.hp == null || e.hp === '' ? null : num(e.hp, 0, 9999, 0, true),      // null = full HP
@@ -293,6 +318,8 @@
     });
     out.createdAt = Number(raw.createdAt) || base.createdAt;
     out.lastTick = Number(raw.lastTick) || base.lastTick;
+    // carry through anything this version doesn't know (written by newer code), untouched
+    Object.keys(raw).forEach(k => { if (!(k in out)) out[k] = raw[k]; });
     return out;
   }
 
@@ -332,9 +359,15 @@
       return normalizeSave(raw, d);
     },
     rawSave() { return read(KEYS.save); },
+    /** true when the save was written by a newer version of the game than this one (the player should refresh) */
+    saveIsNewer: () => saveIsNewer,
+    SAVE_VERSION,
     /** writes the save; every 10 minutes a second copy is kept as a backup (only from a save that was read back fine) */
     writeSave(s) {
-      const ok = write(KEYS.save, s);
+      let ok = write(KEYS.save, s);
+      if (!ok) {                                   // storage full: make room by trimming the activity log, then try again
+        try { const l = read(KEYS.log); if (Array.isArray(l) && l.length > 50) { localStorage.setItem(KEYS.log, JSON.stringify(l.slice(-50))); ok = write(KEYS.save, s); } } catch (e) {}
+      }
       if (ok && Date.now() - lastBak > 10 * 60 * 1000 && s && s.box && s.box.length) {
         lastBak = Date.now(); write(BAK, { at: lastBak, save: s });
       }

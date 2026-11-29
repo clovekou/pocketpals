@@ -83,6 +83,11 @@ window.PP = window.PP || {};
 
   // ---------------- engine ----------------
   let ctx = null, master, musicBus, sfxBus, noise = null;
+  /** one second of white noise for hit sounds, made the first time it's needed (not when sound starts) */
+  function noiseBuf() {
+    if (!noise) { noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const ch = noise.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1; }
+    return noise;
+  }
   let cfg = { sfxOn: true, musicOn: true, musicVol: .45, sfxVol: .7, tracks: {}, cries: true, cryVol: .8, cryDir: '', crySlow: 80 };
   let want = null;          // the track that should be playing
   let cur = null;           // { id, stop() }
@@ -93,12 +98,14 @@ window.PP = window.PP || {};
       const comp = ctx.createDynamicsCompressor();
       master = ctx.createGain(); musicBus = ctx.createGain(); sfxBus = ctx.createGain();
       musicBus.connect(master); sfxBus.connect(master); master.connect(comp); comp.connect(ctx.destination);
-      // a soft room reverb on the music
-      const verb = ctx.createConvolver(), send = ctx.createGain(), len = ctx.sampleRate * 2.4, ir = ctx.createBuffer(2, len, ctx.sampleRate);
-      for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
-      verb.buffer = ir; send.gain.value = .32; musicBus.connect(send); send.connect(verb); verb.connect(master);
-      noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-      const ch = noise.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+      // a soft room reverb on the music, built just after the first tap so that tap answers at once
+      // (it used to take ~200 ms on the main thread: a 2.4 s impulse with a Math.pow per sample, then normalising it)
+      const later = window.requestIdleCallback || (fn => setTimeout(fn, 300));
+      later(() => {
+        const verb = ctx.createConvolver(), send = ctx.createGain(), len = Math.round(ctx.sampleRate * 2.4), ir = ctx.createBuffer(2, len, ctx.sampleRate);
+        for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) { const t = 1 - i / len; d[i] = (Math.random() * 2 - 1) * t * t * t; } }
+        verb.buffer = ir; send.gain.value = .32; musicBus.connect(send); send.connect(verb); verb.connect(master);   // same sound as before
+      });
       levels();
     }
     if (ctx.state === 'suspended' && !document.hidden) ctx.resume();
@@ -197,7 +204,7 @@ window.PP = window.PP || {};
   }
   function hit(bus, t, o) {
     const src = ctx.createBufferSource(), g = ctx.createGain(), f = ctx.createBiquadFilter();
-    src.buffer = noise; f.type = o.type || 'highpass'; f.frequency.value = o.freq || 1000;
+    src.buffer = noiseBuf(); f.type = o.type || 'highpass'; f.frequency.value = o.freq || 1000;
     g.gain.setValueAtTime(o.vol || .3, t); g.gain.exponentialRampToValueAtTime(0.0001, t + (o.dur || .1));
     src.connect(f); f.connect(g); g.connect(bus); src.start(t); src.stop(t + (o.dur || .1) + .02);
   }

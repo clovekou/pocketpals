@@ -73,7 +73,15 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     });
     return mins;
   }
-  const persist = () => S.writeSave(save);
+  // saving: a failure (device storage full) is told to the player, at most once a minute
+  let saveWarned = 0;
+  const persist = () => {
+    const ok = S.writeSave(save);
+    if (!ok && Date.now() - saveWarned > 60000) { saveWarned = Date.now(); toast('Couldn’t save: this device’s storage is full. Free some space, or download a backup in Profile → Settings.', 'warn'); }
+    return ok;
+  };
+  // a save written by a newer version of the game: ask for a refresh (this tab keeps everything it doesn't understand)
+  if (S.saveIsNewer && S.saveIsNewer() && PP.Update) setTimeout(() => PP.Update.show(), 1500);
 
   // ---------------- progress ----------------
   /** trainer EXP; the partner Pokémon gets its share (Game settings → Pokémon) as its own EXP */
@@ -1064,10 +1072,17 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   let starterPick = null;
   // size a canvas's pixels to its box. The box must come from CSS/inline style, never from the
   // canvas's own pixel size, or the canvas would grow every frame.
+  // canvas sizes come from a ResizeObserver, so the animation loops never force a layout by measuring every frame
+  const canvasSize = new WeakMap();
+  const sizeWatch = window.ResizeObserver ? new ResizeObserver(list => list.forEach(en => {
+    const r = en.target.getBoundingClientRect(); canvasSize.set(en.target, { width: r.width, height: r.height });
+  })) : null;
   function fitCanvas(cv) {
     const dpr = window.devicePixelRatio || 1;
     if (!cv.style.width) { cv.style.width = '100%'; cv.style.height = cv.dataset.h || '100%'; }
-    const r = (cv.dataset.h ? cv : cv.parentElement).getBoundingClientRect();
+    const box = cv.dataset.h ? cv : cv.parentElement;
+    let r = sizeWatch && canvasSize.get(box);
+    if (!r) { r = box.getBoundingClientRect(); if (sizeWatch) { canvasSize.set(box, { width: r.width, height: r.height }); sizeWatch.observe(box); } }
     const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     return { dpr, W: r.width, H: r.height };
@@ -1082,7 +1097,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const t = ms / 1000, dt = Math.min(0.05, t - (P.last || t)); P.last = t;
     if (sheetKind === 'starter') drawStarters(t);
     const sp = petSpecies();
-    $('palSlot').hidden = !!sp;
+    if (P.slotShown !== !sp) { P.slotShown = !sp; $('palSlot').hidden = !!sp; }    // touch the page only when it changes
     const { dpr, W, H } = fitCanvas(petCanvas);
     petCtx.setTransform(1, 0, 0, 1, 0, 0);
     petCtx.clearRect(0, 0, petCanvas.width, petCanvas.height);
@@ -1128,7 +1143,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     placeReact(t, x, y, box.h * scale, W);
   }
   /** the home scene grows with the room it has: phone-sized on phones, up to 1.8× on tablets and computers */
-  const petZoom = () => { const h = petCanvas.clientHeight || 600; return Math.max(.8, Math.min(1.8, h / 600)); };
+  const petZoom = () => { const r = canvasSize.get(petCanvas.parentElement), h = (r && r.height) || petCanvas.clientHeight || 600; return Math.max(.8, Math.min(1.8, h / 600)); };   // cached size: no layout per call
   /** a soft name plate under the main Pokémon: its name and level */
   function drawNameplate(x, y, H) {
     const e = partnerEntry(); if (!e) return;
@@ -1706,14 +1721,16 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     $('pLevel').textContent = save.level;
     const need = S.expNeed(save.level, data), pct = save.level >= s.maxLevel ? 100 : Math.min(100, save.exp / need * 100);
     $('pExpText').textContent = save.level >= s.maxLevel ? 'MAX' : `EXP ${Math.floor(pct)}%`;
-    $('pExpBar').style.width = pct + '%';
+    const pw = Math.round(pct * 2) / 2 + '%'; if ($('pExpBar').style.width !== pw) $('pExpBar').style.width = pw;
     $('coins').textContent = fmt(save.coins);
     $('gems').textContent = fmt(save.gems);
 
     document.querySelectorAll('.need').forEach(el => {
       const v = save.needs[el.dataset.need] || 0;
-      el.querySelector('.need-val').textContent = Math.round(v);
-      el.querySelector('.bar > i').style.width = v + '%';
+      // whole percents only: a tiny change every second used to restart the bar's width animation (a layout every frame)
+      const w = Math.round(v) + '%', bar = el.querySelector('.bar > i'), val = el.querySelector('.need-val');
+      if (val.textContent !== String(Math.round(v))) val.textContent = Math.round(v);
+      if (bar.style.width !== w) bar.style.width = w;
       el.classList.toggle('low', v < s.lowNeed);
     });
     let anyReady = false;
@@ -1986,7 +2003,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       const e = partnerEntry(), sp = petSpecies();
       if (!e || !sp) return { title: data.settings.tabPals, body: empty('pokeball', `No ${data.settings.tabPals} yet`, 'Choose your first partner to get started.') };
       const max = data.settings.teamMax, team = teamEntries(), icon = (avatarSpecies() || {}).id;
-      const pic = x => { const xs = speciesOf(x.species); const u = xs && PP.Sprite.portrait(xs.folder); return u ? `<img class="pix${x.shiny ? ' shiny' : ''}" src="${u}" alt="">${x.shiny ? '<i class="shiny-star" title="Shiny">✦</i>' : ''}` : I('pokeball'); };
+      const pic = x => { const xs = speciesOf(x.species); const u = xs && PP.Sprite.portrait(xs.folder); return u ? `<img class="pix${x.shiny ? ' shiny' : ''}" src="${u}" alt="" loading="lazy" decoding="async">${x.shiny ? '<i class="shiny-star" title="Shiny">✦</i>' : ''}` : I('pokeball'); };
       const hpBar = x => { const r = hpOf(x) / maxHp(x); return `<span class="mini-hp"><i style="width:${r * 100}%;background:${r > .5 ? 'var(--good)' : r > .2 ? 'var(--gold)' : 'var(--bad)'}"></i></span>`; };
       const cards = [];
       for (let k = 0; k < max; k++) {
@@ -2705,8 +2722,9 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       v.title = g === 'bag' ? data.settings.tabBag : data.settings.tabProfile;
       v.body = `<div class="seg sub-tabs" role="tablist">${GROUPS[g]().map(([k, label, ic]) => `<button class="seg-btn${k === sheetKind ? ' on' : ''}" role="tab" aria-selected="${k === sheetKind}" data-do="sheet" data-kind="${k}">${I(ic)}${esc(label)}${k === 'party' && friendAlerts() ? `<span class="tab-dot">${friendAlerts()}</span>` : ''}</button>`).join('')}</div>` + v.body;
     }
+    if (body._html === v.body && $('sheetTitle').textContent === v.title) return;   // nothing changed: leave the page alone
     $('sheetTitle').textContent = v.title;
-    body.innerHTML = v.body;
+    body.innerHTML = v.body; body._html = v.body;
     body.scrollTop = scroll;
   }
 

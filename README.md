@@ -294,6 +294,30 @@ counted on the trainer card), a daily challenge area (+50% coins and EXP, a diff
 area bosses, the Legendary Realm, achievements and collection progress, and trainer card styles unlocked by milestones
 (Meadow Lv 10, Ember Lv 20, Ocean 30 caught, Night 5 dungeons, Aurora Lv 45, Shiny gold a shiny, Master Lv 50).
 
+## Performance
+Measured in Chrome at normal speed and with the CPU slowed 6× (a low-end phone): the title screen is ready in ~0.1 s
+(~0.3 s slow), the home screen runs at 60 fps, the JS heap stays ~8–12 MB, and listeners don't grow from battle to battle.
+- The idle home screen no longer forces a layout every frame: the needs and EXP bars only change at whole steps (a tiny
+  change every second kept restarting their width animation), canvas sizes come from a `ResizeObserver` instead of being
+  measured each frame, and DOM writes are skipped when nothing changed. Slow-phone idle CPU 12% → 8%, layouts 120 → 5 per 5 s.
+- Screens aren't rebuilt when their content hasn't changed (Explore opens in 158 ms instead of 253 ms slowed down), and long
+  lists (area cards, the Pokédex) use `content-visibility: auto` so off-screen cards cost nothing.
+- The first sound no longer blocks the tap that starts the game: the music reverb is built when the browser is idle and the
+  hit-sound noise only when first needed (~200 ms of main-thread work moved out of the tap).
+- The game frame can't scroll (`overflow: clip`); covered screens pause the home animation; portraits load lazily; the quest
+  button pulses for 10 s instead of forever.
+
+## Save data integrity
+- The save has a version (`SAVE_VERSION` in `js/store.js`, now 2). Older saves are upgraded by `SAVE_MIGRATIONS`, oldest first,
+  after a copy is kept (`pp2.save.pre-v2`); v2 gives every Pokémon its own level (very old saves shared the player's) and
+  makes sure a team exists. Everything else is filled in safely by `normalizeSave`, so any old save still loads.
+- Fields the running code doesn't know are carried through untouched, for the save and for each Pokémon. A tab running older
+  cached code can't strip what newer code added; if the save is from a newer version the player is asked to refresh.
+- A backup copy (refreshed every 10 minutes) replaces a damaged save; the game asks the browser to keep its storage; when the
+  device is full it trims the activity log and tries again, and otherwise tells the player (once a minute) instead of
+  failing silently. Another tab's saves are picked up automatically; online saves never let an older copy replace newer progress.
+- Hosting is unchanged (GitHub Pages + Firebase for sign-in and sync); no new dependencies or services.
+
 ## Sprite files
 - Only what the game loads is in the repo: each Pokémon's `AnimData.xml`, its 9 animation sheets (Idle, Walk, Sleep, Hop, Eat,
   Nod, Attack, Hurt, Pose) and its portraits. Shadows, offsets, other animations and alternate forms stay on the developer's

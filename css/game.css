@@ -837,7 +837,7 @@ body { background: #0e1630; -webkit-tap-highlight-color: transparent; overscroll
 .q-fab-badge { position: absolute; top: -4px; right: -6px; min-width: 22px; height: 20px; padding: 0 5px; border-radius: var(--r-pill); background: var(--surface); color: var(--text);
   font-size: var(--fs-2xs); font-weight: 800; display: grid; place-items: center; box-shadow: var(--shadow); }
 .q-fab-badge.ready { background: #e5484d; color: #fff; }
-.quest-card.done.mini .q-fab { animation: q-pulse 1.6s ease-in-out infinite; }
+.quest-card.done.mini .q-fab { animation: q-pulse 1.6s ease-in-out 6; }   /* ~10 s, then still (the badge stays); no endless repaints */
 @keyframes q-pulse { 50% { transform: scale(1.08); } }
 .q-close { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: var(--text-2); background: rgba(0, 0, 0, .06); z-index: 1; }
 .q-close .ic { width: 13px; height: 13px; }
@@ -1054,3 +1054,7 @@ img.shiny { filter: hue-rotate(150deg) saturate(1.25); }
   .act-menu .act { transform: translateX(-14px) scale(.92); }
   .sheet { width: min(460px, 70%); }
 }
+
+/* long lists: the browser skips layout and painting for cards and Pokédex cells that are off screen */
+.map, .area.dun { content-visibility: auto; contain-intrinsic-size: auto 380px; }
+.dex-grid > * { content-visibility: auto; contain-intrinsic-size: auto 96px; }
