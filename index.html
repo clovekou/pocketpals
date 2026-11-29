@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <script>
     // iPhone/iPad Safari (not the Home Screen app): Safari's toolbar floats over the bottom of the page,
     // so the game keeps its buttons above it (see --sab in css/base.css)
@@ -46,9 +46,9 @@
     if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
   </script>
   <title>Pocket Pals</title>
-  <link rel="stylesheet" href="css/base.css?v=71">
-  <link rel="stylesheet" href="css/game.css?v=71">
-  <link rel="stylesheet" href="css/battle.css?v=71">
+  <link rel="stylesheet" href="css/base.css?v=80">
+  <link rel="stylesheet" href="css/game.css?v=80">
+  <link rel="stylesheet" href="css/battle.css?v=80">
 </head>
 <body>
   <div class="app" id="app">
@@ -91,7 +91,7 @@
       <div class="scrim" data-do="close"></div>
       <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
         <header class="sheet-head">
-          <h2 id="sheetTitle"></h2>
+          <h2 id="sheetTitle" tabindex="-1"></h2>
           <button class="icon-btn sm" data-do="close" aria-label="Close" id="sheetClose"></button>
         </header>
         <div class="sheet-body" id="sheetBody"></div>
@@ -122,23 +122,23 @@
     </div>
   </div>
 
-  <script src="js/icons.js?v=71"></script>
-  <script src="js/update.js?v=71"></script>
-  <script src="js/catalog-items.js?v=71"></script>
-  <script src="js/catalog-pokemon.js?v=71"></script>
-  <script src="js/catalog-evolution.js?v=71"></script>
-  <script src="js/content-lumera.js?v=71"></script>
-  <script src="js/schema.js?v=71"></script>
-  <script src="js/store.js?v=71"></script>
-  <script src="js/sprite.js?v=71"></script>
-  <script src="js/online/firebase-config.js?v=71"></script>
-  <script src="js/online/cloud.js?v=71"></script>
-  <script src="js/online/social.js?v=71"></script>
-  <script src="js/engine/progression.js?v=71"></script>
-  <script src="js/engine/encounters.js?v=71"></script>
-  <script src="js/audio.js?v=71"></script>
-  <script src="js/battle.js?v=71"></script>
-  <script src="js/engine/story.js?v=71"></script>
-  <script src="js/game.js?v=71"></script>
+  <script src="js/icons.js?v=80"></script>
+  <script src="js/update.js?v=80"></script>
+  <script src="js/catalog-items.js?v=80"></script>
+  <script src="js/catalog-pokemon.js?v=80"></script>
+  <script src="js/catalog-evolution.js?v=80"></script>
+  <script src="js/content-lumera.js?v=80"></script>
+  <script src="js/schema.js?v=80"></script>
+  <script src="js/store.js?v=80"></script>
+  <script src="js/sprite.js?v=80"></script>
+  <script src="js/online/firebase-config.js?v=80"></script>
+  <script src="js/online/cloud.js?v=80"></script>
+  <script src="js/online/social.js?v=80"></script>
+  <script src="js/engine/progression.js?v=80"></script>
+  <script src="js/engine/encounters.js?v=80"></script>
+  <script src="js/audio.js?v=80"></script>
+  <script src="js/battle.js?v=80"></script>
+  <script src="js/engine/story.js?v=80"></script>
+  <script src="js/game.js?v=80"></script>
 </body>
 </html>

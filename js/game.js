@@ -991,7 +991,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     } else if (!P.walking && P.nextMove < t) P.nextMove = t + 2;
     petCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (s.buddiesOn) drawBuddies(t, dt, W, H, talking);
-    const scale = s.petScale * sp.size / 100, x = P.x * W, y = s.petGround / 100 * H;
+    const scale = s.petScale * petZoom() * sp.size / 100, x = P.x * W, y = s.petGround / 100 * H;
     const box = PP.Sprite.idleBox(sp.folder);
     // soft shadow under its feet
     petCtx.fillStyle = 'rgba(0,0,0,.18)';
@@ -1010,6 +1010,8 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (P.act && (P.act.loop ? at > P.act.dur : done)) P.act = null;
     placeReact(t, x, y, box.h * scale, W);
   }
+  /** the home scene grows with the room it has: phone-sized on phones, up to 1.8× on tablets and computers */
+  const petZoom = () => { const h = petCanvas.clientHeight || 600; return Math.max(.8, Math.min(1.8, h / 600)); };
   /** a soft name plate under the main Pokémon: its name and level */
   function drawNameplate(x, y, H) {
     const e = partnerEntry(); if (!e) return;
@@ -1033,7 +1035,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   function budBox(b, W, H) {
     const s = data.settings, st = BUD[b.e.uid];
     const y = (s.buddyTop + (Math.max(s.buddyTop, s.buddyBottom) - s.buddyTop) * st.y) / 100 * H;
-    return { x: st.x * W, y, scale: s.petScale * b.sp.size / 100 * s.buddyScale / 100 * (0.92 + st.y * 0.16) };
+    return { x: st.x * W, y, scale: s.petScale * petZoom() * b.sp.size / 100 * s.buddyScale / 100 * (0.92 + st.y * 0.16) };
   }
   function drawBuddies(t, dt, W, H, still) {
     const s = data.settings, list = budList(), ids = new Set(list.map(b => b.e.uid));
@@ -1110,7 +1112,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   petCanvas.addEventListener('click', e => {
     const sp = petSpecies(); if (!sp || P.act) return;
     const r = petCanvas.getBoundingClientRect(), { x, y } = petPos();
-    const box = PP.Sprite.idleBox(sp.folder), sc = data.settings.petScale * sp.size / 100;
+    const box = PP.Sprite.idleBox(sp.folder), sc = data.settings.petScale * petZoom() * sp.size / 100;
     const px = e.clientX - r.left, py = e.clientY - r.top;
     if (Math.abs(px - x) < box.w * sc * 0.6 && py < y + 10 && py > y - box.h * sc - 10) { playAnim('Hop'); react(data.settings.emoTap); return; }
     if (!data.settings.buddiesOn) return;
@@ -1505,7 +1507,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (t === 'pet') {
       const sp = petSpecies(); if (!sp) return null;
       const c = petCanvas.getBoundingClientRect(), { x, y } = petPos();
-      const box = PP.Sprite.idleBox(sp.folder), sc = data.settings.petScale * sp.size / 100;
+      const box = PP.Sprite.idleBox(sp.folder), sc = data.settings.petScale * petZoom() * sp.size / 100;
       const w = Math.max(70, box.w * sc), h = Math.max(70, box.h * sc + 14);
       return { x: c.left - app.left + x - w / 2, y: c.top - app.top + y - h + 10, w, h };
     }
@@ -2438,6 +2440,12 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
           <span class="dex-name">${sn ? esc(p.name) : '???'}</span></div>`;
       }).join('')}</div>`;
   }
+  let sheetReturn = null;                              // the button that opened the sheet
+  // Escape closes the open screen (not the Professor's dialogue or a battle)
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || storyOn() || !$('battleLayer').hidden) return;
+    if (sheetKind) { e.preventDefault(); closeSheet(); }
+  });
   function openSheet(kind) {
     if (sheetKind === 'starter' && kind !== 'starter') return;      // pick a starter first
     if (kind === 'explore' && !data.settings.exploreOpen) return toast('Exploring is closed right now');
@@ -2448,10 +2456,12 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const fresh = sheetKind !== kind && groupOf(sheetKind) !== groupOf(kind) || !groupOf(kind);
     sheetKind = kind; $('sheet').hidden = false;
     if (fresh) $('sheetBody').scrollTop = 0;
+    if ($('sheet').hidden === false && !sheetReturn) sheetReturn = document.activeElement;   // focus goes back here on close
     $('sheet').classList.toggle('locked', kind === 'starter');
     $('sheetClose').hidden = kind === 'starter';
     renderSheet();
     lightTab(kind);
+    if (fresh) { try { $('sheetTitle').focus({ preventScroll: true }); } catch (e) {} }   // keyboard and screen readers start in the sheet
   }
   /** close the open sheet; the starter screen only closes once a Pokémon is chosen (force) */
   function closeSheet(force) {
@@ -2459,6 +2469,8 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (sheetKind === 'party') closeChat();
     sheetKind = null; $('sheet').hidden = true; $('sheet').classList.remove('locked');
     lightTab(null);
+    const back = sheetReturn; sheetReturn = null;
+    if (back && back.isConnected && back.focus) { try { back.focus({ preventScroll: true }); } catch (e) {} }
   }
   function renderSheet() {
     if (!sheetKind || !SHEETS[sheetKind]) return;

@@ -9,7 +9,7 @@
   --text: #15171c;
   --text-2: #5a606c;
   --text-3: #8d929c;
-  --accent: #3b6ef5;
+  --accent: #2f62e8;
   --accent-ink: #ffffff;
   --accent-soft: #ebf0fe;
   --good: #2f9e6b;
@@ -84,7 +84,7 @@ h1, h2, h3, p { margin: 0; }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  height: 40px; padding: 0 var(--sp-4); border-radius: var(--r-sm); font-size: var(--fs-sm); font-weight: var(--fw-bold);
+  height: var(--tap); padding: 0 var(--sp-4); border-radius: var(--r-sm); font-size: var(--fs-sm); font-weight: var(--fw-bold);
   background: var(--surface-2); border: 1px solid var(--border); color: var(--text); white-space: nowrap;
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), opacity var(--dur), transform var(--dur-fast) var(--ease);
 }
@@ -96,8 +96,7 @@ h1, h2, h3, p { margin: 0; }
 .btn-primary:hover:not(:disabled) { border-color: var(--accent); filter: brightness(1.05); }
 .btn-danger { color: var(--bad); }
 .btn-danger:hover:not(:disabled) { border-color: var(--bad); }
-.btn-sm { height: 34px; padding: 0 var(--sp-3); font-size: var(--fs-xs); position: relative; }
-.btn-sm::after { content: ""; position: absolute; inset: -5px 0; }      /* a taller tap area than it looks */
+.btn-sm { height: var(--tap); padding: 0 var(--sp-3); font-size: var(--fs-xs); }
 
 .bar { height: 6px; border-radius: 99px; background: var(--track); overflow: hidden; }
 .bar > i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--c, var(--accent)); transition: width .4s ease; }

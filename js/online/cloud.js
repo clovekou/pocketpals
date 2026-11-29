@@ -19,7 +19,7 @@ window.PP = window.PP || {};
   /** run fn once the player is signed in and synced (offline: once they press Start) */
   PP.whenReady = fn => { if (ready) fn(); else waiting.push(fn); };
   const Cloud = PP.Cloud = { on: !!CFG, user: null, admin: false, db: null, claimName: async () => null, signOut() {}, flush() {} };
-  const go = () => { gateEl.hidden = true; ready = true; waiting.splice(0).forEach(fn => fn()); };
+  const go = () => { gateEl.hidden = true; shield(false); ready = true; waiting.splice(0).forEach(fn => fn()); };
   const S = PP.store, KEYS = S.KEYS, esc = PP.esc;
 
   // ---------------- the title / sign-in screen ----------------
@@ -27,6 +27,7 @@ window.PP = window.PP || {};
   const host = PAGE === 'game' && document.getElementById('app') || document.body;
   const gateEl = document.createElement('div');
   gateEl.className = 'gate' + (host === document.body ? ' gate-full' : '');
+  gateEl.setAttribute('role', 'dialog'); gateEl.setAttribute('aria-modal', 'true'); gateEl.setAttribute('aria-label', 'Pocket Pals');
   host.appendChild(gateEl);
   const look = (() => {
     try {
@@ -58,6 +59,14 @@ window.PP = window.PP || {};
         <p class="gate-tag">Raise, battle and catch with your friends.</p></div>
       <div class="gate-panel">${body}</div>`;
     gateEl.hidden = false;
+    shield(true);
+    const first = gateEl.querySelector('.gate-panel button, .gate-panel a');
+    if (first) setTimeout(() => { try { first.focus({ preventScroll: true }); } catch (e) {} }, 0);
+  }
+  /** while the title screen is up, the page behind it can't be reached with the keyboard or a screen reader */
+  function shield(on) {
+    const host = gateEl.parentElement; if (!host) return;
+    [...host.children].forEach(el => { if (el !== gateEl) el.inert = on; });
   }
   gateEl.addEventListener('click', e => {
     const b = e.target.closest('[data-gate]'); if (!b) return;

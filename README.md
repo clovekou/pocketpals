@@ -69,6 +69,21 @@ recently (with their Google email, visible only to admins) and who is online.
   `--sp-8`, a 4-px grid), corner radii (`--r-xs` … `--r-xl`, `--r-pill`), shadows, motion (`--ease`, `--dur-fast/--dur/--dur-slow`)
   and `--tap` (44 px). Use them instead of raw numbers. Animations are switched off for players who ask for reduced motion.
 
+## Screen sizes
+The game fills the window on every screen; there is no phone frame. Layouts (end of `css/game.css` and `css/battle.css`):
+- **Phones, portrait** (the base layout). Short phones (under 700 px tall) open the care actions as a 2 × 2 grid.
+- **Tablets, portrait** (600 px and wider): content keeps a comfortable width, screens open as a floating card, and the
+  home scene's Pokémon grow with the space (up to 1.8×).
+- **Landscape** (phones on their side, and tablets/computers 900 px+ wide): the tabs become a rail on the left, screens open
+  as a panel on the right so home stays visible, and battles put the arena on the left and the commands on the right.
+  Phones on their side also get a compact header and a care menu that opens in a row.
+- Inside sheets, grids follow the sheet's own width (container queries), so the shop, PC box and icon grids work in a
+  phone sheet, a tablet card or a side panel alike.
+- Every control is at least 44 × 44 px, text meets WCAG AA contrast, keyboard focus is always visible (Escape closes a
+  screen and returns focus), the title screen keeps keyboard focus to itself, zoom is allowed, and reduced motion is respected.
+- Checked at 320×568, 360×800, 375×667, 390×844, 412×915, 440×956, 768×1024, 1024×1366, 1366×768 and 1920×1080, in
+  portrait and landscape.
+
 ## Admin dashboard
 - **Overview**: live player stats, needs, quick adjustments (+coins, +gems, fill needs, level up, clear cooldowns, fast time).
 - **Player**: edit the save directly (profile, needs, bag, quest progress) or start a new player.

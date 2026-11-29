@@ -131,3 +131,19 @@ html, body { height: 100%; }
 .battle .pvp-clock { position: absolute; top: 12px; right: 14px; min-width: 40px; height: 26px; padding: 0 8px; border-radius: var(--r-pill); background: var(--surface-2);
   color: var(--text); font-weight: 800; font-size: var(--fs-sm); display: grid; place-items: center; font-variant-numeric: tabular-nums; }
 .battle .pvp-clock.low { background: #e5484d; color: #fff; }
+
+/* ---------- landscape: the arena on the left, the console as a column on the right ---------- */
+@media (orientation: landscape) and (max-height: 540px), (orientation: landscape) and (min-width: 900px) {
+  .battle { flex-direction: row; }
+  .battle .arena { min-height: 0; }
+  .battle .console { width: clamp(300px, 34%, 420px); height: auto; border-top: 0; border-left: 1px solid var(--border);
+    padding: calc(14px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(14px + var(--sab)) 14px; justify-content: flex-end; }
+  .battle .menu { flex: none; }
+  .battle .cmds, .battle .moves { flex: none; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .battle .hud { width: 176px; padding: 8px 10px; }
+  .battle .console { padding-top: 10px; padding-bottom: 10px; }
+  .battle .msg { min-height: 52px; }
+  .battle .msg p { font-size: var(--fs-md); }
+}
