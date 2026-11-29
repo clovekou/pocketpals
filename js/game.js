@@ -68,10 +68,10 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
 
   // ---------------- progress ----------------
   /** trainer EXP; the partner Pokémon gets its share (Game settings → Pokémon) as its own EXP */
-  function gainExp(n) {
-    if (!n) return;
+  function gainExp(n, fromBattle) {
+    n = Math.round(n || 0); if (!n) return;
     const s = data.settings;
-    petExp(Math.round(n * s.partnerExpShare / 100));
+    if (!fromBattle) petExp(Math.round(n * s.partnerExpShare / 100));   // battles already gave the team their own EXP
     save.exp += n;
     while (save.level < s.maxLevel && save.exp >= S.expNeed(save.level, data)) {
       save.exp -= S.expNeed(save.level, data);
@@ -386,6 +386,28 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     react(data.settings.emoExplore);
     if (open) { exploreTab = 'wild'; openSheet('explore'); }
   }
+  // ---------------- install as an app ----------------
+  // Android / desktop Chrome hand us an install prompt; on iPhone the player adds it from Safari's Share menu.
+  let installEvt = null;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; renderSheet(); });
+  window.addEventListener('appinstalled', () => { installEvt = null; toast('Pocket Pals is installed!'); renderSheet(); });
+  const installed = () => navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  function installHTML() {
+    if (installed()) return '';
+    const ios = document.documentElement.classList.contains('ios-browser');
+    if (!installEvt && !ios) return '';
+    return `<div class="sec-label">App</div>
+      <div class="row"><span class="row-ic" style="--c:var(--accent)">${I('download')}</span>
+        <div class="row-main"><div class="row-title">Install Pocket Pals</div><div class="row-sub">${ios ? 'In Safari, tap the Share button, then “Add to Home Screen”. It opens full screen, like an app.' : 'Play full screen from your home screen, like an app.'}</div></div>
+        ${installEvt ? `<button class="btn btn-primary btn-sm" data-do="install">Install</button>` : ''}</div>`;
+  }
+  async function installApp() {
+    if (!installEvt) return;
+    const e = installEvt; installEvt = null;
+    try { e.prompt(); await e.userChoice; } catch (err) {}
+    renderSheet();
+  }
+
   // ---------------- Pokémon Center ----------------
   // Explore → Wild battles / Dungeons: a card at the top when a team Pokémon is low or fainted. It heals the whole
   // team, then waits (Game settings → Battles) before it can heal again.
@@ -550,9 +572,11 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     }
     // the end of the floor: maybe a treasure chest, then go deeper or head back
     const chest = Math.random() * 100 < g.chestChance ? dunChest() : '';
+    if (g.floorExp) gainExp(g.floorExp, true);
+    commit();
     const hp = teamEntries().map(e => { const m = maxHp(e), h = Math.max(0, Math.round(hpOf(e))); return `<span class="dun-hp${h <= 0 ? ' out' : h / m < .3 ? ' low' : ''}">${esc(labelOf(e))} ${h}/${m}</span>`; }).join('');
     PP.Audio.sfx('coin');
-    dunSay(`${I('flag')} <b>B${d.floor}F complete!</b>${chest ? `<br>${chest}` : ''}<span class="dun-team">${hp}</span>`, dunButtons());
+    dunSay(`${I('flag')} <b>B${d.floor}F complete!</b>${g.floorExp ? ` +${fmt(g.floorExp)} trainer EXP` : ''}${chest ? `<br>${chest}` : ''}<span class="dun-team">${hp}</span>`, dunButtons());
   }
   function dunButtons() {
     const d = dun, last = d.floor + 1 >= d.g.floors;
@@ -925,7 +949,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   }
   function petFrame(ms) {
     requestAnimationFrame(petFrame);              // schedule first, so one bad frame never stops it
-    if (document.hidden) return;
+    if (document.hidden || !$('battleLayer').hidden || !$('walkLayer').hidden) return;   // covered: save the battery
     const t = ms / 1000, dt = Math.min(0.05, t - (P.last || t)); P.last = t;
     if (sheetKind === 'starter') drawStarters(t);
     const sp = petSpecies();
@@ -1191,9 +1215,11 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       save.dex.seen[sp.id] = save.dex.seen[sp.id] || now; save.dex.caught[sp.id] = save.dex.caught[sp.id] || now;
       S.log('battle', `Caught a wild ${sp.name} (Lv ${e.level}) at ${area.name}` + (toTeam ? ', added to the team' : ', sent to the PC box'));
       bump('catch:any');
+      gainExp(r.caught.level * data.settings.trainerExpCatch, true);
       toast(`${sp.name} ${toTeam ? 'joined your team' : 'was sent to your PC box'}!`);
     } else if (r.outcome === 'won' && t) {
       addCoins(r.prize); save.beaten[t.id] = save.beaten[t.id] || Date.now();
+      gainExp(r.foe.level * data.settings.trainerExpWin, true);
       S.log('battle', `Beat ${who}` + (r.prize ? ` and got ${fmt(r.prize)} ${coinName()}` : ''));
       bump('battle:win'); bump('battle:trainer');
       after = linesOf2(t.defeat);
@@ -1205,6 +1231,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         if (!save.expShare && Object.keys(save.badges).length >= data.settings.expShareBadges) { giveExpShare(); after = after.concat(linesOf('expShareLines')); }
       }
     } else if (r.outcome === 'beat') {
+      gainExp(r.foe.level * data.settings.trainerExpWin, true);
       S.log('battle', `Beat a wild ${foe.name} (Lv ${r.foe.level}) at ${area.name}`); bump('battle:win'); bump('battle:wild');
     } else if (r.outcome === 'ran') {
       S.log('battle', `Ran from a wild ${foe.name} at ${area.name}`);
@@ -1419,7 +1446,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       const intro = linesOf('introLines');
       return say(intro.slice(0, -1), () => askName(intro[intro.length - 1]));
     }
-    if (!save.rivalNamed) {
+    if (!save.rivalNamed && data.settings.storyMode) {       // the rival only matters for the story
       const r = linesOf('rivalLines');
       return say(r.slice(0, -1), () => askRival(r[r.length - 1]));
     }
@@ -1788,6 +1815,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         <label class="row toggle-row"><span class="row-ic" style="--c:var(--accent)">${I('users')}</span>
           <div class="row-main"><div class="row-title">EXP Share</div><div class="row-sub">Your whole team gains ${data.settings.expSharePercent}% of battle EXP</div></div>
           <span class="switch"><input type="checkbox" data-expshare ${save.expShareOn ? 'checked' : ''}><span></span></span></label>` : ''}
+        ${installHTML()}
         <div class="sec-label">Profile icon</div>
         ${owned.length ? `<div class="icon-grid">${owned.map(p => { const pic = PP.Sprite.portrait(p.folder);
           return `<button class="icon-pick${p.id === icon ? ' on' : ''}" data-do="avatar" data-id="${esc(p.id)}" title="${esc(p.name)}" aria-pressed="${p.id === icon}">${pic ? `<img src="${pic}" alt="">` : I('pokeball')}<span>${esc(p.name)}</span></button>`; }).join('')}</div>
@@ -2198,8 +2226,10 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   }
   /** players who already had enough badges get the Professor's call once */
   function expShareCatchUp() {
-    if (save.expShare || !save.tutorialDone || storyOn() || Object.keys(save.badges).length < data.settings.expShareBadges) return;
-    giveExpShare(); commit(); say(linesOf('expShareLines'));
+    const s = data.settings;
+    const due = !save.expShare && save.tutorialDone && (s.storyMode ? Object.keys(save.badges).length >= s.expShareBadges : save.level >= s.expShareLevel);
+    if (!due || storyOn() || dun || walk || !$('battleLayer').hidden || sheetKind === 'starter') return;
+    giveExpShare(); commit(); say(linesOf(s.storyMode ? 'expShareLines' : 'expShareLevelLines'));
   }
 
   // ---------------- reset the whole game (Profile & settings) ----------------
@@ -2448,6 +2478,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'walk-leave': if (walk && !walk.done && confirm('Head back now? You won’t get this trip’s rewards.')) { S.log('explore', `Left ${walk.l.name} early`); endWalk(true); } break;
       case 'walk-close': endWalk(true); break;
       case 'center-heal': centerHeal(); break;
+      case 'install': installApp(); break;
       case 'dun-go': startDungeon(dunOf(id)); break;
       case 'dun-next': if (dun && !dun.over) dunNextFloor(); break;
       case 'dun-home': if (dun && !dun.over) dunEnd('home'); break;
@@ -2584,7 +2615,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   setTimeout(onboard, 400);
   requestAnimationFrame(petFrame);
   let ticks = 0;
-  setInterval(() => { advance(); update(); idleReact(); if (++ticks % 5 === 0) persist(); }, 1000);
+  setInterval(() => { advance(); update(); idleReact(); if (++ticks % 5 === 0) { persist(); expShareCatchUp(); } }, 1000);
   window.addEventListener('pagehide', persist);
   document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
 });

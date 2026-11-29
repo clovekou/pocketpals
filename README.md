@@ -104,7 +104,7 @@ recently (with their Google email, visible only to admins) and who is online.
 
 ## Regions
 - **Lumera** (18 chapters) is the first region. **Asteria** (15 chapters, from the blueprint in
-  `Pokemon_RPG_Complete_Blueprint_and_Maps/`) follows after Lumera's story: Professor Rowanley, the World Nexus, Team Eclipse
+  `Pokemon_RPG_Complete_Blueprint_and_Maps/`, kept on the developer's computer, not in the repo) follows after Lumera's story: Professor Rowanley, the World Nexus, Team Eclipse
   under Lucien, 8 Asteria Gyms/trials, the Asteria League. Blueprint levels are raised to post-Champion strength.
 - Each region has its own badge case and an optional map picture (Content → Regions → *Region map picture*).
 - All 983 Pokémon that have sprites are in the game (`python3 tools/build_pokemon.py`).
@@ -142,6 +142,17 @@ environment. Walk speed, stops and the most battles per walk are under Game sett
 - Edit them in **Admin → Content → Dungeons** (types, levels, floors, odds, boss, legendary, rewards, pictures).
   **Game settings → Exploring** has the on/off switch and the time to walk one floor.
 - A run is not saved: refreshing the page mid-run ends it (a battle in progress still resumes).
+
+## Trainer levels and EXP
+- Trainer EXP comes from care actions, explores, quests, **winning battles** (3 × the foe's level), **catching** (4 × its level),
+  **each dungeon floor** and clearing a dungeon (Game settings → Battles and Content → Dungeons). The curve starts at 60 EXP for
+  Lv 2 and grows 4.5% per level: about 650 EXP for Lv 10 and 16,500 for Lv 60, where the last dungeon tier opens.
+- While story mode is off there are no badges, so Professor Kou sends the EXP Share at trainer Lv 10 instead.
+
+## Sprite files
+- Only what the game loads is in the repo: each Pokémon's `AnimData.xml`, its 9 animation sheets (Idle, Walk, Sleep, Hop, Eat,
+  Nod, Attack, Hurt, Pose) and its portraits. Shadows, offsets, other animations and alternate forms stay on the developer's
+  computer (see `.gitignore`), which keeps the published site around 110 MB instead of over 1 GB.
 
 ## Pokémon Center and wild areas
 - **Explore → Wild battles** shows each wild area as a map: its path picture, how many of its Pokémon you've seen, and every

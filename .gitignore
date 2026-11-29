@@ -5,3 +5,21 @@ __pycache__/
 .firebase/
 firebase-debug.log
 firestore.mine.rules
+
+# Sprite files the game never loads (shadows, offsets, unused animations, alternate forms). They stay on this
+# computer for tools/build_pokemon.py but aren't published. The game uses AnimData.xml, these 9 animations and portraits.
+assets/Pokemon Sprites/*/sprite/*
+!assets/Pokemon Sprites/*/sprite/AnimData.xml
+!assets/Pokemon Sprites/*/sprite/Idle-Anim.png
+!assets/Pokemon Sprites/*/sprite/Walk-Anim.png
+!assets/Pokemon Sprites/*/sprite/Sleep-Anim.png
+!assets/Pokemon Sprites/*/sprite/Hop-Anim.png
+!assets/Pokemon Sprites/*/sprite/Eat-Anim.png
+!assets/Pokemon Sprites/*/sprite/Nod-Anim.png
+!assets/Pokemon Sprites/*/sprite/Attack-Anim.png
+!assets/Pokemon Sprites/*/sprite/Hurt-Anim.png
+!assets/Pokemon Sprites/*/sprite/Pose-Anim.png
+assets/Pokemon Sprites/*/portrait/*/
+
+# design documents, kept on this computer only
+Pokemon_RPG_Complete_Blueprint_and_Maps/

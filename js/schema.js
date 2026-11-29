@@ -29,7 +29,7 @@ PP.SCHEMA = {
   version: 1,
   // Bump this when new default rows are added (e.g. a rebuilt item catalogue). Saved game data from
   // an older version gets the new rows merged in; rows the admin already has are left alone.
-  contentVersion: 34,
+  contentVersion: 35,
   // One-time changes to rows of older saved data (e.g. retiring areas that were replaced).
   rowUpdates: [
     { v: 5, collection: 'locations', ids: ['meadow', 'woods', 'hollow'], set: { enabled: false } },
@@ -67,7 +67,8 @@ PP.SCHEMA = {
     { v: 13, set: { professorName: 'Professor Kou' } },
     { v: 24, set: { showLocation: false } },
     { v: 29, set: { petScale: 3.5, buddyScale: 55 } },
-    { v: 34, set: { dungeonFloorSeconds: 12 } },                  // a dungeon floor now walks the whole picture
+    { v: 34, set: { dungeonFloorSeconds: 12 } },
+    { v: 35, set: { expBase: 60, expGrowth: 1.045 } },             // a gentler trainer curve: dungeon tiers at Lv 10–60 are reachable                  // a dungeon floor now walks the whole picture
     { v: 30, set: { storyMode: false } },                         // story hidden for now (Admin → Interface → Story mode)             // main a bit bigger, the back row a bit smaller                     // the area card is off the home screen
     { v: 22, set: { professorImage: 'assets/characters/professor-kou-face.png', professorFullImage: 'assets/characters/professor-kou.png' } },
     { v: 17, set: { cryFolder: 'https://veekun.com/dex/media/pokemon/cries/' } },      // cries rebuilt: sprite folder number → veekun .ogg
@@ -79,8 +80,8 @@ PP.SCHEMA = {
       { key: 'defaultName', label: 'Default player name', type: 'text', def: 'Trainer', max: 20 },
       { key: 'startLevel', label: 'Starting trainer level', type: 'int', min: 1, max: 999, def: 1 },
       { key: 'maxLevel', label: 'Level cap', type: 'int', min: 1, max: 999, def: 100 },
-      { key: 'expBase', label: 'Trainer EXP needed for level 2', type: 'int', min: 1, max: 1000000, def: 100 },
-      { key: 'expGrowth', label: 'EXP growth per level', type: 'number', min: 1, max: 3, step: 0.01, def: 1.06, help: 'Each trainer level needs this many times the EXP of the level before. At 1.06, level 60 takes about 50,000 EXP in total.' },
+      { key: 'expBase', label: 'Trainer EXP needed for level 2', type: 'int', min: 1, max: 1000000, def: 60 },
+      { key: 'expGrowth', label: 'EXP growth per level', type: 'number', min: 1, max: 3, step: 0.01, def: 1.045, help: 'Each trainer level needs this many times the EXP of the level before. With 60 for level 2 and 1.045, level 10 takes about 650 EXP in total and level 60 about 16,500.' },
     ] },
     { id: 'economy', label: 'Currencies', icon: 'coin', desc: 'Names and starting amounts of both currencies, and level-up rewards.', fields: [
       { key: 'coinName', label: 'Coin name', type: 'text', def: 'Coins', max: 16 },
@@ -162,8 +163,12 @@ PP.SCHEMA = {
       { key: 'centerLowPct', label: 'Pokémon Center: shows when HP is below', type: 'int', min: 1, max: 100, def: 30, suffix: '%' },
       { key: 'centerCooldownMin', label: 'Pokémon Center: wait between heals', type: 'int', min: 0, max: 1440, def: 15, suffix: 'min' },
       { key: 'teamMax', label: 'Team size', type: 'int', min: 1, max: 6, def: 6, help: 'How many Pokémon can battle with you.' },
+      { key: 'trainerExpWin', label: 'Trainer EXP for winning a battle', type: 'number', min: 0, max: 100, step: 0.5, def: 3, suffix: '× foe level', help: 'Beating a wild Pokémon or a trainer. A Lv 10 foe at 3 gives 30 trainer EXP.' },
+      { key: 'trainerExpCatch', label: 'Trainer EXP for catching a Pokémon', type: 'number', min: 0, max: 100, step: 0.5, def: 4, suffix: '× its level' },
+      { key: 'expShareLevel', label: 'EXP Share: trainer level (story off)', type: 'int', min: 1, max: 999, def: 10, help: 'While story mode is off there are no badges, so the Professor gives the EXP Share at this trainer level instead.' },
       { key: 'expShareBadges', label: 'EXP Share: badges needed', type: 'int', min: 0, max: 16, def: 1, help: 'The Professor gives the EXP Share after this many badges (0 = from the start).' },
       { key: 'expSharePercent', label: 'EXP Share: what the rest of the team gets', type: 'int', min: 0, max: 100, def: 50, suffix: '% of the EXP', help: 'Team members that didn’t battle (and haven’t fainted) get this share.' },
+      { key: 'expShareLevelLines', label: 'EXP Share: the Professor’s call (story off)', type: 'textarea', max: 800, def: 'Ring ring… {name}! It’s Professor Kou. You’re becoming a fine trainer!\nI’ve sent you something special: the EXP Share.\nWith it, your whole team gains EXP from battles, even the Pokémon that don’t fight.\nYou can turn it on or off any time in Profile & settings. Keep it up!' },
       { key: 'expShareLines', label: 'EXP Share: the Professor’s call', type: 'textarea', max: 800, def: 'Ring ring… {name}! It’s Professor Kou. Congratulations on your first badge!\nI’ve sent you something special: the EXP Share.\nWith it, your whole team gains EXP from battles, even the Pokémon that don’t fight.\nYou can turn it on or off any time in Profile & settings. Keep it up!' },
       { key: 'battleExpMult', label: 'Battle EXP multiplier', type: 'number', min: 0, max: 10, step: 0.1, def: 1 },
       { key: 'trainerExpMult', label: 'Extra EXP from trainers', type: 'number', min: 1, max: 5, step: 0.1, def: 1.5 },
@@ -673,6 +678,7 @@ PP.SCHEMA = {
         { key: 'legendChance', label: 'Legendary chance', type: 'number', min: 0, max: 100, step: 0.5, def: 3, suffix: '%' },
         { key: 'clearCoins', label: 'Reward for clearing: coins', type: 'int', min: 0, max: 1e9, def: 150 },
         { key: 'clearGems', label: 'Reward for clearing: gems', type: 'int', min: 0, max: 1e6, def: 2 },
+        { key: 'floorExp', label: 'Trainer EXP for each floor finished', type: 'int', min: 0, max: 1e6, def: 15 },
         { key: 'clearExp', label: 'Reward for clearing: trainer EXP', type: 'int', min: 0, max: 1e6, def: 60 },
       ],
       // one dungeon per Pokémon type, in six tiers (trainer Lv 10 to 60), each tier with its own path picture
@@ -699,7 +705,7 @@ PP.SCHEMA = {
       ].map(([tier, id, name, type, legend, description]) => ({
         id, name, description, types: [type], legend, enabled: true, ...DUNGEON_TIERS[tier], ground: 67, energyCost: 15 + tier * 2, floors: 5 + tier,
         levelPerFloor: 1, wildMin: 1, wildMax: 3, rareBoost: 30, chestChance: 30, chestCoinsMin: 20 + tier * 15, chestCoinsMax: 60 + tier * 30, chestItemChance: 70,
-        boss: 'auto', bossLevelBonus: 4, clearCoins: 150 + tier * 100, clearGems: 2 + tier, clearExp: 60 + tier * 40,
+        boss: 'auto', bossLevelBonus: 4, floorExp: 15 + tier * 15, clearCoins: 150 + tier * 100, clearGems: 2 + tier, clearExp: 60 + tier * 40,
       })),
     },
 

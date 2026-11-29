@@ -15,7 +15,24 @@ self.addEventListener('activate', e => {
     .then(() => self.clients.claim()));
 });
 
-const keep = (cache, req, res) => { if (res && res.ok) { const copy = res.clone(); caches.open(cache).then(c => c.put(req, copy)); } return res; };
+const MAX_ASSETS = 4000;                                     // pictures kept on the device (oldest go first)
+const keep = (cache, req, res) => {
+  if (res && res.ok) {
+    const copy = res.clone();
+    caches.open(cache).then(c => c.put(req, copy).then(() => tidy(c, cache, req))).catch(() => {});
+  }
+  return res;
+};
+/** keep the device's storage in check: only the newest version of each code file, and a cap on pictures */
+function tidy(c, cache, req) {
+  if (cache === CODE) {
+    const path = new URL(req.url).pathname;
+    return c.keys().then(keys => Promise.all(keys.filter(k => k.url !== req.url && new URL(k.url).pathname === path).map(k => c.delete(k))));
+  }
+  if (cache === ASSETS && Math.random() < .05) {               // now and then is enough
+    return c.keys().then(keys => Promise.all(keys.slice(0, Math.max(0, keys.length - MAX_ASSETS)).map(k => c.delete(k))));
+  }
+}
 function cacheFirst(cache, req, ignoreSearch) {
   return caches.open(cache).then(c => c.match(req, { ignoreSearch })).then(hit => hit || fetch(req).then(res => keep(cache, req, res)));
 }
