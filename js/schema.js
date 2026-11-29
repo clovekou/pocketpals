@@ -35,7 +35,7 @@ PP.SCHEMA = {
   version: 1,
   // Bump this when new default rows are added (e.g. a rebuilt item catalogue). Saved game data from
   // an older version gets the new rows merged in; rows the admin already has are left alone.
-  contentVersion: 41,
+  contentVersion: 42,
   // One-time changes to rows of older saved data (e.g. retiring areas that were replaced).
   rowUpdates: [
     // v41: every Pokémon's evolution taken again from the catalog (pokemondb-checked), replacing older or edited values
@@ -362,11 +362,12 @@ PP.SCHEMA = {
         { key: 'id', label: 'ID', type: 'id' },
         { key: 'name', label: 'Name', type: 'text', def: 'New background', max: 24 },
         { key: 'image', label: 'Image file', type: 'image', def: '', max: 300, help: 'Path from the game folder, e.g. assets/backgrounds/my-scene.jpg. Portrait images (about 9:16) fit best.' },
+        { key: 'imageWide', label: 'Wide image (computers)', type: 'image', def: '', max: 300, help: 'Optional landscape picture (about 16:9, e.g. 1920 × 1080) used on computers, tablets and phones on their side. Without it, the portrait image is shown whole with a blurred fill beside it.' },
         { key: 'position', label: 'Focus', type: 'select', options: [['center', 'Centre'], ['top', 'Top'], ['bottom', 'Bottom']], def: 'center', help: 'Which part stays in view when the screen crops the picture.' },
         { key: 'dim', label: 'Darken', type: 'int', min: 0, max: 80, def: 0, suffix: '%', help: 'Darkens the picture so the interface is easier to read.' },
       ],
       rows: [
-        { id: 'green-meadow', name: 'Green Meadow', image: 'assets/backgrounds/green-meadow.jpg', position: 'bottom', dim: 0 },
+        { id: 'green-meadow', name: 'Green Meadow', image: 'assets/backgrounds/green-meadow.jpg', imageWide: 'assets/backgrounds/green-meadow-wide.jpg', position: 'bottom', dim: 0 },
         { id: 'battle-forest', name: 'Battle: Forest clearing', image: 'assets/backgrounds/battle-forest.jpg', position: 'bottom', dim: 0 },
         { id: 'battle-deep-forest', name: 'Battle: Deep forest', image: 'assets/backgrounds/battle-deep-forest.jpg', position: 'bottom', dim: 0 },
         { id: 'battle-cave', name: 'Battle: Crystal cave', image: 'assets/backgrounds/battle-cave.jpg', position: 'bottom', dim: 0 },

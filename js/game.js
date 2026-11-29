@@ -962,14 +962,17 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const b = data.backgrounds.find(x => x.id === id);
     return b && b.image ? b : null;
   }
+  const WIDE_MQ = window.matchMedia('(orientation: landscape) and (max-height: 540px), (orientation: landscape) and (min-width: 900px)');
+  WIDE_MQ.addEventListener && WIDE_MQ.addEventListener('change', () => applyScene());   // turning a tablet or phone switches pictures
   function applyScene() {
     const b = currentScene();
-    const key = b ? [b.image, b.position, b.dim].join('|') : 'none';
+    const wide = WIDE_MQ.matches;                     // computers / landscape: a background's wide picture if it has one
+    const key = b ? [b.image, b.imageWide, wide, b.position, b.dim].join('|') : 'none';
     if (sig.scene === key) return;
     sig.scene = key;
     const app = $('app'), el = $('scene');
     const fill = $('sceneFill');                      // wide screens: a blurred copy fills the sides of the picture
-    const clear = () => { app.classList.remove('has-bg'); el.style.backgroundImage = ''; fill.style.backgroundImage = ''; };
+    const clear = () => { app.classList.remove('has-bg', 'bg-wide'); el.style.backgroundImage = ''; fill.style.backgroundImage = ''; };
     if (!b) return clear();
     // only switch once a picture has loaded; if its file is missing, try the other backgrounds in order
     const list = [b].concat(data.backgrounds.filter(x => x !== b && x.image));
@@ -979,13 +982,16 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       const img = new Image();
       img.onload = () => {
         if (sig.scene !== key) return;
-        el.style.backgroundImage = fill.style.backgroundImage = `url("${encodeURI(c.image).replace(/"/g, '%22')}")`;
+        el.style.backgroundImage = fill.style.backgroundImage = `url("${encodeURI(src).replace(/"/g, '%22')}")`;
+        app.classList.toggle('bg-wide', src !== c.image);
         el.style.backgroundPosition = 'center ' + c.position;
         el.style.setProperty('--dim', c.dim / 100);
         app.classList.add('has-bg');
       };
-      img.onerror = () => { if (sig.scene === key) tryAt(i + 1); };
-      img.src = c.image;
+      // the wide picture first (on wide screens), then the normal one
+      const src = wide && c.imageWide && !c.wideFailed ? c.imageWide : c.image;
+      img.onerror = () => { if (sig.scene !== key) return; if (src !== c.image) { c.wideFailed = true; tryAt(i); } else tryAt(i + 1); };
+      img.src = src;
     };
     tryAt(0);
   }

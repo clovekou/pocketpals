@@ -1094,3 +1094,10 @@ img.shiny { filter: hue-rotate(150deg) saturate(1.25); }
   .scene::after { background: linear-gradient(to bottom, rgba(10, 14, 30, .28), rgba(10, 14, 30, 0) 24%), rgba(0, 0, 0, var(--dim, 0)); }
   .has-bg .stage { width: 100%; max-width: min(100%, calc(100dvh * 788 / 1400 - 24px)); justify-self: center; margin-inline: auto; }
 }
+
+/* a background with its own wide picture fills the whole screen on wide screens (no blur needed) */
+@media (orientation: landscape) and (max-height: 540px), (orientation: landscape) and (min-width: 900px) {
+  .has-bg.bg-wide .scene-fill { display: none; }
+  .bg-wide .scene { left: 0; background-size: cover; background-position: center bottom !important; }
+  .has-bg.bg-wide .stage { width: auto; max-width: none; justify-self: stretch; margin-inline: 0 calc(16px + var(--sar)); }
+}
