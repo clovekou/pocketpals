@@ -38,6 +38,8 @@
       case 'types': return Object.keys(PP.TYPES || {}).map(t => [t, t[0].toUpperCase() + t.slice(1)]);
       case 'typesOrNone': return [['none', '—']].concat(Object.keys(PP.TYPES || {}).map(t => [t, t[0].toUpperCase() + t.slice(1)]));
       case 'spriteFolders': return Object.keys(PP.SPRITES || {}).map(f => [f, f]);
+      case 'pokemonOrAuto': return [['auto', 'Auto (by the dungeon’s types)']].concat((d.pokemon || []).map(p => [p.id, `#${String(p.dex).padStart(3, '0')} ${p.name}`]));
+      case 'pokemonOrNoneLegend': return [['none', 'None']].concat((d.pokemon || []).filter(p => p.legendary).map(p => [p.id, `#${String(p.dex).padStart(3, '0')} ${p.name}`]));
       case 'pokemonOrNone': return [['', 'None (shows the starter screen)']].concat((d.pokemon || []).map(p => [p.id, p.name]));
       case 'chapters': return (d.chapters || []).map(c => [c.id, `Chapter ${c.number}: ${c.title}`]);
       case 'badgesOrNone': return [['none', 'None']].concat((d.badges || []).map(b => [b.id, b.name]));
@@ -53,7 +55,8 @@
       case 'backgroundsOrHome': return [['home', 'Same as home']].concat((d.backgrounds || []).map(b => [b.id, b.name]));
       case 'goals': return []
         .concat(actions.map(a => ['action:' + a.id, `Use “${a.label}”`]))
-        .concat([['explore:any', 'Explore any area']])
+        .concat([['explore:any', 'Explore any area'], ['dungeon:any', 'Clear any dungeon']])
+        .concat((d.dungeons || []).map(g => ['dungeon:' + g.id, `Clear ${g.name}`]))
         .concat(locs.map(l => ['explore:' + l.id, `Explore ${l.name}`]))
         .concat([['see:any', 'Meet a wild Pokémon'], ['catch:any', 'Catch a Pokémon'], ['evolve', 'Evolve a Pokémon'], ['battle:win', 'Win a battle (any)'], ['battle:wild', 'Beat a wild Pokémon'], ['battle:trainer', 'Beat a trainer'],
           ['heal', 'Heal the team in a town'], ['buy:any', 'Buy from the shop'], ['use:any', 'Use an item']])
@@ -187,6 +190,7 @@
       expShare: false, expShareOn: true,   // the EXP Share (given by the Professor after the first badge)   // the rival's name, chosen in the welcome
       dex: { seen: {}, caught: {} },   // species id → time first seen / caught
       areas: {},                       // area id → { explores, seen: { species: count } }
+      dungeons: {},                    // dungeon id → { runs, clears, best }
       createdAt: t, lastTick: t,
     };
   }
@@ -270,6 +274,11 @@
     out.dex = { seen: stamp(rd.seen), caught: stamp(rd.caught) };
     out.box.forEach(e => { out.dex.caught[e.species] = out.dex.caught[e.species] || e.since; });     // everything you own is caught…
     Object.keys(out.dex.caught).forEach(id => { out.dex.seen[id] = out.dex.seen[id] || out.dex.caught[id]; });   // …and seen
+    out.dungeons = {};                 // dungeon id → { runs, clears, best (deepest floor reached) }
+    Object.entries(raw.dungeons && typeof raw.dungeons === 'object' ? raw.dungeons : {}).forEach(([id, g]) => {
+      if (!d.dungeons.some(x => x.id === id) || !g) return;
+      out.dungeons[id] = { runs: num(g.runs, 0, 1e9, 0, true), clears: num(g.clears, 0, 1e9, 0, true), best: num(g.best, 0, 999, 0, true) };
+    });
     out.areas = {};
     Object.entries(raw.areas && typeof raw.areas === 'object' ? raw.areas : {}).forEach(([id, a]) => {
       if (!d.locations.some(l => l.id === id) || !a) return;

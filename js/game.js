@@ -152,7 +152,9 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     return true;
   }
   /** is the quest on offer right now (daily ones only on the days they were picked) */
-  const questOn = q => q.active && (q.kind !== 'daily' || data.settings.dailyPick === 0 || save.daily.ids.includes(q.id));
+  /** quests that need the story (chapters, badges, story trainers): hidden while story mode is off */
+  const storyQuest = q => q.kind === 'story' || /^(badges|trainers|chapters|chapter:.+|badge:.+|story:.+)$/.test(q.goal);
+  const questOn = q => q.active && (data.settings.storyMode || !storyQuest(q)) && (q.kind !== 'daily' || data.settings.dailyPick === 0 || save.daily.ids.includes(q.id));
   function questState(q) {
     const st = save.quests[q.id] || { progress: 0, claimed: false };
     const v = stateValue(q.goal);
@@ -212,7 +214,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   let exploring = false;
   function explore(l, force) {
     const s = data.settings, t = Date.now();
-    if (exploring || walk) return;                                   // one trip at a time
+    if (exploring || walk || dun) return;                            // one trip at a time
     if (!s.exploreOpen) return toast('Exploring is closed right now');
     if (!PP.Progress.unlocked(data, save, l)) return toast(`Locked: ${PP.Progress.missingText(data, save, l) || 'closed'}`);
     const cd = save.cooldowns.__explore || 0;
@@ -311,6 +313,24 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const go = () => { if (fired) return; fired = true; walkFrame(performance.now()); };
     requestAnimationFrame(go); setTimeout(go, 50);
   }
+  /** draw a wide path picture with the partner walking across it at progress p (0–1); the camera follows it */
+  function paintPath(cv, im, sp, p, walking, groundPct, now) {
+    const r = cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    const cw = Math.round(r.width * dpr), ch = Math.round(r.height * dpr);
+    if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.imageSmoothingEnabled = false;
+    const H = r.height;
+    g.fillStyle = '#0b0f1a'; g.fillRect(0, 0, r.width, H);
+    if (!im.complete || !im.naturalWidth) return;
+    const sc = Math.max(H / im.naturalHeight, r.width * 1.6 / im.naturalWidth), W = im.naturalWidth * sc, IH = im.naturalHeight * sc;
+    const x0 = r.width * .14, x1 = W - r.width * .14, wx = x0 + (x1 - x0) * p;
+    const cam = Math.max(0, Math.min(W - r.width, wx - r.width * .42)), top = H - IH;
+    g.drawImage(im, -cam, top, W, IH);
+    const size = (sp.size || 100) / 100, scale = Math.max(2, IH / 240) * size;
+    const gy = top + IH * groundPct / 100;                          // feet on the path (a % of the picture's height)
+    PP.Sprite.draw(g, sp.folder, { x: wx - cam, y: gy, scale, t: now / 1000, anim: walking ? 'Walk' : 'Idle', dir: 'right' });
+    const b = $('walkBang'); if (b && !b.hidden) { b.style.left = (wx - cam) + 'px'; b.style.top = (gy - 30 * scale) + 'px'; }
+  }
   function walkFrame(now) {
     const w = walk; if (!w) return;
     const cv = $('walkLayer').querySelector('.walk-cv'); if (!cv) return;
@@ -321,23 +341,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       if (stop && w.p >= stop.at) { w.p = stop.at; w.next++; walkEncounter(stop); }
       else if (w.p >= 1) finishWalk();
     }
-    const r = cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
-    const cw = Math.round(r.width * dpr), ch = Math.round(r.height * dpr);
-    if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
-    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.imageSmoothingEnabled = false;
-    const H = r.height, im = w.im;
-    if (im.complete && im.naturalWidth) {
-      const sc = Math.max(H / im.naturalHeight, r.width * 1.6 / im.naturalWidth), W = im.naturalWidth * sc, IH = im.naturalHeight * sc;
-      const x0 = r.width * .14, x1 = W - r.width * .14, wx = x0 + (x1 - x0) * w.p;
-      const cam = Math.max(0, Math.min(W - r.width, wx - r.width * .42)), top = H - IH;
-      g.fillStyle = '#0b0f1a'; g.fillRect(0, 0, r.width, H);
-      g.drawImage(im, -cam, top, W, IH);
-      const walking = !w.paused && !w.done && $('battleLayer').hidden;
-      const size = (w.sp.size || 100) / 100, scale = Math.max(2, IH / 240) * size;
-      const gy = top + IH * data.settings.walkGround / 100;          // feet on the grass strip (Game settings → Exploring)
-      PP.Sprite.draw(g, w.sp.folder, { x: wx - cam, y: gy, scale, t: now / 1000, anim: walking ? 'Walk' : 'Idle', dir: 'right' });
-      const b = $('walkBang'); if (b && !b.hidden) { b.style.left = (wx - cam) + 'px'; b.style.top = (gy - 30 * scale) + 'px'; }
-    } else { g.fillStyle = '#0b0f1a'; g.fillRect(0, 0, r.width, H); }
+    paintPath(cv, w.im, w.sp, w.p, !w.paused && !w.done && $('battleLayer').hidden, data.settings.walkGround, now);
     const pr = $('walkProg'); if (pr) pr.style.width = (w.p * 100) + '%';
     nextWalkFrame();
   }
@@ -381,6 +385,332 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const layer = $('walkLayer'); layer.hidden = true; layer.innerHTML = '';
     react(data.settings.emoExplore);
     if (open) { exploreTab = 'wild'; openSheet('explore'); }
+  }
+  // ---------------- Pokémon Center ----------------
+  // Explore → Wild battles / Dungeons: a card at the top when a team Pokémon is low or fainted. It heals the whole
+  // team, then waits (Game settings → Battles) before it can heal again.
+  const centerWait = () => Math.max(0, (save.cooldowns.__center || 0) - Date.now());
+  const hurtTeam = () => teamEntries().filter(e => hpOf(e) <= 0 || hpOf(e) / maxHp(e) * 100 < data.settings.centerLowPct);
+  function centerHTML() {
+    const s = data.settings, hurt = hurtTeam();
+    if (!s.centerOn || !hurt.length) return '';
+    const fainted = hurt.filter(e => hpOf(e) <= 0).length, wait = centerWait();
+    const names = hurt.map(e => esc(labelOf(e))), list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
+    const what = hurt.length === 1 ? `${list} ${fainted ? 'has fainted' : 'is low on HP'}` : `${list} need care${fainted ? ` (${fainted} fainted)` : ''}`;
+    const mins = Math.ceil(wait / 60000);
+    return `<div class="center-card"><span class="center-ic">${I('heart')}</span>
+      <div class="center-main"><b>Pokémon Center</b><small>${what}${canBattle() ? '' : ' · heal them before you battle'}</small></div>
+      ${wait ? `<span class="center-wait tnum">Next heal in ${mins} min</span>` : `<button class="btn btn-primary btn-sm" data-do="center-heal">Heal team</button>`}</div>`;
+  }
+  function centerHeal() {
+    const s = data.settings, wait = centerWait();
+    if (!s.centerOn) return;
+    if (wait) return toast(`The Pokémon Center can heal again in ${Math.ceil(wait / 60000)} min`);
+    healTeam('at the Pokémon Center'); bump('heal');
+    if (s.centerCooldownMin) save.cooldowns.__center = Date.now() + s.centerCooldownMin * 60000;
+    commit(); PP.Audio.sfx('heal'); toast('Your team is fully healed!');
+    renderSheet();
+  }
+
+  // ---------------- dungeons ----------------
+  // Explore → Dungeons (Admin → Content → Dungeons). Floor by floor, the partner walks a stretch of the dungeon's
+  // picture, then meets a wild Pokémon, finds a treasure chest or nothing. The last floor has the boss (sometimes the
+  // dungeon's legendary). Between floors the player can head home and keep everything found so far.
+  // A run lives in memory only: refreshing the page ends it (anything found is already in the Bag).
+  let dun = null, dunView = null;                  // dunView: the dungeon whose Pokémon list is open
+  const dunOf = id => data.dungeons.find(g => g.id === id);
+  const bgImage = id => (data.backgrounds.find(b => b.id === id) || {}).image || '';
+  const dunRec = id => save.dungeons[id] || (save.dungeons[id] = { runs: 0, clears: 0, best: 0 });
+  const dunMissing = g => (save.level < g.unlockLevel ? `Trainer Lv ${g.unlockLevel}` : '');
+  const dunRand = (lo, hi) => { const a = Math.min(lo, hi), b = Math.max(lo, hi); return a + Math.floor(Math.random() * (b - a + 1)); };
+  const isFinalForm = p => !data.pokemon.some(x => x.evolvesFrom === p.dex && x.evoMethod !== 'none');
+  /** the wild Pokémon of a dungeon: every non-legendary Pokémon (with sprites) whose main type is one of its types */
+  function dunPool(g) {
+    const types = new Set(g.types || []);
+    return data.pokemon.filter(p => !p.legendary && PP.Sprite.has(p.folder) && (!types.size || types.has(p.type1)));
+  }
+  const dunLevel = (g, floor) => Math.max(1, Math.min(100, dunRand(g.levelMin, g.levelMax) + (floor - 1) * g.levelPerFloor));
+  // how rare each Pokémon is in a dungeon: first forms are everywhere, fully evolved and very strong ones are hard to find
+  const DUN_RARITY = [['common', 'Common', 6], ['uncommon', 'Uncommon', 3], ['rare', 'Rare', 1], ['vrare', 'Very rare', 0.3], ['extreme', 'Extremely rare', 0]];
+  const baseTotal = p => p.hp + p.atk + p.def + p.spatk + p.spdef + p.speed;
+  function dunRarity(p, evolving) {
+    const evolves = evolving.has(p.dex), b = baseTotal(p);
+    if (!p.evolvesFrom) return evolves ? 'common' : b < 450 ? 'uncommon' : b < 540 ? 'rare' : 'vrare';   // first forms / single-stage
+    if (evolves) return 'uncommon';                                                                      // middle of a line
+    return b >= 540 ? 'vrare' : 'rare';                                                                 // fully evolved
+  }
+  /** the dungeon's Pokémon with their rarity: [{ p, rarity, weight }] */
+  function dunMons(g) {
+    const evolving = new Set(data.pokemon.filter(x => x.evoMethod !== 'none' && x.evolvesFrom).map(x => x.evolvesFrom));
+    return dunPool(g).map(p => { const rarity = dunRarity(p, evolving); return { p, rarity, weight: DUN_RARITY.find(r => r[0] === rarity)[2] }; });
+  }
+  /** how likely each rarity is on a floor: deeper floors make the rarer ones more likely (Content → Dungeons) */
+  function dunWeights(g, floor) {
+    const k = g.rareBoost / 100 * Math.max(0, floor - 1);
+    return { common: 6, uncommon: 3 * (1 + k * .5), rare: 1 + k, vrare: .3 * (1 + k * 2), extreme: 0 };
+  }
+  /** each rarity's share of encounters on a floor, in % */
+  function dunOdds(g, floor, mons) {
+    const w = dunWeights(g, floor), tot = mons.reduce((a, x) => a + w[x.rarity], 0) || 1, out = {};
+    mons.forEach(x => { out[x.rarity] = (out[x.rarity] || 0) + w[x.rarity] / tot * 100; });
+    return out;
+  }
+  function dunWild(g, floor) {
+    const w = dunWeights(g, floor);
+    const e = PP.Encounters.pick(dunMons(g).map(x => Object.assign({}, x, { weight: w[x.rarity] })));
+    return e ? { species: e.p.id, level: dunLevel(g, floor) } : null;
+  }
+  function dunBoss(g) {
+    const level = Math.min(100, Math.max(g.levelMin, g.levelMax) + (g.floors - 1) * g.levelPerFloor + g.bossLevelBonus);
+    const leg = g.legend !== 'none' && speciesOf(g.legend);
+    if (leg && Math.random() * 100 < g.legendChance) return { species: leg.id, level, legend: true };
+    let sp = g.boss !== 'auto' && speciesOf(g.boss);
+    if (!sp) { const pool = dunPool(g), finals = pool.filter(isFinalForm); const l = finals.length ? finals : pool; sp = l[Math.floor(Math.random() * l.length)]; }
+    return sp ? { species: sp.id, level } : null;
+  }
+  /** a stand-in area for battles in a dungeon (names, backgrounds) */
+  const dunArea = g => ({ id: '', name: g.name, environment: 'cave', battleBackground: 'auto' });
+
+  function startDungeon(g) {
+    const s = data.settings;
+    if (exploring || walk || dun) return;
+    if (!s.exploreOpen || !s.dungeonsOpen || !g || !g.enabled) return toast('This dungeon is closed right now');
+    const miss = dunMissing(g); if (miss) return toast(`Locked: ${miss}`);
+    if (!petSpecies()) return;
+    if (!canBattle()) return toast('Your team can’t battle. Heal them at a town first.');
+    if (!dunPool(g).length) return toast('No wild Pokémon live here yet.');
+    const nd = needOf(s.exploreNeed);
+    if (nd && save.needs[nd.id] < g.energyCost) return toast(`Not enough ${nd.label} (needs ${g.energyCost})`);
+    if (nd) save.needs[nd.id] = Math.max(0, save.needs[nd.id] - g.energyCost);
+    dunRec(g.id).runs++;
+    S.log('explore', `Entered ${g.name}`);
+    commit();
+    const sp = petSpecies(), layer = $('walkLayer');
+    closeSheet(true); setCare(false);
+    layer.innerHTML = `<canvas class="walk-cv"></canvas>
+      <div class="walk-top"><div class="walk-area">${I('compass')}<span>${esc(g.name)}</span></div>
+        <div class="dun-floor tnum" id="dunFloor"></div><button class="walk-leave" data-do="dun-leave">Leave</button></div>
+      <div class="walk-bang" id="walkBang" hidden>!</div><div class="walk-flash" id="walkFlash"></div>
+      <div class="dun-msg" id="dunMsg" hidden></div><div class="walk-done" id="walkDone" hidden></div>`;
+    layer.hidden = false;
+    const im = new Image(); im.src = encodeURI(bgImage(g.background));
+    PP.Sprite.preload(sp.folder, ['Walk', 'Idle']);
+    dun = { g, floor: 0, p: 0, walking: false, im, sp, last: performance.now(), coins: 0, items: {}, battles: 0, caught: [], over: false };
+    dunNextFloor();
+    dunTick();
+  }
+  function dunTick() {
+    let fired = false;
+    const go = () => { if (fired) return; fired = true; dunFrame(performance.now()); };
+    requestAnimationFrame(go); setTimeout(go, 50);
+  }
+  function dunFrame(now) {
+    const d = dun; if (!d) return;
+    const cv = $('walkLayer').querySelector('.walk-cv'); if (!cv) return;
+    const dt = Math.min(.05, (now - d.last) / 1000); d.last = now;
+    const inBattle = !$('battleLayer').hidden;
+    if (d.walking && !inBattle) {
+      d.p = Math.min(1, d.p + dt / data.settings.dungeonFloorSeconds);
+      if (d.stops.length && d.p >= d.stops[0]) {        // a wild Pokémon jumps out
+        d.p = d.stops.shift(); d.walking = false;
+        const w = dunWild(d.g, d.floor);
+        if (w) dunBattle(w, false); else d.walking = true;
+      } else if (d.p >= 1) { d.walking = false; dunArrive(); }
+    }
+    // each floor walks the whole picture, left to right
+    paintPath(cv, d.im, d.sp, d.p, d.walking && !inBattle, d.g.ground, now);
+    dunTick();
+  }
+  function dunSay(html, buttons) {
+    const m = $('dunMsg'); if (!m) return;
+    m.innerHTML = `<p>${html}</p>${buttons ? `<div class="dun-btns">${buttons}</div>` : ''}`;
+    m.hidden = false;
+  }
+  function dunNextFloor() {
+    const d = dun; if (!d || d.over) return;
+    d.floor++; d.p = 0; d.walking = true;
+    // 1–3 wild Pokémon wait somewhere along this floor (Content → Dungeons → Wild Pokémon per floor)
+    const n = dunRand(d.g.wildMin, d.g.wildMax);
+    d.stops = Array.from({ length: n }, (_, k) => .08 + (k + .5 + (Math.random() - .5) * .7) / n * .8).sort((a, b) => a - b);
+    const rec = dunRec(d.g.id); rec.best = Math.max(rec.best, d.floor);
+    $('dunFloor').textContent = `B${d.floor}F / ${d.g.floors}`;
+    const m = $('dunMsg'); if (m) m.hidden = true;
+  }
+  /** reached the end of this floor's stretch: what's here? */
+  function dunArrive() {
+    const d = dun, g = d.g;
+    if (d.floor >= g.floors) {
+      const boss = dunBoss(g);
+      if (!boss) return dunEnd('clear');
+      const sp = speciesOf(boss.species);
+      dunSay(boss.legend ? `${I('sparkle')} The ground is shaking… a <b>legendary</b> Pokémon appears: <b>${esc(sp.name)}</b> (Lv ${boss.level})!`
+        : `${I('swords')} The boss of ${esc(g.name)} blocks the way: a mighty <b>${esc(sp.name)}</b> (Lv ${boss.level})!`);
+      PP.Audio.sfx(boss.legend ? 'levelup' : 'alert');
+      return setTimeout(() => dunBattle(boss, true), 1600);
+    }
+    // the end of the floor: maybe a treasure chest, then go deeper or head back
+    const chest = Math.random() * 100 < g.chestChance ? dunChest() : '';
+    const hp = teamEntries().map(e => { const m = maxHp(e), h = Math.max(0, Math.round(hpOf(e))); return `<span class="dun-hp${h <= 0 ? ' out' : h / m < .3 ? ' low' : ''}">${esc(labelOf(e))} ${h}/${m}</span>`; }).join('');
+    PP.Audio.sfx('coin');
+    dunSay(`${I('flag')} <b>B${d.floor}F complete!</b>${chest ? `<br>${chest}` : ''}<span class="dun-team">${hp}</span>`, dunButtons());
+  }
+  function dunButtons() {
+    const d = dun, last = d.floor + 1 >= d.g.floors;
+    return `<button class="btn btn-primary btn-sm" data-do="dun-next">${I(last ? 'swords' : 'chevron')}${last ? `Next floor: the boss (B${d.floor + 1}F)` : `Next floor (B${d.floor + 1}F)`}</button>
+      <button class="btn btn-sm" data-do="dun-home">Head back</button>`;
+  }
+  function dunChest() {
+    const d = dun, g = d.g, coins = dunRand(g.chestCoinsMin, g.chestCoinsMax);
+    const it = Math.random() * 100 < g.chestItemChance ? randomDrop() : null;
+    if (coins) { addCoins(coins); d.coins += coins; }
+    if (it) { addItem(it.id, 1); d.items[it.id] = (d.items[it.id] || 0) + 1; }
+    S.log('explore', `${g.name} B${d.floor}F: found a chest` + (coins ? ` with ${fmt(coins)} ${coinName()}` : '') + (it ? `${coins ? ' and' : ' with'} a ${it.name}` : ''));
+    commit();
+    const got = [coins ? `${I('coin')} ${fmt(coins)} ${esc(coinName())}` : '', it ? `${I(it.icon || 'box')} ${esc(it.name)}` : ''].filter(Boolean).join(' · ');
+    return `${I('box')} A treasure chest! ${got ? `Inside: <b>${got}</b>` : 'It was empty…'}`;
+  }
+  function dunBattle(foe, boss) {
+    const d = dun; if (!d || d.over) return;
+    if (!canBattle()) return dunEnd('tired');
+    const sp = speciesOf(foe.species); if (!sp) { d.walking = true; return; }
+    save.dex.seen[sp.id] = save.dex.seen[sp.id] || Date.now();
+    save.stats.encounters++; bump('see:any');
+    S.log('explore', `${d.g.name} B${d.floor}F: ${boss ? (foe.legend ? 'the legendary' : 'the boss') : 'a wild'} ${sp.name} (Lv ${foe.level})`);
+    commit();
+    d.fight = { boss, species: sp.id };
+    const m = $('dunMsg'); if (m) m.hidden = true;
+    const b = $('walkBang'); b.hidden = false; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
+    PP.Audio.sfx('alert');
+    setTimeout(() => {
+      const f = $('walkFlash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
+      setTimeout(() => { b.hidden = true; d.battles++; startBattle(dunArea(d.g), [{ species: foe.species, level: foe.level }], { dungeon: true, backgrounds: [bgImage(d.g.battleBackground), bgImage(d.g.background)] }); }, 650);
+    }, 900);
+  }
+  /** back from a battle in the dungeon */
+  function dunAfterBattle(outcome) {
+    const d = dun; if (!d) return;
+    $('walkLayer').hidden = false;
+    const f = $('walkFlash'); if (f) f.classList.remove('go');
+    const fight = d.fight || {}; d.fight = null;
+    if (outcome === 'caught') d.caught.push(fight.species);
+    if (outcome === 'lost') return dunEnd('lost');
+    if (fight.boss) return dunEnd(outcome === 'ran' ? 'ran' : 'clear');
+    if (!canBattle()) return dunEnd('tired');
+    const sp = speciesOf(fight.species), nm = sp ? sp.name : 'The wild Pokémon';
+    dunSay(outcome === 'caught' ? `${I('pokeball')} You caught <b>${esc(nm)}</b>!` : outcome === 'ran' ? 'You got away safely.' : `${esc(nm)} fainted. Onward!`);
+    setTimeout(() => {                                  // carry on along the floor (HP stays as it is)
+      if (dun !== d || d.over || d.fight) return;
+      const m = $('dunMsg'); if (m) m.hidden = true;
+      d.last = performance.now(); d.walking = true;
+    }, 1200);
+  }
+  /** the run is over: rewards for a clear, and a summary of what was found */
+  function dunEnd(why) {
+    const d = dun; if (!d || d.over) return;
+    d.over = true; d.walking = false;
+    const g = d.g, parts = [];
+    if (why === 'clear') {
+      const rec = dunRec(g.id); rec.clears++; rec.best = Math.max(rec.best, g.floors);
+      addCoins(g.clearCoins); save.gems += g.clearGems; gainExp(g.clearExp);
+      bump('dungeon:any'); bump('dungeon:' + g.id);
+      S.log('explore', `Cleared ${g.name}` + rewardText(g.clearCoins, g.clearGems) + (g.clearExp ? `, +${g.clearExp} EXP` : ''));
+      if (g.clearCoins) parts.push(`${I('coin')} ${fmt(g.clearCoins)} ${esc(coinName())}`);
+      if (g.clearGems) parts.push(`${I('gem')} ${fmt(g.clearGems)} ${esc(gemName())}`);
+      if (g.clearExp) parts.push(`+${fmt(g.clearExp)} EXP`);
+      PP.Audio.sfx('coin');
+    } else S.log('explore', `Left ${g.name} on B${d.floor}F` + (why === 'lost' ? ' after losing a battle' : ''));
+    if (d.coins) parts.push(`${I('coin')} ${fmt(d.coins)} found`);
+    Object.entries(d.items).forEach(([id, n]) => { const it = itemOf(id); if (it) parts.push(`${I(it.icon || 'box')} ${n > 1 ? n + '× ' : ''}${esc(it.name)}`); });
+    d.caught.forEach(id => { const sp = speciesOf(id); if (sp) parts.push(`${I('pokeball')} ${esc(sp.name)}`); });
+    commit();
+    const TITLE = { clear: 'Dungeon cleared!', home: 'Back home safely', ran: 'You fled from the boss', lost: 'Your team fainted', tired: 'Your team is worn out' };
+    const TEXT = { clear: `You beat the boss of ${esc(g.name)}${d.battles > 1 ? ` after ${d.battles} battles` : ''}.`,
+      home: `You left ${esc(g.name)} on B${d.floor}F and kept everything you found.`, ran: `You escaped ${esc(g.name)} with everything you found.`,
+      lost: `You hurried back to town. Everything you found in ${esc(g.name)} is still in your Bag.`, tired: `No one is left who can battle, so you head home from B${d.floor}F.` };
+    const m = $('dunMsg'); if (m) m.hidden = true;
+    const box = $('walkDone');
+    box.innerHTML = `<div class="walk-card"><div class="walk-card-ic">${I(why === 'clear' ? 'star' : 'flag')}</div><h3>${TITLE[why] || TITLE.home}</h3>
+      <p>${TEXT[why] || TEXT.home}</p>
+      ${parts.length ? `<div class="walk-loot">${parts.map(x => `<span>${x}</span>`).join('')}</div>` : ''}
+      <button class="btn btn-primary" data-do="dun-close">Continue</button></div>`;
+    box.hidden = false;
+  }
+  function dunClose() {
+    dun = null;
+    const layer = $('walkLayer'); layer.hidden = true; layer.innerHTML = '';
+    react(data.settings.emoExplore);
+    exploreTab = 'dungeons'; openSheet('explore');
+  }
+  /** Explore → Dungeons → a dungeon: its picture, what it takes, and every Pokémon that can appear, by rarity */
+  function dungeonDetailHTML(g) {
+    const nd = needOf(data.settings.exploreNeed), miss = dunMissing(g), rec = save.dungeons[g.id] || { runs: 0, clears: 0, best: 0 };
+    const mons = dunMons(g), leg = g.legend !== 'none' && g.legendChance > 0 && speciesOf(g.legend);
+    const seenN = mons.filter(x => save.dex.seen[x.p.id]).length;
+    const oddsFirst = dunOdds(g, 1, mons), oddsLast = dunOdds(g, g.floors, mons);
+    const card = (sp, rarity, label) => {
+      const seen = !!save.dex.seen[sp.id], caught = !!save.dex.caught[sp.id], pic = seen && PP.Sprite.portrait(sp.folder);
+      return `<div class="mon r-${rarity}${seen ? '' : ' unseen'}" title="${seen ? esc(sp.name) : 'Not seen yet'} · ${label}">
+        <div class="mon-pic">${pic ? `<img src="${esc(pic)}" alt="" loading="lazy">` : '<span>?</span>'}${caught ? `<i class="mon-caught">${I('pokeball')}</i>` : ''}</div>
+        <b>${seen ? esc(sp.name) : '???'}</b><small>${label}</small></div>`;
+    };
+    const groups = DUN_RARITY.map(([id, label]) => {
+      const list = id === 'extreme' ? (leg ? [{ p: leg }] : []) : mons.filter(x => x.rarity === id).sort((a, b) => a.p.dex - b.p.dex);
+      if (!list.length) return '';
+      const pct = x => (x >= 10 ? Math.round(x) : Math.round(x * 10) / 10) + '%';
+      const note = id === 'extreme' ? ` · ${g.legendChance}% chance it waits on the last floor`
+        : ` · ${pct(oddsFirst[id] || 0)} on B1F${g.floors > 1 ? ` → ${pct(oddsLast[id] || 0)} on B${g.floors}F` : ''}`;
+      return `<div class="sec-mini">${label} · ${list.length}${note}</div><div class="mon-grid">${list.map(x => card(x.p, id, label)).join('')}</div>`;
+    }).join('');
+    const boss = g.boss !== 'auto' && speciesOf(g.boss);
+    const types = (g.types || []).map(t => `<span class="dun-type" style="--c:${PP.TYPES[t] || '#888'}">${esc(t)}</span>`).join('');
+    const tags = [nd && g.energyCost ? `${I('bolt')}${g.energyCost} ${esc(nd.label)}` : '', `${I('flag')}${g.floors} floors`,
+      `${I('paw')}Lv ${g.levelMin}–${Math.max(g.levelMin, g.levelMax) + (g.floors - 1) * g.levelPerFloor}`, g.clearCoins ? `${I('coin')}${fmt(g.clearCoins)} for clearing` : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('');
+    const bg = bgImage(g.background);
+    return `<button class="back-link" data-do="dun-back">${I('chevron')}All dungeons</button>
+      <article class="map${miss ? ' locked' : ''}">
+        <div class="map-banner"${bg ? ` style="background-image:url('${esc(encodeURI(bg))}')"` : ''}>
+          <div class="map-top"><span class="map-env">${I('compass')}Dungeon</span><span class="map-lv">Trainer Lv ${g.unlockLevel}+</span></div>
+          <div class="map-title"><b>${esc(g.name)}</b><span class="tnum">${seenN}/${mons.length} Pokémon seen</span></div>
+          <div class="map-bar"><i style="width:${mons.length ? Math.round(seenN / mons.length * 100) : 0}%"></i></div>
+          ${miss ? `<div class="map-lockico">${I('lock')}</div>` : ''}
+        </div>
+        <div class="map-body">
+          ${g.description ? `<p class="area-desc">${esc(g.description)}</p>` : ''}
+          <div class="dun-types">${types}</div>
+          <div class="area-tags">${tags}</div>
+          ${rec.runs ? `<div class="area-prog"><span class="tnum">${rec.clears ? `Cleared ${rec.clears}×` : 'Not cleared yet'} · deepest B${rec.best}F</span></div>` : ''}
+          ${miss ? `<div class="area-lock">${I('lock')}<span>Needs: ${esc(miss)}</span></div>`
+            : `<div class="area-actions"><button class="btn btn-primary btn-sm area-go" data-do="dun-go" data-id="${esc(g.id)}">${I('compass')}Enter</button></div>`}
+        </div></article>
+      <div class="dun-boss">${I('paw')}<span><b>Each floor:</b> walk the whole map and meet ${g.wildMin === g.wildMax ? g.wildMin : `${g.wildMin}–${g.wildMax}`} wild Pokémon. Your team’s HP carries over, and the deeper you go, the more likely rare Pokémon are.</span></div>
+      <div class="dun-boss">${I('swords')}<span><b>Floor boss:</b> ${boss ? esc(save.dex.seen[boss.id] ? boss.name : 'a mystery Pokémon') : 'a strong, fully evolved Pokémon of this dungeon'} on B${g.floors}F, ${g.bossLevelBonus} levels above the last floor.</span></div>
+      <div class="dun-mons">${groups || empty('paw', 'No Pokémon here yet', '')}</div>`;
+  }
+  /** Explore → Dungeons: one card per open dungeon */
+  function dungeonsHTML() {
+    const nd = needOf(data.settings.exploreNeed);
+    const list = data.dungeons.filter(g => g.enabled);
+    if (!list.length) return empty('compass', 'No dungeons yet', 'New dungeons are coming soon.');
+    return `<p class="muted dun-intro">Go floor by floor: battle wild Pokémon, open treasure chests, and beat the boss at the bottom. Head home between floors to keep what you found.</p>`
+      + list.map((g, i) => {
+        const head = i === 0 || list[i - 1].unlockLevel !== g.unlockLevel ? `<div class="sec-label">Trainer Lv ${g.unlockLevel}+</div>` : '';
+        const miss = dunMissing(g), rec = save.dungeons[g.id] || { runs: 0, clears: 0, best: 0 };
+        const leg = g.legend !== 'none' && speciesOf(g.legend), legSeen = leg && save.dex.seen[leg.id];
+        const types = (g.types || []).map(t => `<span class="dun-type" style="--c:${PP.TYPES[t] || '#888'}">${esc(t)}</span>`).join('') || '<span class="dun-type" style="--c:#888">every type</span>';
+        const tags = [nd && g.energyCost ? `${I('bolt')}${g.energyCost} ${esc(nd.label)}` : '', `${I('flag')}${g.floors} floors`, `${I('paw')}Lv ${g.levelMin}–${Math.max(g.levelMin, g.levelMax) + (g.floors - 1) * g.levelPerFloor}`,
+          g.clearCoins ? `${I('coin')}${fmt(g.clearCoins)} for clearing` : '', leg ? `${I('sparkle')}${legSeen ? esc(leg.name) : 'A legendary'} lives here` : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('');
+        return `${head}<article class="area dun${miss ? ' locked' : ''}" data-do="dun-view" data-id="${esc(g.id)}" role="button" tabindex="0">
+          <div class="area-pic dun-pic">${bgImage(g.background) ? `<img src="${esc(encodeURI(bgImage(g.background)))}" alt="" loading="lazy">` : I(miss ? 'lock' : 'compass')}</div>
+          <div class="area-body">
+            <div class="area-head"><b>${esc(g.name)}</b><span class="qty">Lv ${g.unlockLevel}+</span></div>
+            ${g.description ? `<p class="area-desc">${esc(g.description)}</p>` : ''}
+            <div class="dun-types">${types}</div>
+            <div class="area-tags">${tags}</div>
+            ${rec.runs ? `<div class="area-prog"><span class="tnum">${rec.clears ? `Cleared ${rec.clears}×` : 'Not cleared yet'} · deepest B${rec.best}F</span></div>` : ''}
+            ${miss ? `<div class="area-lock">${I('lock')}<span>Needs: ${esc(miss)}</span></div>`
+              : `<div class="area-actions"><button class="btn btn-primary btn-sm area-go" data-do="dun-go" data-id="${esc(g.id)}">${I('compass')}Enter</button><button class="btn btn-sm area-go" data-do="dun-view" data-id="${esc(g.id)}">${I('paw')}Pokémon</button></div>`}
+          </div></article>`;
+      }).join('');
   }
   const wallet = cur => (cur === 'gems' ? 'gems' : 'coins');
   const curName = cur => (cur === 'gems' ? gemName() : coinName());
@@ -815,13 +1145,13 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       step: ctx.step ? ctx.step.id : '', trainer: trainer ? trainer.id : '' };            // a refresh resumes this battle
     persist();
     closeSheet(true); setCare(false);
-    battleCtx = { area, step: ctx.step || null, trainer, walk: !!ctx.walk };
+    battleCtx = { area, step: ctx.step || null, trainer, walk: !!ctx.walk, dungeon: !!ctx.dungeon };
     const layer = $('battleLayer');
     layer.hidden = false;
     const protect = !!(trainer && trainer.mustWin);
     if (protect) teamEntries().forEach(e => { e.hp = null; });                       // a battle the player can't lose starts fully healed
     teamEntries().forEach(e => { if (e.hp != null) e.hp = Math.floor(e.hp); });    // HP is whole numbers in battle
-    const bgs = trainer ? trainerBgs(trainer, area) : battleBgs(area);
+    const bgs = (ctx.backgrounds || []).filter(Boolean).concat(trainer ? trainerBgs(trainer, area) : battleBgs(area));
     PP.Audio.play(battleMusic(trainer));
     PP.Battle.start({
       root: layer, data, kind: trainer ? 'trainer' : 'wild', foes, team: teamEntries(), bag: save.inventory, protect,
@@ -845,6 +1175,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const ctx = battleCtx || {}, area = ctx.area || locOf(save.location) || {}, t = ctx.trainer, step = ctx.step;
     const foe = speciesOf(r.foe.species) || { name: r.foe.species };
     $('battleLayer').hidden = true; $('battleLayer').innerHTML = '';
+    $('app').scrollTop = 0;                          // the battle's exit can leave the game frame scrolled; it never should be
     PP.Audio.play(data.settings.musicHome);
     save.pendingBattle = null; battleCtx = null;
     Object.entries(r.used).forEach(([id, n]) => S.log('item', `Used ${n}× ${(itemOf(id) || { name: id }).name} in battle`));
@@ -897,7 +1228,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (r.outcome === 'won' || r.outcome === 'beat' || r.outcome === 'caught') { teamEntries().forEach(x => friendUp(x, 1)); friendUp(partnerEntry(), 1); }
     const onPath = ctx.walk && walk;
     if (onPath && r.outcome === 'lost') endWalk(false);           // sent back to town: the trip ends
-    const finish = () => { setTimeout(checkEvolutions, 400); if (stepDone) completeStep(step); else if (onPath && r.outcome !== 'lost') resumeWalk(); else { exploreTab = step ? 'story' : exploreTab; openSheet('explore'); } };
+    const finish = () => { setTimeout(checkEvolutions, 400); if (stepDone) completeStep(step); else if (ctx.dungeon && dun) dunAfterBattle(r.outcome); else if (onPath && r.outcome !== 'lost') resumeWalk(); else { exploreTab = step ? 'story' : exploreTab; openSheet('explore'); } };
     if (after.length) say(after, finish); else finish();
   }
   const linesOf2 = txt => String(txt || '').split('\n').map(x => x.trim()).filter(Boolean);
@@ -905,7 +1236,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   // ---------------- story journey ----------------
   /** play the current story step */
   function runStep(st) {
-    if (!st || storyOn() || save.pendingBattle) return;
+    if (!st || !data.settings.storyMode || storyOn() || save.pendingBattle) return;
     const area = locOf(st.area);
     const text = linesOf2(st.text);
     closeSheet(true);
@@ -1223,7 +1554,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
 
   // ---- shop: category tabs + search + 3-column grid ----
   let shopCat = null, shopQuery = '';
-  let exploreRegion = null, palsView = 'box', exploreTab = 'story', questTab = null, storyAll = false;
+  let palsView = 'box', exploreTab = 'story', questTab = null, storyAll = false;
   const shopItems = () => data.items.filter(i => i.inShop && i.buy > 0);
   function shopTabs() {
     const list = shopItems();
@@ -1282,11 +1613,15 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     explore() {
       const s = data.settings, nd = needOf(s.exploreNeed);
       if (!s.exploreOpen) return { title: s.tabExplore, body: empty('compass', 'Exploring is closed', 'Check back later.') };
-      const regions = data.regions.filter(r => r.enabled && data.locations.some(l => l.enabled && l.region === r.id));
-      if (!regions.some(r => r.id === exploreRegion)) exploreRegion = (regions.find(r => data.locations.some(l => l.id === save.location && l.region === r.id)) || regions[0] || {}).id;
-      const tabs = `<div class="seg"><button class="seg-btn${exploreTab === 'story' ? ' on' : ''}" data-do="explore-tab" data-id="story">${I('flag')}Story</button><button class="seg-btn${exploreTab === 'wild' ? ' on' : ''}" data-do="explore-tab" data-id="wild">${I('paw')}Wild battles</button></div>`;
+      const regions = data.regions.filter(r => r.enabled && data.locations.some(l => l.enabled && l.environment !== 'town' && l.region === r.id));
+      const dunOn = s.dungeonsOpen && data.dungeons.some(g => g.enabled);
+      if ((exploreTab === 'story' && !s.storyMode) || (exploreTab === 'dungeons' && !dunOn)) exploreTab = 'wild';   // switched off in the admin
+      const TABS = [s.storyMode && ['story', 'flag', 'Story'], ['wild', 'paw', 'Wild battles'], dunOn && ['dungeons', 'compass', 'Dungeons']].filter(Boolean);
+      const tabs = TABS.length < 2 ? '' : `<div class="seg">${TABS.map(([id, ic, label]) => `<button class="seg-btn${exploreTab === id ? ' on' : ''}" data-do="explore-tab" data-id="${id}">${I(ic)}${label}</button>`).join('')}</div>`;
+      if (exploreTab === 'dungeons') { const dv = dunView && dunOf(dunView); return { title: s.tabExplore, body: tabs + centerHTML() + (dv && dv.enabled ? dungeonDetailHTML(dv) : dungeonsHTML()) }; }
       if (exploreTab === 'story') return { title: s.tabExplore, body: tabs + storyHTML() };
-      const list = data.locations.filter(l => l.enabled && l.region === exploreRegion);
+      // every wild area in one list (regions in their admin order); villages and towns aren't battle spots
+      const list = regions.flatMap(g => data.locations.filter(l => l.enabled && l.environment !== 'town' && l.region === g.id));
       const r = lastExplore;
       const OUT = { caught: 'Caught!', beat: 'You won the battle', ran: 'You got away', lost: 'You lost the battle' };
       const res = !r ? '' : r.kind === 'battle' ? `
@@ -1301,36 +1636,52 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
             <div class="enc-note">${r.newDex ? 'New! Added to your Pokédex as seen. ' : 'Seen before. '}It wandered off. Battling and catching are coming in the next update.</div></div>
         </div>` : `<div class="result"><b>${esc(r.area)}</b>${esc(r.parts.join(' · '))}</div>`;
       const ENV = { town: 'pin', grassland: 'leafy', forest: 'leafy', cave: 'gem', water: 'drop', mountain: 'compass', building: 'grid', island: 'drop' };
+      const ENV_NAME = { grassland: 'Grassland', forest: 'Forest', cave: 'Cave', water: 'Water', mountain: 'Mountain', building: 'Building', island: 'Island', hideout: 'Hideout', underwater: 'Underwater' };
+      const RARITY = { common: 'Common', uncommon: 'Uncommon', rare: 'Rare', 'very-rare': 'Extremely rare' }, RORDER = ['common', 'uncommon', 'rare', 'very-rare'];
       const cards = list.map(l => {
-        const open = PP.Progress.unlocked(data, save, l), c = PP.Progress.completion(data, save, l.id), visited = c.explores > 0;
+        const open = PP.Progress.unlocked(data, save, l);
+        const table = PP.Encounters.tableFor(data, l);
+        // the Pokémon that live here: seen ones by name and face, the rest as “?”, each with how rare it is
+        const mons = (table ? PP.Encounters.entriesOf(data, table) : []).map(e => ({ e, sp: speciesOf(e.species) })).filter(x => x.sp)
+          .sort((a, b) => RORDER.indexOf(a.e.rarity) - RORDER.indexOf(b.e.rarity) || b.e.weight - a.e.weight);
+        const c = { found: mons.filter(x => save.dex.seen[x.sp.id]).length, total: mons.length };     // found = in the Pokédex as seen
+        c.pct = c.total ? Math.round(c.found / c.total * 100) : 0;
+        const monHTML = mons.map(({ e, sp }) => {
+          const seen = !!save.dex.seen[sp.id], caught = !!save.dex.caught[sp.id], pic = seen && PP.Sprite.portrait(sp.folder);
+          return `<div class="mon r-${esc(e.rarity)}${seen ? '' : ' unseen'}" title="${seen ? esc(sp.name) : 'Not seen yet'} · ${RARITY[e.rarity] || ''}">
+            <div class="mon-pic">${pic ? `<img src="${esc(pic)}" alt="" loading="lazy">` : '<span>?</span>'}${caught ? `<i class="mon-caught">${I('pokeball')}</i>` : ''}</div>
+            <b>${seen ? esc(sp.name) : '???'}</b><small>${RARITY[e.rarity] || ''}</small></div>`;
+        }).join('');
         const tags = [nd && l.energyCost ? `${I('bolt')}${l.energyCost} ${esc(nd.label)}` : '', `${I('coin')}${fmt(l.coinsMin)}–${fmt(l.coinsMax)}`,
-          l.gemChance ? `${I('gem')}${l.gemChance}%` : '', l.itemChance ? `${I('box')}${l.itemChance}% item` : '',
-          l.environment !== 'town' && l.encounterChance ? `${I('paw')}${l.encounterChance}% wild` : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('');
-        return `<article class="area${open ? '' : ' locked'}">
-          <div class="area-pic env-${esc(l.environment)}">${l.thumbnail ? `<img src="${esc(encodeURI(l.thumbnail))}" alt="">` : I(open ? ENV[l.environment] || 'pin' : 'lock')}</div>
-          <div class="area-body">
-            <div class="area-head"><b>${esc(l.name)}</b><span class="qty">Lv ${l.unlockLevel}+</span></div>
+          l.gemChance ? `${I('gem')}${l.gemChance}%` : '', l.itemChance ? `${I('box')}${l.itemChance}% item` : '', l.encounterChance ? `${I('paw')}${l.encounterChance}% wild` : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('');
+        const banner = l.thumbnail || walkBg(l);
+        return `<article class="map${open ? '' : ' locked'}">
+          <div class="map-banner env-${esc(l.environment)}"${banner ? ` style="background-image:url('${esc(encodeURI(banner))}')"` : ''}>
+            <div class="map-top"><span class="map-env">${I('compass')}${esc(ENV_NAME[l.environment] || 'Wild area')}</span><span class="map-lv">Lv ${l.unlockLevel}+</span></div>
+            <div class="map-title"><b>${esc(l.name)}</b>${mons.length ? `<span class="tnum">${c.found}/${c.total} Pokémon found</span>` : ''}</div>
+            ${mons.length ? `<div class="map-bar"><i style="width:${c.pct}%"></i></div>` : ''}
+            ${open ? '' : `<div class="map-lockico">${I('lock')}</div>`}
+          </div>
+          <div class="map-body">
             ${l.description ? `<p class="area-desc">${esc(l.description)}</p>` : ''}
+            ${mons.length ? `<div class="sec-mini">Pokémon in this area</div><div class="map-mons">${monHTML}</div>` : ''}
             <div class="area-tags">${tags}</div>
-            ${visited || open ? `<div class="area-prog"><div class="bar" style="--c:var(--good)"><i style="width:${c.pct}%"></i></div>
-              <span class="tnum">${c.total ? `${c.found}/${c.total} found` : `${c.explores} visit${c.explores === 1 ? '' : 's'}`} · ${c.pct}%</span></div>` : ''}
-            ${open ? `<div class="area-actions">${l.environment !== 'town' && PP.Encounters.tableFor(data, l) ? `<button class="btn btn-primary btn-sm area-go" data-do="wild" data-id="${esc(l.id)}">${I('swords')}Wild battle</button>` : ''}
-                <button class="btn btn-sm${l.environment === 'town' ? ' btn-primary' : ''} area-go" data-do="explore" data-id="${esc(l.id)}">${l.environment === 'town' ? 'Visit' : 'Search'}</button>
-                ${l.environment === 'town' && visited && save.box.some(e => e.hp != null) ? `<button class="btn btn-sm" data-do="heal" data-id="${esc(l.id)}">${I('heart')}Heal team</button>` : ''}</div>`
-                   : `<div class="area-lock">${I('lock')}<span>Needs: ${esc(PP.Progress.missingText(data, save, l))}</span></div>`}
+            ${open ? `<div class="area-actions">${table ? `<button class="btn btn-primary btn-sm area-go" data-do="wild" data-id="${esc(l.id)}">${I('swords')}Wild battle</button>` : ''}
+                <button class="btn btn-sm area-go" data-do="explore" data-id="${esc(l.id)}">${I('compass')}Explore</button></div>`
+              : `<div class="area-lock">${I('lock')}<span>Needs: ${esc(PP.Progress.missingText(data, save, l))}</span></div>`}
           </div></article>`;
       }).join('');
-      return { title: s.tabExplore, body: tabs + res
-        + (regions.length > 1 ? `<div class="cat-tabs">${regions.map(g => `<button class="cat-tab${g.id === exploreRegion ? ' on' : ''}" data-do="region" data-id="${esc(g.id)}">${esc(g.name)}</button>`).join('')}</div>` : '')
-        + `<div class="sec-label">${esc((regions.find(g => g.id === exploreRegion) || {}).name || '')}${nd ? ` · ${esc(nd.label)} ${Math.round(save.needs[nd.id])}/100` : ''}</div>`
-        + (((regions.find(g => g.id === exploreRegion) || {}).map) ? `<a class="region-map" href="${esc(encodeURI(regions.find(g => g.id === exploreRegion).map))}" target="_blank" rel="noopener"><img src="${esc(encodeURI(regions.find(g => g.id === exploreRegion).map))}" alt="Map of ${esc(regions.find(g => g.id === exploreRegion).name)}" loading="lazy"><span>${I('compass')}Region map</span></a>` : '')
+      return { title: s.tabExplore, body: tabs + centerHTML() + res
+        + (s.wildLabel ? `<div class="cat-tabs"><button class="cat-tab on" aria-pressed="true">${esc(s.wildLabel)}</button></div>` : '')
+        + `<div class="sec-label">Wild areas${nd ? ` · ${esc(nd.label)} ${Math.round(save.needs[nd.id])}/100` : ''}</div>`
         + (cards || empty('compass', 'No areas yet', 'New areas are coming soon.')) };
     },
     quests() {
       const on = data.quests.filter(questOn);
       const count = k => on.filter(q => q.kind === k && questState(q).done && !questState(q).claimed).length;
       if (!questTab) questTab = (QUEST_KINDS.find(([k]) => count(k)) || ['daily'])[0];
-      const tabs = `<div class="cat-tabs">${QUEST_KINDS.map(([k, label, ic]) => `<button class="cat-tab${k === questTab ? ' on' : ''}" data-do="quest-tab" data-id="${k}">${I(ic)}${label}${count(k) ? `<span class="tab-dot">${count(k)}</span>` : ''}</button>`).join('')}</div>`;
+      if (questTab === 'story' && !data.settings.storyMode) questTab = 'daily';
+      const tabs = `<div class="cat-tabs">${QUEST_KINDS.filter(([k]) => k !== 'story' || data.settings.storyMode).map(([k, label, ic]) => `<button class="cat-tab${k === questTab ? ' on' : ''}" data-do="quest-tab" data-id="${k}">${I(ic)}${label}${count(k) ? `<span class="tab-dot">${count(k)}</span>` : ''}</button>`).join('')}</div>`;
       const list = on.filter(q => q.kind === questTab);
       const rank = q => { const st = questState(q); return st.claimed ? 2 : st.done ? 0 : 1; };
       list.sort((a, b) => rank(a) - rank(b));            // ready to claim, then in progress, then done
@@ -1437,9 +1788,6 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         <label class="row toggle-row"><span class="row-ic" style="--c:var(--accent)">${I('users')}</span>
           <div class="row-main"><div class="row-title">EXP Share</div><div class="row-sub">Your whole team gains ${data.settings.expSharePercent}% of battle EXP</div></div>
           <span class="switch"><input type="checkbox" data-expshare ${save.expShareOn ? 'checked' : ''}><span></span></span></label>` : ''}
-        <div class="sec-label">Your rival’s name</div>
-        <form class="field" data-form="rival"><input id="rivalInput" maxlength="${data.settings.nameMax}" value="${esc(save.rivalName)}" autocomplete="off" spellcheck="false"><button class="btn btn-primary" type="submit">Save</button></form>
-        <p class="field-err" id="rivalErr"></p>
         <div class="sec-label">Profile icon</div>
         ${owned.length ? `<div class="icon-grid">${owned.map(p => { const pic = PP.Sprite.portrait(p.folder);
           return `<button class="icon-pick${p.id === icon ? ' on' : ''}" data-do="avatar" data-id="${esc(p.id)}" title="${esc(p.name)}" aria-pressed="${p.id === icon}">${pic ? `<img src="${pic}" alt="">` : I('pokeball')}<span>${esc(p.name)}</span></button>`; }).join('')}</div>
@@ -2016,7 +2364,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (!sheetKind || !SHEETS[sheetKind]) return;
     const body = $('sheetBody'), scroll = body.scrollTop;
     const a = document.activeElement;
-    if (a && (a.id === 'nameInput' || a.id === 'petNameInput' || a.id === 'nickInput' || a.id === 'resetName' || a.id === 'rivalInput')) return;   // don't wipe what's being typed
+    if (a && (a.id === 'nameInput' || a.id === 'petNameInput' || a.id === 'nickInput' || a.id === 'resetName')) return;   // don't wipe what's being typed
     if (sheetKind === 'party' && a && (a.id === 'chatInput' || a.id === 'friendSearch')) return;
     if (sheetKind === 'shop' && a && a.id === 'shopSearch' && $('shopGrid')) { refreshShop(); return; }
     const v = SHEETS[sheetKind]();
@@ -2060,8 +2408,9 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'partner': setPartner(id); break;
       case 'team': toggleTeam(id); break;
       case 'heal': { const l = locOf(id); healTeam(l ? `at ${l.name}` : ''); bump('heal'); commit(); toast('Your team is fully healed!'); PP.Audio.sfx('heal'); break; }
-      case 'region': exploreRegion = id; renderSheet(); break;
-      case 'explore-tab': exploreTab = id; renderSheet(); break;
+      case 'explore-tab': exploreTab = id; dunView = null; renderSheet(); break;
+      case 'dun-view': dunView = id; renderSheet(); { const sb = $('sheet').querySelector('.sheet-body') || $('sheet'); sb.scrollTop = 0; } break;
+      case 'dun-back': dunView = null; renderSheet(); break;
       case 'story-all': storyAll = !storyAll; renderSheet(); break;
       case 'quest-toggle': e.stopPropagation(); questOpen = !questOpen; try { localStorage.setItem('pp2.questOpen', questOpen ? '1' : ''); } catch (err) {} sig.quest = null; update(); break;
       case 'team-empty': toast('Tap a Pokémon in your PC box below, then “Add to team”.'); break;
@@ -2098,6 +2447,12 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'take-held': takeHeld(id); renderSheet(); break;
       case 'walk-leave': if (walk && !walk.done && confirm('Head back now? You won’t get this trip’s rewards.')) { S.log('explore', `Left ${walk.l.name} early`); endWalk(true); } break;
       case 'walk-close': endWalk(true); break;
+      case 'center-heal': centerHeal(); break;
+      case 'dun-go': startDungeon(dunOf(id)); break;
+      case 'dun-next': if (dun && !dun.over) dunNextFloor(); break;
+      case 'dun-home': if (dun && !dun.over) dunEnd('home'); break;
+      case 'dun-leave': if (dun && !dun.over && !dun.fight && confirm('Head home now? You keep everything you found.')) dunEnd('home'); break;
+      case 'dun-close': dunClose(); break;
       case 'friend': friendView = id || null; tradePicking = false; if (!friendView) closeChat(); renderSheet(); $('sheetBody').scrollTop = 0; break;
       case 'f-add': SO.sendRequest(id, b.dataset.name).then(() => toast('Friend request sent'), () => toast('Couldn’t send the request. Try again.')); break;
       case 'r-accept': { const r = SO.state.reqIn.find(x => x.id === id); if (r) SO.accept(r).then(() => toast(`You and ${r.fromName} are now friends!`), () => toast('Couldn’t accept. Try again.')); break; }
@@ -2137,12 +2492,6 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       });
     }
     if (e.target.dataset.form === 'rname') { e.preventDefault(); submitRival($('rnameInput').value); }
-    if (e.target.dataset.form === 'rival') {
-      e.preventDefault();
-      const name = String($('rivalInput').value || '').trim().replace(/\s+/g, ' '), why = rivalWhy(name);
-      $('rivalErr').textContent = why || '';
-      if (!why && name !== save.rivalName) { setRival(name); $('rivalInput').blur(); commit(); toast(`Your rival is now ${name}`); }
-    }
     if (e.target.dataset.form === 'reset') { e.preventDefault(); resetGame($('resetName').value); }
     if (e.target.dataset.form === 'nick') {
       e.preventDefault();

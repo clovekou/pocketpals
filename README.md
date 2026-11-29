@@ -117,6 +117,40 @@ on. Reaching the end finishes the explore and gives the area's rewards. Path pic
 `assets/backgrounds/path-*.jpg`; each area picks one (Content → Areas → *Explore path picture*) or uses the one for its
 environment. Walk speed, stops and the most battles per walk are under Game settings → Exploring.
 
+## Dungeons
+- **Explore → Dungeons** (next to Wild battles). 18 dungeons, one per Pokémon type (a Pokémon belongs to the dungeon of its
+  main type), in six tiers that open at a trainer level. Each tier uses one path picture from `assets/backgrounds/`:
+
+  | Trainer Lv | Dungeons (type → legendary) | Picture | Legendary chance |
+  |---|---|---|---|
+  | 10 | Meadow Path (Normal), Verdant Grove (Grass), Buzzing Thicket (Bug) | forest | none |
+  | 20 | Tidepool Cove (Water), Windy Cliffs (Flying), Breakwater Dojo (Fighting) | seaside | none |
+  | 30 | Boulder Cavern (Rock → Regirock), Sandstone Tunnels (Ground → Groudon), Iron Mine (Steel → Registeel) | cave | 0.5% (extremely low) |
+  | 40 | Toxic Bog (Poison → Eternatus), Haunted Hollow (Ghost → Giratina), Fairy Ring Glade (Fairy → Xerneas) | deep forest | 2% (rare, low) |
+  | 50 | Frozen Abyss (Ice → Regice), Dragon’s Trench (Dragon → Rayquaza), Midnight Depths (Dark → Darkrai) | underwater | 6% (rare) |
+  | 60 | Psionic Lab (Psychic → Mewtwo), Power Plant (Electric → Zapdos), Reactor Core (Fire → Entei) | lab | 6% (rare) |
+- Tap a dungeon (or its **Pokémon** button) to see every Pokémon that can appear there, grouped by rarity: **Common** (first
+  forms), **Uncommon** (middle evolutions, weaker single-stage Pokémon), **Rare** (final evolutions), **Very rare** (very strong,
+  base stats 540+) and **Extremely rare** (the legendary, last floor only). Unseen ones show as “?”. Encounters follow
+  these rarities, and rarer ones grow more likely on deeper floors.
+- A run goes floor by floor. On each floor your partner walks the whole dungeon picture and 1–3 wild Pokémon jump out on the
+  way. At the end of the floor there may be a treasure chest, then the player picks **Next floor** or **Head back**. HP
+  carries over between battles and floors (nothing heals inside a dungeon except items). Each floor deeper makes Uncommon,
+  Rare and Very rare Pokémon more likely (the dungeon's page shows the odds on the first and last floor). The last floor
+  ends with the boss, or sometimes the legendary. Clearing gives the dungeon's reward and counts for the quest goals
+  “Clear any dungeon” / “Clear <dungeon>”. Anything found goes straight into the Bag, so heading back or losing keeps it.
+- Edit them in **Admin → Content → Dungeons** (types, levels, floors, odds, boss, legendary, rewards, pictures).
+  **Game settings → Exploring** has the on/off switch and the time to walk one floor.
+- A run is not saved: refreshing the page mid-run ends it (a battle in progress still resumes).
+
+## Pokémon Center and wild areas
+- **Explore → Wild battles** shows each wild area as a map: its path picture, how many of its Pokémon you've seen, and every
+  Pokémon living there with its rarity (Common, Uncommon, Rare, Extremely rare). Ones you haven't seen yet show as “?”.
+  Villages and towns aren't listed there, and the areas aren't split by region: one list under a “Gen 1” label
+  (Game settings → Interface → Label above the wild areas).
+- When a team Pokémon is low on HP or fainted, a **Pokémon Center** card at the top of Wild battles and Dungeons heals the
+  whole team, then waits 15 minutes (Game settings → Battles).
+
 ## Battles
 - `js/battle.js` is the battle screen and rules, used by the game and by `battle-preview.html` (a sandbox with a
   sample team that never touches your save).

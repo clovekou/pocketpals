@@ -425,7 +425,7 @@ body { background: #0e1630; -webkit-tap-highlight-color: transparent; overscroll
 .dlg-face.other { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
 
 /* ---------- explore: Story / Wild battles ---------- */
-.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 12px; border-radius: 14px; background: var(--surface-2); }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; margin-bottom: 12px; border-radius: 14px; background: var(--surface-2); }
 .seg-btn { display: flex; align-items: center; justify-content: center; gap: 6px; height: 36px; border-radius: 10px; font-size: 13.5px; font-weight: 700; color: var(--text-2); }
 .seg-btn .ic { width: 16px; height: 16px; }
 .seg-btn.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
@@ -558,9 +558,80 @@ body { background: #0e1630; -webkit-tap-highlight-color: transparent; overscroll
 .walk-card-ic { width: 48px; height: 48px; margin: 0 auto; border-radius: 16px; display: grid; place-items: center; background: color-mix(in srgb, var(--gold) 18%, transparent); color: var(--gold); }
 .walk-card-ic .ic { width: 26px; height: 26px; }
 .walk-loot { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-bottom: 16px; }
-.walk-loot span { padding: 4px 10px; border-radius: 99px; background: var(--surface-2); font-weight: 650; font-size: 13px; }
+.walk-loot span { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 99px; background: var(--surface-2); font-weight: 650; font-size: 13px; }
+.walk-loot .ic { width: 14px; height: 14px; }
 .walk-card .btn { width: 100%; justify-content: center; }
 @media (prefers-reduced-motion: reduce) { .walk-flash.go { animation: none; } }
+/* dungeons (Explore → Dungeons): the floor counter, the message box between floors, and the cards */
+.dun-floor { flex: 1; text-align: center; font-weight: 800; font-size: 13px; letter-spacing: .04em; }
+.dun-msg { position: absolute; left: 12px; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); max-width: 460px; margin: 0 auto; padding: 14px 16px;
+  border-radius: 18px; background: rgba(12, 16, 28, .86); color: #fff; box-shadow: var(--shadow-lg); animation: brise .25s ease both; }
+.dun-msg[hidden] { display: none; }
+.dun-msg p { margin: 0; font-size: 14.5px; line-height: 1.45; }
+.dun-msg p .ic { display: inline-block; width: 16px; height: 16px; vertical-align: -3px; }
+.dun-btns { display: flex; gap: 8px; margin-top: 12px; }
+.dun-btns .btn { flex: 1; justify-content: center; }
+/* Explore → Wild battles: each area is a map card (path picture banner + the Pokémon living there) */
+.map { margin-bottom: 14px; border: 1px solid var(--border); border-radius: calc(var(--r) + 2px); background: var(--surface); overflow: hidden; }
+.map-banner { position: relative; height: 112px; padding: 10px 12px; display: flex; flex-direction: column; justify-content: space-between; color: #fff;
+  background-size: cover; background-position: center 70%; image-rendering: pixelated; }
+.map-banner::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0, 0, 0, .35) 0%, rgba(0, 0, 0, 0) 40%, rgba(0, 0, 0, .65) 100%); }
+.map-banner > * { position: relative; }
+.map-top { display: flex; justify-content: space-between; align-items: center; }
+.map-env, .map-lv { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 99px; font-size: 11px; font-weight: 750;
+  background: rgba(0, 0, 0, .45); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.map-env .ic { width: 12px; height: 12px; }
+.map-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; text-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
+.map-title b { font-size: 18px; font-weight: 800; letter-spacing: -.01em; }
+.map-title span { font-size: 11.5px; font-weight: 700; opacity: .92; white-space: nowrap; }
+.map-bar { height: 4px; margin-top: 6px; border-radius: 99px; background: rgba(255, 255, 255, .3); overflow: hidden; }
+.map-bar i { display: block; height: 100%; background: #ffd34d; border-radius: inherit; }
+.map-lockico { position: absolute; inset: 0; display: grid; place-items: center; }
+.map-lockico .ic { width: 30px; height: 30px; }
+.map.locked .map-banner { filter: grayscale(.9) brightness(.7); }
+.map-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+.sec-mini { font-size: 11px; font-weight: 750; text-transform: uppercase; letter-spacing: .06em; color: var(--text-3); }
+.map-mons { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.map-mons::-webkit-scrollbar { display: none; }
+.mon { --rc: #8a94a6; flex: none; width: 68px; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+.mon.r-uncommon { --rc: #2f86eb; } .mon.r-rare { --rc: #a04ddb; } .mon.r-very-rare { --rc: #e09a00; }
+.mon-pic { position: relative; width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; overflow: visible;
+  border: 2px solid var(--rc); background: color-mix(in srgb, var(--rc) 12%, var(--surface-2)); }
+.mon-pic img { width: 100%; height: 100%; border-radius: 12px; object-fit: cover; image-rendering: pixelated; }
+.mon-pic span { font-size: 22px; font-weight: 800; color: var(--rc); }
+.mon.r-very-rare .mon-pic { box-shadow: 0 0 10px color-mix(in srgb, var(--rc) 55%, transparent); }
+.mon-caught { position: absolute; right: -5px; bottom: -5px; width: 18px; height: 18px; border-radius: 99px; display: grid; place-items: center; background: var(--surface); color: #e5484d; }
+.mon-caught .ic { width: 14px; height: 14px; }
+.mon b { font-size: 11px; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mon.unseen b { color: var(--text-3); }
+.mon small { font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; color: var(--rc); white-space: nowrap; }
+.mon.r-vrare { --rc: #e0712b; } .mon.r-extreme { --rc: #e0a800; }
+.mon.r-extreme .mon-pic { box-shadow: 0 0 12px color-mix(in srgb, var(--rc) 60%, transparent); }
+.mon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 12px 6px; justify-items: center; margin-bottom: 6px; }
+.mon-grid .mon small { white-space: normal; line-height: 1.15; }
+.dun-mons { display: flex; flex-direction: column; gap: 8px; }
+.area.dun { cursor: pointer; }
+.area.dun:hover { border-color: var(--border-strong); }
+.back-link { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 10px; font-size: 13.5px; font-weight: 700; color: var(--text-2); }
+.back-link .ic { width: 16px; height: 16px; transform: rotate(180deg); }
+.dun-boss { display: flex; gap: 8px; align-items: flex-start; margin: -4px 0 14px; padding: 10px 12px; border-radius: var(--r); background: var(--surface-2); font-size: 12.5px; color: var(--text-2); line-height: 1.4; }
+.dun-boss .ic { width: 16px; height: 16px; flex: none; margin-top: 1px; color: #e5484d; }
+.dun-boss b { color: var(--text); }
+.center-card { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 12px; border-radius: var(--r);
+  border: 1px solid color-mix(in srgb, #e5484d 35%, var(--border)); background: color-mix(in srgb, #e5484d 8%, var(--surface)); }
+.center-ic { width: 36px; height: 36px; flex: none; border-radius: 12px; display: grid; place-items: center; color: #fff; background: #e5484d; }
+.center-ic .ic { width: 20px; height: 20px; }
+.center-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.center-main b { font-size: 14px; }
+.center-main small { font-size: 12px; color: var(--text-2); line-height: 1.3; }
+.center-wait { flex: none; font-size: 12px; font-weight: 700; color: var(--text-2); }
+.dun-team { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.dun-hp { padding: 2px 8px; border-radius: 99px; font-size: 11.5px; font-weight: 700; background: rgba(255, 255, 255, .12); color: #9be29b; }
+.dun-hp.low { color: #ffd34d; } .dun-hp.out { color: #ff8a8a; }
+.dun-intro { text-align: left; margin: 0 0 12px; font-size: 12.5px; }
+.area.dun .dun-pic { width: 96px; height: 76px; background: #1c2333; }
+.dun-types { display: flex; flex-wrap: wrap; gap: 4px; }
+.dun-type { padding: 1px 8px; border-radius: 99px; font-size: 10.5px; font-weight: 750; text-transform: capitalize; color: #fff; background: var(--c); }
 
 /* Home Screen app on iPhone: be at least as tall as the whole screen. In iOS 26 web apps the "visible" height
    comes up one status bar short, while 100vh is the full screen; take whichever is bigger, and don't scroll or bounce. */

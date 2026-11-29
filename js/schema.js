@@ -13,13 +13,23 @@
 // =====================================================================================
 window.PP = window.PP || {};
 
+// Dungeons: one per Pokémon type, grouped in tiers that open at a trainer level. Legendaries only from the Lv 30 tier up,
+// more likely the higher the tier: 30 = extremely low, 40 = rare (low), 50 and 60 = rare.
+const DUNGEON_TIERS = [
+  { unlockLevel: 10, levelMin: 8,  levelMax: 11, legendChance: 0,   background: 'path-forest',      battleBackground: 'battle-forest' },
+  { unlockLevel: 20, levelMin: 18, levelMax: 21, legendChance: 0,   background: 'path-ocean',       battleBackground: 'battle-ocean' },
+  { unlockLevel: 30, levelMin: 28, levelMax: 31, legendChance: 0.5, background: 'path-cave',        battleBackground: 'battle-cave' },
+  { unlockLevel: 40, levelMin: 38, levelMax: 41, legendChance: 2,   background: 'path-deep-forest', battleBackground: 'battle-deep-forest' },
+  { unlockLevel: 50, levelMin: 48, levelMax: 51, legendChance: 6,   background: 'path-underwater',  battleBackground: 'battle-ocean' },
+  { unlockLevel: 60, levelMin: 58, levelMax: 61, legendChance: 6,   background: 'path-lab',         battleBackground: 'battle-hideout' },
+];
 PP.TYPES = { normal: '#9a9a7a', fire: '#ee7f30', water: '#4f8ff0', grass: '#5fb544', electric: '#d9ad00', ice: '#5fc4c4', fighting: '#c03028', poison: '#a040a0', ground: '#c9a046', flying: '#8f7fe8', psychic: '#f85888', bug: '#98ac20', rock: '#b49d3c', ghost: '#705898', dragon: '#6f3cf0', dark: '#705848', steel: '#9a9abb', fairy: '#e898c8' };
 
 PP.SCHEMA = {
   version: 1,
   // Bump this when new default rows are added (e.g. a rebuilt item catalogue). Saved game data from
   // an older version gets the new rows merged in; rows the admin already has are left alone.
-  contentVersion: 29,
+  contentVersion: 34,
   // One-time changes to rows of older saved data (e.g. retiring areas that were replaced).
   rowUpdates: [
     { v: 5, collection: 'locations', ids: ['meadow', 'woods', 'hollow'], set: { enabled: false } },
@@ -44,6 +54,8 @@ PP.SCHEMA = {
   ],
   // Rows removed from older saved data (features that were taken out).
   rowRemovals: [
+    { v: 32, collection: 'dungeons', ids: ['wildwood', 'frostcoast', 'canyon', 'ancientlab', 'skypeak'] },   // replaced by the six path-picture dungeons
+    { v: 33, collection: 'dungeons', ids: ['sunlit-trail', 'seaside-cove', 'crystal-cave', 'whisper-woods', 'sunken-depths', 'abandoned-lab'] },   // split into one dungeon per type
     { v: 14, collection: 'needs', ids: ['water'] },      // drinking was removed
     { v: 14, collection: 'actions', ids: ['drink'] },
   ],
@@ -54,7 +66,9 @@ PP.SCHEMA = {
     { v: 5, set: { expGrowth: 1.06 } },
     { v: 13, set: { professorName: 'Professor Kou' } },
     { v: 24, set: { showLocation: false } },
-    { v: 29, set: { petScale: 3.5, buddyScale: 55 } },             // main a bit bigger, the back row a bit smaller                     // the area card is off the home screen
+    { v: 29, set: { petScale: 3.5, buddyScale: 55 } },
+    { v: 34, set: { dungeonFloorSeconds: 12 } },                  // a dungeon floor now walks the whole picture
+    { v: 30, set: { storyMode: false } },                         // story hidden for now (Admin → Interface → Story mode)             // main a bit bigger, the back row a bit smaller                     // the area card is off the home screen
     { v: 22, set: { professorImage: 'assets/characters/professor-kou-face.png', professorFullImage: 'assets/characters/professor-kou.png' } },
     { v: 17, set: { cryFolder: 'https://veekun.com/dex/media/pokemon/cries/' } },      // cries rebuilt: sprite folder number → veekun .ogg
   ],
@@ -89,6 +103,8 @@ PP.SCHEMA = {
       { key: 'exploreCooldownSec', label: 'Wait between explores', type: 'int', min: 0, max: 86400, def: 5, suffix: 'sec' },
       { key: 'walkOn', label: 'Walk along a path when exploring', type: 'bool', def: true, help: 'Your partner walks across the area’s path picture; wild Pokémon jump out on the way, and reaching the end finishes the explore.' },
       { key: 'walkGround', label: 'Where your Pokémon walks on the path picture', type: 'int', min: 40, max: 95, def: 67, suffix: '% down', help: 'Height of its feet on the explore path picture.' },
+      { key: 'dungeonsOpen', label: 'Dungeons open', type: 'bool', def: true, help: 'The Dungeons tab in Explore. Each dungeon is under Content → Dungeons.' },
+      { key: 'dungeonFloorSeconds', label: 'Dungeon: time to walk one floor', type: 'int', min: 4, max: 120, def: 12, suffix: 'sec', help: 'Each floor walks the whole dungeon picture.' },
       { key: 'walkSeconds', label: 'Time to walk the whole path', type: 'int', min: 4, max: 120, def: 16, suffix: 'sec' },
       { key: 'walkStops', label: 'Places a wild Pokémon can appear', type: 'int', min: 1, max: 10, def: 4, help: 'Each place rolls the area’s wild Pokémon chance.' },
       { key: 'walkMaxBattles', label: 'Most wild battles per walk', type: 'int', min: 0, max: 10, def: 2 },
@@ -142,6 +158,9 @@ PP.SCHEMA = {
     ] },
     { id: 'battle', label: 'Battles', icon: 'bolt', desc: 'Wild battles, catching, EXP and healing. Moves are under Content → Moves; each Pokémon’s moves are in its “Moves learned”.', fields: [
       { key: 'pvpTurnSeconds', label: 'Friend battles: time to choose', type: 'int', min: 10, max: 120, def: 30, suffix: 'sec', help: 'When it runs out, a random move is chosen.' },
+      { key: 'centerOn', label: 'Pokémon Center in Explore', type: 'bool', def: true, help: 'A card at the top of Wild battles and Dungeons when a team Pokémon is low on HP or fainted. It heals the whole team.' },
+      { key: 'centerLowPct', label: 'Pokémon Center: shows when HP is below', type: 'int', min: 1, max: 100, def: 30, suffix: '%' },
+      { key: 'centerCooldownMin', label: 'Pokémon Center: wait between heals', type: 'int', min: 0, max: 1440, def: 15, suffix: 'min' },
       { key: 'teamMax', label: 'Team size', type: 'int', min: 1, max: 6, def: 6, help: 'How many Pokémon can battle with you.' },
       { key: 'expShareBadges', label: 'EXP Share: badges needed', type: 'int', min: 0, max: 16, def: 1, help: 'The Professor gives the EXP Share after this many badges (0 = from the start).' },
       { key: 'expSharePercent', label: 'EXP Share: what the rest of the team gets', type: 'int', min: 0, max: 100, def: 50, suffix: '% of the EXP', help: 'Team members that didn’t battle (and haven’t fainted) get this share.' },
@@ -186,6 +205,8 @@ PP.SCHEMA = {
       { key: 'careStartOpen', label: 'Care menu starts open', type: 'bool', def: false, help: 'Whether the care actions are already showing when the game opens.' },
       { key: 'showQuest', label: 'Show quest card', type: 'bool', def: true },
       { key: 'showLocation', label: 'Show area card', type: 'bool', def: false, help: 'The small card on the home screen with your current area and how many areas are open.' },
+      { key: 'storyMode', label: 'Story mode', type: 'bool', def: false, help: 'Off hides the Story tab in Explore and Quests, and areas no longer wait on story steps. Players keep their story progress for when it is switched back on.' },
+      { key: 'wildLabel', label: 'Label above the wild areas', type: 'text', def: 'Gen 1', max: 20, help: 'Shown as a tab above Explore → Wild battles. Leave empty to hide it.' },
       { key: 'exploreOpen', label: 'Exploring open', type: 'bool', def: true },
       { key: 'shopOpen', label: 'Shop open', type: 'bool', def: true },
       { key: 'tabBag', label: 'Tab name: Bag', type: 'text', def: 'Bag', max: 12 },
@@ -529,7 +550,7 @@ PP.SCHEMA = {
         { key: 'weight', label: 'Share of the table', type: 'number', min: 0, max: 100, step: 0.5, def: 10, suffix: '%' },
         { key: 'minLevel', label: 'Lowest level', type: 'int', min: 1, max: 100, def: 2 },
         { key: 'maxLevel', label: 'Highest level', type: 'int', min: 1, max: 100, def: 5 },
-        { key: 'rarity', label: 'Rarity label', type: 'select', def: 'common', options: [['common', 'Common'], ['uncommon', 'Uncommon'], ['rare', 'Rare'], ['very-rare', 'Very rare']] },
+        { key: 'rarity', label: 'Rarity label', type: 'select', def: 'common', options: [['common', 'Common'], ['uncommon', 'Uncommon'], ['rare', 'Rare'], ['very-rare', 'Extremely rare']] },
       ],
       rows: [
         ['fernway-walk', 'pidgey', 35, 2, 5, 'common'], ['fernway-walk', 'rattata', 35, 2, 4, 'common'], ['fernway-walk', 'spearow', 10, 3, 5, 'uncommon'],
@@ -618,6 +639,68 @@ PP.SCHEMA = {
         { key: 'rewardQty', label: 'How many', type: 'int', min: 0, max: 999, def: 0 },
       ],
       rows: (PP.LUMERA || {}).steps || [],
+    },
+
+    dungeons: {
+      label: 'Dungeons', single: 'Dungeon', icon: 'compass',
+      desc: 'Explore → Dungeons: go floor by floor, meet wild Pokémon of the dungeon’s types, open treasure chests, and face a boss on the last floor (sometimes its legendary). Players can head home between floors and keep what they found.',
+      title: r => r.name, sub: r => `${r.floors} floors · ${r.wildMin}–${r.wildMax} wild per floor · Lv ${r.levelMin}–${r.levelMax} · ${(r.types || []).join(', ') || 'every type'}`, off: r => !r.enabled,
+      fields: [
+        { key: 'id', label: 'ID', type: 'id' },
+        { key: 'name', label: 'Name', type: 'text', def: 'New dungeon', max: 28 },
+        { key: 'enabled', label: 'Open', type: 'bool', def: true },
+        { key: 'description', label: 'Description', type: 'textarea', def: '', max: 160 },
+        { key: 'background', label: 'Dungeon picture', type: 'select', optionsFrom: 'backgrounds', def: 'path-cave', help: 'A wide path picture (Content → Backgrounds) your Pokémon walks across, floor by floor. Also shown on the dungeon’s card.' },
+        { key: 'battleBackground', label: 'Battle background', type: 'select', optionsFrom: 'backgrounds', def: 'battle-cave' },
+        { key: 'ground', label: 'Where your Pokémon walks on the picture', type: 'int', min: 40, max: 95, def: 67, suffix: '% down' },
+        { key: 'unlockLevel', label: 'Trainer level needed', type: 'int', min: 1, max: 999, def: 1 },
+        { key: 'energyCost', label: 'Need cost to enter', type: 'int', min: 0, max: 100, def: 15, help: 'Taken once from the need chosen in Game settings → Exploring.' },
+        { key: 'floors', label: 'Floors', type: 'int', min: 1, max: 30, def: 5, help: 'The boss waits on the last floor.' },
+        { key: 'types', label: 'Pokémon types found here', type: 'multi', optionsFrom: 'types', def: [], help: 'Wild Pokémon are the non-legendary Pokémon whose main (first) type is one of these. Each dungeon has one type, so every Pokémon belongs to one dungeon. First forms are the most common. None = every type.' },
+        { key: 'levelMin', label: 'Wild level on the first floor (lowest)', type: 'int', min: 1, max: 100, def: 5 },
+        { key: 'levelMax', label: 'Wild level on the first floor (highest)', type: 'int', min: 1, max: 100, def: 8 },
+        { key: 'levelPerFloor', label: 'Levels added per floor', type: 'int', min: 0, max: 20, def: 1 },
+        { key: 'wildMin', label: 'Wild Pokémon per floor (fewest)', type: 'int', min: 0, max: 6, def: 1 },
+        { key: 'wildMax', label: 'Wild Pokémon per floor (most)', type: 'int', min: 0, max: 6, def: 3 },
+        { key: 'rareBoost', label: 'Rarer Pokémon deeper down', type: 'int', min: 0, max: 200, def: 30, suffix: '% per floor', help: 'Each floor below the first makes Uncommon, Rare and Very rare Pokémon this much more likely (Very rare grows fastest).' },
+        { key: 'chestChance', label: 'Treasure chest at the end of a floor', type: 'int', min: 0, max: 100, def: 30, suffix: '%' },
+        { key: 'chestCoinsMin', label: 'Coins in a chest (min)', type: 'int', min: 0, max: 1e9, def: 20 },
+        { key: 'chestCoinsMax', label: 'Coins in a chest (max)', type: 'int', min: 0, max: 1e9, def: 60 },
+        { key: 'chestItemChance', label: 'Chest holds an item', type: 'int', min: 0, max: 100, def: 70, suffix: '%', help: 'Picked by each item’s random-drop weight.' },
+        { key: 'boss', label: 'Floor boss', type: 'select', optionsFrom: 'pokemonOrAuto', def: 'auto', help: 'Auto picks a fully evolved Pokémon of the dungeon’s types.' },
+        { key: 'bossLevelBonus', label: 'Boss: levels above the last floor', type: 'int', min: 0, max: 50, def: 4 },
+        { key: 'legend', label: 'Legendary', type: 'select', optionsFrom: 'pokemonOrNoneLegend', def: 'none', help: 'Sometimes waits on the last floor instead of the boss.' },
+        { key: 'legendChance', label: 'Legendary chance', type: 'number', min: 0, max: 100, step: 0.5, def: 3, suffix: '%' },
+        { key: 'clearCoins', label: 'Reward for clearing: coins', type: 'int', min: 0, max: 1e9, def: 150 },
+        { key: 'clearGems', label: 'Reward for clearing: gems', type: 'int', min: 0, max: 1e6, def: 2 },
+        { key: 'clearExp', label: 'Reward for clearing: trainer EXP', type: 'int', min: 0, max: 1e6, def: 60 },
+      ],
+      // one dungeon per Pokémon type, in six tiers (trainer Lv 10 to 60), each tier with its own path picture
+      rows: [
+        // tier, id, name, type, legendary, description
+        [0, 'meadow-path', 'Meadow Path', 'normal', 'none', 'A sunny trail through open fields, busy with everyday Pokémon.'],
+        [0, 'verdant-grove', 'Verdant Grove', 'grass', 'none', 'Tall leaves and bright flowers hide Grass Pokémon at every step.'],
+        [0, 'buzzing-thicket', 'Buzzing Thicket', 'bug', 'none', 'A humming tangle of bushes, crawling with Bug Pokémon.'],
+        [1, 'tidepool-cove', 'Tidepool Cove', 'water', 'none', 'Rock pools and gentle waves along the shore.'],
+        [1, 'windy-cliffs', 'Windy Cliffs', 'flying', 'none', 'High sea cliffs where Flying Pokémon ride the wind.'],
+        [1, 'breakwater-dojo', 'Breakwater Dojo', 'fighting', 'none', 'A beach where Fighting Pokémon train against the waves.'],
+        [2, 'boulder-cavern', 'Boulder Cavern', 'rock', 'regirock', 'Huge boulders and glittering crystals in a deep cave.'],
+        [2, 'sandstone-tunnels', 'Sandstone Tunnels', 'ground', 'groudon', 'Dusty tunnels dug by Ground Pokémon.'],
+        [2, 'iron-mine', 'Iron Mine', 'steel', 'registeel', 'An old mine full of metal ore and Steel Pokémon.'],
+        [3, 'toxic-bog', 'Toxic Bog', 'poison', 'eternatus', 'A misty swamp of bubbling purple pools.'],
+        [3, 'haunted-hollow', 'Haunted Hollow', 'ghost', 'giratina', 'A dark forest where strange voices drift between the trees.'],
+        [3, 'fairy-ring', 'Fairy Ring Glade', 'fairy', 'xerneas', 'A glowing ring of mushrooms where Fairy Pokémon dance.'],
+        [4, 'frozen-abyss', 'Frozen Abyss', 'ice', 'regice', 'Icy ruins at the bottom of a freezing sea.'],
+        [4, 'dragon-trench', 'Dragon’s Trench', 'dragon', 'rayquaza', 'The deepest trench of the sea, where Dragon Pokémon sleep.'],
+        [4, 'midnight-depths', 'Midnight Depths', 'dark', 'darkrai', 'Deep water where no light reaches. Dark Pokémon lurk here.'],
+        [5, 'psionic-lab', 'Psionic Lab', 'psychic', 'mewtwo', 'A secret lab where something powerful was made.'],
+        [5, 'power-plant', 'Power Plant', 'electric', 'zapdos', 'Sparking machines that Electric Pokémon feed on.'],
+        [5, 'reactor-core', 'Reactor Core', 'fire', 'entei', 'The burning heart of the lab, home to Fire Pokémon.'],
+      ].map(([tier, id, name, type, legend, description]) => ({
+        id, name, description, types: [type], legend, enabled: true, ...DUNGEON_TIERS[tier], ground: 67, energyCost: 15 + tier * 2, floors: 5 + tier,
+        levelPerFloor: 1, wildMin: 1, wildMax: 3, rareBoost: 30, chestChance: 30, chestCoinsMin: 20 + tier * 15, chestCoinsMax: 60 + tier * 30, chestItemChance: 70,
+        boss: 'auto', bossLevelBonus: 4, clearCoins: 150 + tier * 100, clearGems: 2 + tier, clearExp: 60 + tier * 40,
+      })),
     },
 
     quests: {

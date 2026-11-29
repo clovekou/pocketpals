@@ -9,7 +9,7 @@ window.PP = window.PP || {};
   /** every requirement of an area, each with whether the player meets it */
   function requirements(d, save, area) {
     const reqs = [];
-    if (area.reqStep && area.reqStep !== 'none') {
+    if (area.reqStep && area.reqStep !== 'none' && d.settings.storyMode !== false) {   // story off: areas don't wait on it
       const st = d.storySteps.find(x => x.id === area.reqStep);
       reqs.push({ kind: 'story', id: area.reqStep, ok: !!(save.story && save.story.done[area.reqStep]), text: `Story: “${st ? st.title : area.reqStep}”` });
     }
