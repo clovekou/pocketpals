@@ -2009,7 +2009,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       for (let k = 0; k < max; k++) {
         const x = team[k];
         cards.push(x ? `<button class="tm-card${k === 0 ? ' main' : ''}" data-do="cell" data-id="${esc(x.uid)}" aria-label="${esc(labelOf(x))}, ${k === 0 ? 'main' : 'team member ' + (k + 1)}">
-            <span class="tm-tag">${k === 0 ? '★ Main' : 'Team ' + (k + 1)}</span><span class="tm-pic">${pic(x)}</span><b>${esc(labelOf(x))}</b><small>Lv ${x.level}${x.level >= pokeCap() ? ' <span class="cap-tag" title="At the training cap">MAX</span>' : ''}</small>${hpBar(x)}</button>`
+            <span class="tm-tag">${k === 0 ? '★ Main' : 'Team ' + (k + 1)}</span><span class="tm-pic">${pic(x)}</span><b>${esc(labelOf(x))}</b><small>Lv ${x.level}${x.level >= pokeCap() ? ' <span class="cap-tag" title="At the training cap">MAX</span>' : ''}${canEvolve(x, 'level') ? ' <span class="evo-tag" title="Ready to evolve: open it to evolve">Evolve</span>' : ''}</small>${hpBar(x)}</button>`
           : `<button class="tm-card empty" data-do="team-empty" aria-label="Empty team slot">${I('plus')}<small>Empty</small></button>`);
       }
       const sorted = save.box.slice().sort((a, b) => boxSort === 'level' ? b.level - a.level || a.since - b.since
@@ -2421,7 +2421,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (!evolving) setTimeout(nextEvolution, 350);
   }
   /** check the team after battles and level-ups */
-  function checkEvolutions() { teamEntries().forEach(e => { const to = canEvolve(e, 'level'); if (to) queueEvolution(e, to); }); }
+  function checkEvolutions() { teamEntries().forEach(e => { if (e.stopEvo) return; const to = canEvolve(e, 'level'); if (to) queueEvolution(e, to); }); }
   function nextEvolution() {
     const job = evoQueue.shift();
     if (!job) { evolving = false; return; }
@@ -2431,6 +2431,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (!e || !from || !to) return nextEvolution();
     const oldName = labelOf(e);
     playEvolution(from, to, oldName, () => {
+      delete e.stopEvo;
       e.species = to.id;
       if (e.nickname === from.name) e.nickname = '';
       e.exp = Math.max(e.exp || 0, S.expForLevel(to.growth, e.level)); e.hp = null;
@@ -2442,15 +2443,29 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       if (e.uid === save.partner) PP.Sprite.preload(to.folder);
       commit();
       say([`Congratulations! Your ${oldName} evolved into ${to.name}!`], nextEvolution);
+    }, () => {
+      // stopped by the player: no item used, no more automatic tries; it can evolve later from its page in Pokémon
+      e.stopEvo = true;
+      S.log('pokemon', `${oldName} stopped evolving`);
+      commit();
+      toast(`${oldName} stopped evolving. Evolve it any time from its page in ${data.settings.tabPals}.`);
+      setTimeout(nextEvolution, 400);
     });
   }
   /** the classic glowing evolution: the two shapes flicker faster and faster, then the new one appears */
-  function playEvolution(from, to, oldName, done) {
-    const layer = $('evoLayer'), cv = $('evoCv'), txt = $('evoText');
+  function playEvolution(from, to, oldName, done, cancel) {
+    const layer = $('evoLayer'), cv = $('evoCv'), txt = $('evoText'), stop = $('evoStop');
     layer.hidden = false; txt.textContent = `What? ${oldName} is evolving!`;
+    let stopped = false;
+    stop.hidden = !cancel; stop.disabled = false;
+    stop.onclick = () => {                                 // like pressing B: the evolution stops and nothing changes
+      if (stopped || over) return; stopped = true; stop.disabled = true;
+      txt.textContent = `Huh? ${oldName} stopped evolving!`; PP.Audio.sfx('click');
+      setTimeout(() => { if (over) return; over = true; layer.hidden = true; stop.hidden = true; cancel(); }, 1300);
+    };
     PP.Sprite.preload(from.folder, ['Idle']); PP.Sprite.preload(to.folder, ['Idle']);
     PP.Audio.cry(from.folder, false, from.id);
-    let over = false; const finish = () => { if (over) return; over = true; layer.hidden = true; done(); };
+    let over = false; const finish = () => { if (over || stopped) return; over = true; layer.hidden = true; stop.hidden = true; done(); };
     const t0 = performance.now(), DUR = 4200, g = cv.getContext('2d');
     const buf = document.createElement('canvas'), bg = buf.getContext('2d');
     (function frame(now) {
@@ -2460,8 +2475,9 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
       const W = r.width, H = r.height, cx = W / 2, cy = H * .55, sc = 4;
       // which shape shows: flickers faster as k grows; the new one stays at the end
-      const showNew = k >= .9 || (k > .25 && Math.sin(Math.pow(k, 2.2) * 90) > 0);
+      const showNew = !stopped && (k >= .9 || (k > .25 && Math.sin(Math.pow(k, 2.2) * 90) > 0));
       const sp = showNew ? to : from;
+      if (k >= .9 && !stop.disabled) stop.disabled = true;           // too late to stop
       bg.setTransform(1, 0, 0, 1, 0, 0); bg.clearRect(0, 0, buf.width, buf.height); bg.setTransform(dpr, 0, 0, dpr, 0, 0);
       PP.Sprite.draw(bg, sp.folder, { x: cx, y: cy, scale: sc * (sp.size || 100) / 100, t: now / 1000, anim: 'Idle', dir: 'down' });
       if (k < .92) { bg.globalCompositeOperation = 'source-atop'; bg.fillStyle = `rgba(255,255,255,${k < .1 ? k * 10 : 1})`; bg.fillRect(0, 0, W, H); bg.globalCompositeOperation = 'source-over'; }
@@ -2472,6 +2488,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       g.fillStyle = glow; g.fillRect(0, 0, W, H);
       g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(buf, 0, 0);
       if (over) return;
+      if (stopped) return requestAnimationFrame(frame);              // keep showing the old shape until the layer closes
       if (k < 1) return requestAnimationFrame(frame);
       PP.Audio.cry(to.folder, false, to.id); PP.Audio.sfx('levelup');
       txt.textContent = `${oldName} evolved into ${to.name}!`;
@@ -2615,7 +2632,8 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         <div class="bd-extra">
           <div><span>Friendship</span><b>${(e.friendship || 70) >= 220 ? '♥♥♥ Best friends' : (e.friendship || 70) >= 150 ? '♥♥ Close' : (e.friendship || 70) >= 100 ? '♥ Friendly' : 'Getting to know you'}</b></div>
           <div><span>Holding</span><b>${e.held ? esc((itemOf(e.held) || { name: e.held }).name) + ` <button class="link" data-do="take-held" data-id="${esc(e.uid)}">Take</button>` : 'Nothing <small>(give items from the Bag)</small>'}</b></div>
-          ${evoTargets(e).map(p => `<div><span>Evolves into ${esc(p.name)}</span><b>${esc(evoHowText(p))}</b></div>`).join('')}
+          ${evoTargets(e).map(p => `<div><span>Evolves into ${esc(p.name)}</span><b>${esc(evoHowText(p))}</b>${p.evoNote ? `<small class="evo-note">${esc(p.evoNote)}</small>` : ''}</div>`).join('')}
+          ${(() => { const to = canEvolve(e, 'level'); return to ? `<div class="evo-ready"><span>${I('sparkle')}${e.stopEvo ? `${esc(labelOf(e))}’s evolution is on hold.` : `${esc(labelOf(e))} is ready to evolve!`}</span><button class="btn btn-primary btn-sm" data-do="evolve" data-id="${esc(e.uid)}">Evolve into ${esc(to.name)}</button></div>` : ''; })()}
         </div>
         <p class="muted" style="text-align:left;margin:8px 0 12px">${e.caughtAt ? `From ${esc(e.caughtAt)} · ` : ''}with you ${days} day${days === 1 ? '' : 's'}</p>
         <form class="field" data-form="nick" data-uid="${esc(e.uid)}"><input id="nickInput" maxlength="16" placeholder="Nickname (${esc(sp.name)})" value="${esc(e.nickname)}" autocomplete="off"><button class="btn" type="submit">Save</button></form>
@@ -2810,6 +2828,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'center-heal': centerHeal(); break;
       case 'area-boss': areaBoss(locOf(id)); break;
       case 'install': installApp(); break;
+      case 'evolve': { const e = save.box.find(x => x.uid === id), to = e && canEvolve(e, 'level'); if (to) { boxDetail = null; renderSheet(); queueEvolution(e, to); } break; }
       case 'card-theme': { const t = CARD_THEMES.find(x => x.id === id); if (t && t.ok()) { save.cardTheme = id; commit(); } break; }
       case 'backup-save': backupSave(); break;
       case 'dun-go': startDungeon(dunOf(id)); break;

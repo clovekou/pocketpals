@@ -1058,3 +1058,17 @@ img.shiny { filter: hue-rotate(150deg) saturate(1.25); }
 /* long lists: the browser skips layout and painting for cards and Pokédex cells that are off screen */
 .map, .area.dun { content-visibility: auto; contain-intrinsic-size: auto 380px; }
 .dex-grid > * { content-visibility: auto; contain-intrinsic-size: auto 96px; }
+
+/* evolution: Stop button during the animation, and evolving later from the Pokémon's page */
+.evo-stop { position: absolute; left: 50%; bottom: calc(110px + var(--sab, 0px)); transform: translateX(-50%); min-height: var(--tap); padding: 0 22px;
+  border-radius: var(--r-pill); background: rgba(14, 20, 38, .75); color: #fff; font-weight: var(--fw-bold); border: 1px solid rgba(255, 255, 255, .35); }
+.evo-stop[hidden] { display: none; }
+.evo-stop:disabled { opacity: .45; }
+.evo-ready { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; margin-top: 6px;
+  border-radius: var(--r); background: color-mix(in srgb, var(--gold) 14%, var(--surface)); border: 1px solid color-mix(in srgb, var(--gold) 40%, var(--border)); }
+.evo-ready span { display: inline-flex; align-items: center; gap: 6px; font-weight: var(--fw-bold); font-size: var(--fs-sm); }
+.evo-ready .ic { width: 16px; height: 16px; color: color-mix(in srgb, var(--gold) 60%, var(--text)); }
+.evo-note { display: block; flex-basis: 100%; font-size: var(--fs-xs); color: var(--text-2); }
+.evo-tag { padding: 0 4px; border-radius: var(--r-xs); background: color-mix(in srgb, var(--accent) 16%, transparent); color: color-mix(in srgb, var(--accent) 70%, var(--text)); font-size: var(--fs-2xs); font-weight: var(--fw-heavy); }
+
+.bd-extra > div { flex-wrap: wrap; }

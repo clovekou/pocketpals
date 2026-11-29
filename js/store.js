@@ -227,7 +227,7 @@
     return SAVE_MIGRATIONS.filter(m => m.v > from).sort((a, b) => a.v - b.v).reduce((s, m) => m.up(s), raw);
   }
   // the fields normalizeSave builds; anything else in a save is kept as it is
-  const KNOWN_ENTRY = new Set(['uid', 'species', 'nickname', 'since', 'level', 'exp', 'caughtAt', 'friendship', 'held', 'hp', 'shiny']);
+  const KNOWN_ENTRY = new Set(['uid', 'species', 'nickname', 'since', 'level', 'exp', 'caughtAt', 'friendship', 'held', 'hp', 'shiny', 'stopEvo']);
   function normalizeSave(raw, d) {
     const base = newSave(d);
     if (!raw || typeof raw !== 'object') return base;
@@ -268,7 +268,7 @@
         level: levelForExp(sp && sp.growth, exp), exp, caughtAt: String(e.caughtAt || '').slice(0, 40),
         friendship: num(e.friendship, 0, 255, 70, true), held: d.items.some(it => it.id === e.held) ? e.held : '',
         hp: e.hp == null || e.hp === '' ? null : num(e.hp, 0, 9999, 0, true),      // null = full HP
-        ...(e.shiny ? { shiny: true } : {}) };
+        ...(e.shiny ? { shiny: true } : {}), ...(e.stopEvo ? { stopEvo: true } : {}) };      // stopEvo: the player stopped its evolution
     });
     out.partner = out.box.some(e => e.uid === raw.partner) ? raw.partner : (out.box[0] ? out.box[0].uid : '');
     out.avatar = out.box.some(e => e.species === raw.avatar) ? raw.avatar : '';
