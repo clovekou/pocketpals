@@ -191,9 +191,24 @@ Admin → Content → Areas with its own encounter table (Content → Encounter 
   level the training cap already covers its strongest wild Pokémon.
 - Area bosses can be challenged once per cooldown (20 h by default) and can be caught; beating or catching one pays its reward.
   Quest goal: "Beat any area boss".
+- Every card shows: name and environment, "Unlocked" / "Locked · needs Trainer Lv 16", wild levels, difficulty, the
+  recommended team level against yours, the Pokémon types found there, every Pokémon with its rarity ("?" until seen),
+  discovery progress, rewards, elite chance, the boss, and the Wild battle / Explore buttons.
 - Locked areas show what they need ("Needs: Trainer Lv 16") and the recommended team level. Once an area has been played it
   stays open, even if its requirements change later. Older (Lumera/Asteria) areas the player has already played stay
   replayable under "Areas you've played before"; with story mode on, every region's areas are listed as before.
+
+## Battle feedback
+- Whose turn it is: a "Turn 3 · your move" chip and a glow on the acting Pokémon's box. HP bars drop at once and leave a
+  short trail showing the damage; the label blinks red under 20% HP.
+- Every hit shows a floating label over the Pokémon that was hit: "−23 · Super effective! · Critical!", "Miss", "No effect".
+  Moves show ▲ Super effective (×4), ▼ Not very effective or ✕ No effect before you pick them.
+- The result screen sums the battle up: each Pokémon's EXP (and "Lv 14 → 15"), then the rewards (trainer EXP, coins, elite
+  and boss bonuses, a catch joining the team or PC box, a new Pokédex entry, a shiny). After a defeat it says what happens
+  (team healed, nothing lost) and gives tips: the area's recommended level against yours, the types the winner is weak to,
+  and where to heal. The game works the rewards out once (`battleRewards` in `js/game.js`) and the screen shows exactly that.
+- No double actions: battle buttons are locked while a turn plays, Continue works once (rewards are never given twice), and
+  a battle, a trip, a boss challenge or a dungeon floor can't be started twice with a quick double tap.
 
 ## Dungeons
 - **Explore → Dungeons** (next to Wild battles). 18 dungeons, one per Pokémon type (a Pokémon belongs to the dungeon of its

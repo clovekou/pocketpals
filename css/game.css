@@ -2,7 +2,8 @@
    layouts at the end of this file (a side rail and side panels), instead of a shrunken phone. */
 html, body { height: 100%; }
 .app {
-  position: fixed; inset: 0; bottom: calc(-1 * var(--gapfix, 0px)); display: flex; flex-direction: column; overflow: hidden;
+  position: fixed; inset: 0; bottom: calc(-1 * var(--gapfix, 0px)); display: flex; flex-direction: column;
+  overflow: hidden; overflow: clip;           /* clip: the frame can never be scrolled (focus used to scroll it by the tab bar's 200 px extension) */
   background: var(--bg);
 }
 html { -webkit-text-size-adjust: 100%; background: #0e1630; }
@@ -657,6 +658,11 @@ body { background: #0e1630; -webkit-tap-highlight-color: transparent; overscroll
 .old-areas summary .ic { width: 16px; height: 16px; }
 .old-areas[open] summary .ic:last-child { transform: rotate(90deg); }
 
+.area-status { font-weight: var(--fw-bold); }
+.area-status.ok { color: color-mix(in srgb, var(--good) 75%, var(--text)); }
+.area-status.locked { color: color-mix(in srgb, var(--warn) 70%, var(--text)); }
+.area-types { display: flex; flex-wrap: wrap; gap: 4px; }
+
 /* rarity words: the border keeps the bright colour, the small text is blended with the text colour so it stays readable */
 .mon small { color: color-mix(in srgb, var(--rc) 62%, var(--text)); }
 .center-card { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 12px; border-radius: var(--r);
@@ -673,7 +679,7 @@ body { background: #0e1630; -webkit-tap-highlight-color: transparent; overscroll
 .dun-intro { text-align: left; margin: 0 0 12px; font-size: var(--fs-sm); }
 .area.dun .dun-pic { width: 96px; height: 76px; background: #1c2333; }
 .dun-types { display: flex; flex-wrap: wrap; gap: 4px; }
-.dun-type { padding: 1px 8px; border-radius: var(--r-pill); font-size: var(--fs-2xs); font-weight: 750; text-transform: capitalize; color: #fff; background: var(--c); }
+.dun-type { padding: 1px 8px; border-radius: var(--r-pill); font-size: var(--fs-2xs); font-weight: 750; text-transform: capitalize; background: color-mix(in srgb, var(--c) 16%, var(--surface)); color: color-mix(in srgb, var(--c) 50%, var(--text)); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); }   /* tinted: readable on any type colour, light or dark */
 
 /* Home Screen app on iPhone: be at least as tall as the whole screen. In iOS 26 web apps the "visible" height
    comes up one status bar short, while 100vh is the full screen; take whichever is bigger, and don't scroll or bounce. */
@@ -739,7 +745,7 @@ body { background: #0e1630; -webkit-tap-highlight-color: transparent; overscroll
 .bd-head b { display: block; font-size: var(--fs-xl); }
 .bd-head span { font-size: var(--fs-sm); color: var(--text-2); }
 .bd-types { display: flex; gap: 4px; margin-top: 4px; }
-.type-chip { padding: 1px 8px; border-radius: var(--r-pill); background: var(--c); color: #fff; font-size: var(--fs-xs); font-weight: 750; text-transform: capitalize; }
+.type-chip { padding: 1px 8px; border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 750; text-transform: capitalize; background: color-mix(in srgb, var(--c) 16%, var(--surface)); color: color-mix(in srgb, var(--c) 50%, var(--text)); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); }
 .bd-line { display: grid; grid-template-columns: 34px 1fr auto; gap: 8px; align-items: center; font-size: var(--fs-sm); font-weight: 650; margin: 6px 0; }
 .bd-line small { color: var(--text-2); font-size: var(--fs-xs); }
 .st-bar { display: block; height: 6px; border-radius: var(--r-pill); background: var(--surface-2); overflow: hidden; }

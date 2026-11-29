@@ -283,7 +283,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   let exploring = false;
   function explore(l, force) {
     const s = data.settings, t = Date.now();
-    if (exploring || walk || dun) return;                            // one trip at a time
+    if (exploring || walk || dun || battleCtx || !$('battleLayer').hidden) return;   // one trip (or battle) at a time
     if (!s.exploreOpen) return toast('Exploring is closed right now');
     if (!PP.Progress.unlocked(data, save, l)) return toast(`Locked: ${PP.Progress.missingText(data, save, l) || 'closed'}`);
     const cd = save.cooldowns.__explore || 0;
@@ -519,7 +519,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   // ---------------- area bosses ----------------
   const waitText = ms => { const t = Math.max(1, Math.ceil(ms / 60000)), h = Math.floor(t / 60), m = t % 60; return h ? `${h}h ${m}m` : `${m}m`; };
   function areaBoss(l) {
-    if (!l || exploring || walk || dun || !PP.Progress.unlocked(data, save, l)) return;
+    if (!l || exploring || walk || dun || battleCtx || !$('battleLayer').hidden || !PP.Progress.unlocked(data, save, l)) return;
     const sp = l.boss !== 'none' && speciesOf(l.boss); if (!sp) return;
     const st = save.areas[l.id] || (save.areas[l.id] = { explores: 0, seen: {} });
     const wait = (st.bossAt || 0) + l.bossCooldownHours * 3600e3 - Date.now();
@@ -1330,6 +1330,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       levelCap: pokeCap(), expMult: earlyBoost(), foeDamageMult: earlyBoost() > 1 && !trainer ? data.settings.earlyFoeDamagePct / 100 : 1,
       expShare: save.expShare && save.expShareOn ? data.settings.expSharePercent / 100 : 0, noSuperEffective: !!(trainer && trainer.noSuperEffective),
       trainer: trainer ? { name: PP.Story.trainerName(trainer), prize: trainer.prize } : null,
+      summary: res => { if (!battleCtx) return null; battleCtx.rewards = battleRewards(res, battleCtx); return battleCtx.rewards; },
       backgrounds: bgs, loseText: `You hurry back to ${(locOf(save.lastTown) || { name: 'town' }).name}. Your Pokémon are healed.`,
       onEnd: endBattle,
     });
@@ -1344,8 +1345,46 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const first = t.background !== 'auto' ? pick(t.background) : t.kind === 'gym' || t.kind === 'elite' || t.kind === 'champion' ? pick(s.battleBgGym) : t.kind === 'villain' ? pick(s.battleBgHideout) : null;
     return [first].concat(battleBgs(area)).filter(Boolean);
   }
+  /** a battle's rewards, worked out once when it ends: the battle's result screen shows them, then endBattle gives them */
+  function battleRewards(r, ctx) {
+    const s = data.settings, area = ctx.area || locOf(save.location) || {}, won = r.outcome === 'beat' || r.outcome === 'caught';
+    const rw = { exp: 0, lines: [], tips: [] };
+    if (r.outcome === 'caught' && r.caught) rw.exp += Math.round(r.caught.level * s.trainerExpCatch * earlyBoost());
+    if (r.outcome === 'won' && ctx.trainer) rw.exp += Math.round(r.foe.level * s.trainerExpWin);
+    if (r.outcome === 'beat') rw.exp += Math.round(r.foe.level * s.trainerExpWin * earlyBoost() * featuredMult(area));
+    if (ctx.elite && won && area.coinsMax) rw.elite = Math.round(area.coinsMax * s.eliteRewardMult * rewardShare());
+    if (ctx.areaBoss && won && area.id) rw.boss = { coins: area.bossCoins, gems: area.bossGems, exp: area.bossExp };
+    const L = (icon, text, tone) => rw.lines.push({ icon, text, tone });
+    if (r.outcome === 'caught' && r.caught) {
+      const sp = speciesOf(r.caught.species) || { name: r.caught.species, id: '' };
+      L('pokeball', `${sp.name} ${save.team.length < s.teamMax ? 'joins your team' : 'goes to your PC box'}`, 'good');
+      if (r.caught.shiny) L('sparkle', 'It’s shiny! ✦', 'gold');
+      if (!save.dex.caught[sp.id]) L('search', 'New Pokédex entry', 'good');
+    }
+    if (rw.exp) L('up', `+${fmt(rw.exp)} trainer EXP` + (earlyBoost() > 1 && r.outcome !== 'won' ? ' · beginner boost' : '') + (r.outcome === 'beat' && featuredMult(area) > 1 ? ' · today’s challenge' : ''));
+    if (r.outcome === 'won' && r.prize) L('coin', `+${fmt(r.prize)} ${coinName()}`);
+    if (rw.elite) L('coin', `+${fmt(rw.elite)} ${coinName()} · elite bonus`, 'gold');
+    if (rw.boss) L('swords', `Area boss: ${[rw.boss.coins ? `+${fmt(rw.boss.coins)} ${coinName()}` : '', rw.boss.gems ? `+${fmt(rw.boss.gems)} ${gemName()}` : '', rw.boss.exp ? `+${fmt(rw.boss.exp)} EXP` : ''].filter(Boolean).join(', ')}`, 'gold');
+    if (ctx.walk && won) L('compass', 'Keep walking: the trip’s coins and items come at the end of the path');
+    if (r.outcome === 'ran') L('flee', 'No rewards for running, and nothing is lost');
+    if (r.outcome === 'lost') {
+      const town = locOf(save.lastTown) || data.locations.find(l => l.enabled && l.environment === 'town');
+      L('heart', `Your team was healed${town ? ` at ${town.name}` : ''}. Everything you found is still yours.`, 'good');
+      const top = Math.max(0, ...teamEntries().map(e => e.level));
+      if (area.recommendedLevel && top < area.recommendedLevel) rw.tips.push(`${area.name || 'This area'} is for teams around Lv ${area.recommendedLevel}; your best is Lv ${top}. Train a little in an easier area first.`);
+      const fs = speciesOf(r.foe.species);
+      if (fs && PP.Battle && PP.Battle.effect) {
+        const strong = Object.keys(PP.TYPES || {}).filter(t => PP.Battle.effect(t, { types: [fs.type1, fs.type2].filter(x => x && x !== 'none') }) > 1).slice(0, 3);
+        if (strong.length) rw.tips.push(`${fs.name} is weak to ${strong.map(t => t[0].toUpperCase() + t.slice(1)).join(', ')} moves: lead with a Pokémon that has one.`);
+      }
+      rw.tips.push('Heal with Potions from the Bag, or at the Pokémon Center at the top of Explore.');
+    }
+    return rw;
+  }
   function endBattle(r) {
+    if ($('battleLayer').hidden) return;              // already handled (never give rewards twice)
     const ctx = battleCtx || {}, area = ctx.area || locOf(save.location) || {}, t = ctx.trainer, step = ctx.step;
+    const rw = ctx.rewards || battleRewards(r, ctx);
     const foe = speciesOf(r.foe.species) || { name: r.foe.species };
     $('battleLayer').hidden = true; $('battleLayer').innerHTML = '';
     $('app').scrollTop = 0;                          // the battle's exit can leave the game frame scrolled; it never should be
@@ -1365,11 +1404,9 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       save.dex.seen[sp.id] = save.dex.seen[sp.id] || now; save.dex.caught[sp.id] = save.dex.caught[sp.id] || now;
       S.log('battle', `Caught a wild ${sp.name} (Lv ${e.level}) at ${area.name}` + (toTeam ? ', added to the team' : ', sent to the PC box'));
       bump('catch:any');
-      gainExp(r.caught.level * data.settings.trainerExpCatch * earlyBoost(), true);
       toast(`${sp.name} ${toTeam ? 'joined your team' : 'was sent to your PC box'}!`);
     } else if (r.outcome === 'won' && t) {
       addCoins(r.prize); save.beaten[t.id] = save.beaten[t.id] || Date.now();
-      gainExp(r.foe.level * data.settings.trainerExpWin, true);
       S.log('battle', `Beat ${who}` + (r.prize ? ` and got ${fmt(r.prize)} ${coinName()}` : ''));
       bump('battle:win'); bump('battle:trainer');
       after = linesOf2(t.defeat);
@@ -1381,7 +1418,6 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         if (!save.expShare && Object.keys(save.badges).length >= data.settings.expShareBadges) { giveExpShare(); after = after.concat(linesOf('expShareLines')); }
       }
     } else if (r.outcome === 'beat') {
-      gainExp(r.foe.level * data.settings.trainerExpWin * earlyBoost() * featuredMult(area), true);
       S.log('battle', `Beat a wild ${foe.name} (Lv ${r.foe.level}) at ${area.name}`); bump('battle:win'); bump('battle:wild');
     } else if (r.outcome === 'ran') {
       S.log('battle', `Ran from a wild ${foe.name} at ${area.name}`);
@@ -1391,19 +1427,17 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       healTeam(`after losing to ${who}`);
       S.log('battle', `Lost to ${who} and went back to ${town ? town.name : 'town'}`);
     }
+    // trainer EXP for the battle (the same numbers the result screen showed)
+    if (rw.exp) gainExp(rw.exp, true);
     // an elite wild Pokémon pays extra coins
-    if (ctx.elite && (r.outcome === 'beat' || r.outcome === 'caught') && area && area.coinsMax) {
-      const bonus = Math.round(area.coinsMax * data.settings.eliteRewardMult * rewardShare());
-      addCoins(bonus); S.log('battle', `Beat an elite ${foe.name}: +${fmt(bonus)} ${coinName()}`); toast(`Elite beaten! +${fmt(bonus)} ${coinName()}`, 'good');
-    }
+    if (rw.elite) { addCoins(rw.elite); S.log('battle', `Beat an elite ${foe.name}: +${fmt(rw.elite)} ${coinName()}`); }
     // an area boss beaten or caught: its rewards, and it rests for the cooldown
-    if (ctx.areaBoss && (r.outcome === 'beat' || r.outcome === 'caught') && area && area.id) {
+    if (rw.boss) {
       const st = save.areas[area.id] || (save.areas[area.id] = { explores: 0, seen: {} });
       st.bossAt = Date.now(); st.bossWins = (st.bossWins || 0) + 1;
-      addCoins(area.bossCoins); save.gems += area.bossGems; gainExp(area.bossExp, true);
+      addCoins(rw.boss.coins); save.gems += rw.boss.gems; gainExp(rw.boss.exp, true);
       bump('boss:any'); bump('boss:' + area.id);
       S.log('battle', `Beat the ${area.name} boss` + rewardText(area.bossCoins, area.bossGems) + (area.bossExp ? `, +${area.bossExp} EXP` : ''));
-      toast(`Area boss beaten! ${rewardText(area.bossCoins, area.bossGems).replace(/^, /, '')}`.trim(), 'good');
     }
     // did this finish a story step?
     let stepDone = false;
@@ -1884,7 +1918,8 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
           </div>
           <div class="map-body">
             ${l.description ? `<p class="area-desc">${esc(l.description)}</p>` : ''}
-            <div class="area-req">${l.unlockLevel > 1 ? `<span>${I(open ? 'check' : 'lock')}Trainer Lv ${l.unlockLevel}</span>` : `<span>${I('check')}Open to everyone</span>`}${rec ? `<span class="${under ? 'warn' : ''}">${I('user')}Recommended team Lv ${rec}${open ? ` · yours Lv ${teamTop}` : ''}</span>` : ''}</div>
+            <div class="area-req"><span class="area-status ${open ? 'ok' : 'locked'}">${I(open ? 'check' : 'lock')}${open ? 'Unlocked' : 'Locked'}${l.unlockLevel > 1 ? ` · ${open ? '' : 'needs '}Trainer Lv ${l.unlockLevel}` : ' · open to everyone'}</span>${rec ? `<span class="${under ? 'warn' : ''}">${I('user')}Recommended team Lv ${rec}${open ? ` · yours Lv ${teamTop}` : ''}</span>` : ''}</div>
+            ${mons.length ? `<div class="area-types">${[...new Set(mons.flatMap(x => [x.sp.type1, x.sp.type2]).filter(t => t && t !== 'none'))].map(t => `<span class="dun-type" style="--c:${PP.TYPES[t] || '#888'}">${esc(t)}</span>`).join('')}</div>` : ''}
             ${mons.length ? `<div class="sec-mini">Pokémon in this area</div><div class="map-mons">${monHTML}</div>` : ''}
             <div class="area-tags">${tags}</div>
             ${bossHTML}
@@ -2760,7 +2795,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'card-theme': { const t = CARD_THEMES.find(x => x.id === id); if (t && t.ok()) { save.cardTheme = id; commit(); } break; }
       case 'backup-save': backupSave(); break;
       case 'dun-go': startDungeon(dunOf(id)); break;
-      case 'dun-next': if (dun && !dun.over) dunNextFloor(); break;
+      case 'dun-next': if (dun && !dun.over && !dun.walking && !dun.fight) dunNextFloor(); break;      // one tap = one floor
       case 'dun-home': if (dun && !dun.over) dunEnd('home'); break;
       case 'dun-leave': if (dun && !dun.over && !dun.fight && confirm('Head home now? You keep everything you found.')) dunEnd('home'); break;
       case 'dun-close': dunClose(); break;

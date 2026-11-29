@@ -87,7 +87,7 @@ html, body { height: 100%; }
 .battle .move:active:not(:disabled) { transform: scale(.97); }
 .battle .move b { font-size: var(--fs-md); }
 .battle .move-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.battle .type { display: inline-block; padding: 1px 8px; border-radius: var(--r-pill); font-size: var(--fs-2xs); font-weight: 800; letter-spacing: .03em; color: #fff; background: var(--c); text-transform: uppercase; }
+.battle .type { display: inline-block; padding: 1px 8px; border-radius: var(--r-pill); font-size: var(--fs-2xs); font-weight: 800; letter-spacing: .03em; background: color-mix(in srgb, var(--c) 16%, var(--surface)); color: color-mix(in srgb, var(--c) 50%, var(--text)); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); text-transform: uppercase; }
 .battle .pp { font-size: var(--fs-xs); font-weight: 700; color: var(--text-2); }
 .battle .move:disabled { opacity: .4; }
 .battle .menu-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
@@ -148,3 +148,52 @@ html, body { height: 100%; }
   .battle .msg { min-height: 52px; }
   .battle .msg p { font-size: var(--fs-md); }
 }
+
+/* ---------- feedback: whose turn, HP trail, floating damage, effectiveness (Phase 8) ---------- */
+.battle .turn-chip { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: calc(14px + var(--sar, 0px)); z-index: 3;
+  padding: 4px 12px; border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: var(--fw-bold); white-space: nowrap;
+  background: rgba(14, 20, 38, .7); color: #fff; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.battle .turn-chip[hidden] { display: none; }
+.battle .trainer-chip:not([hidden]) ~ .turn-chip { top: calc(60px + env(safe-area-inset-top)); }   /* below the trainer's name */
+.battle .hud { transition: opacity .25s, transform .25s, box-shadow .2s, border-color .2s; }
+.battle .hud.acting { border-color: color-mix(in srgb, var(--accent) 70%, white); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent), 0 8px 22px rgba(16, 24, 40, .18); }
+.battle .hud.danger .hp-tag { color: #e03b3b; animation: hp-warn 1s ease-in-out infinite; }
+@keyframes hp-warn { 50% { opacity: .35; } }
+.battle .hp { position: relative; }
+.battle .hp > i { position: relative; z-index: 1; }
+.battle .hp-ghost { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; border-radius: inherit; background: #f4a259; transition: width .55s ease; }
+.battle .floats { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.battle .float { position: absolute; transform: translate(-50%, 0); white-space: nowrap; padding: 3px 9px; border-radius: var(--r-pill);
+  font-size: var(--fs-sm); font-weight: var(--fw-heavy); color: #fff; background: rgba(14, 20, 38, .78); animation: float-up 1.25s var(--ease) both; }
+.battle .float.super { background: #c62828; }
+.battle .float.weak { background: #5a606c; }
+.battle .float.crit { background: #b85c00; }
+.battle .float.miss, .battle .float.none { background: rgba(14, 20, 38, .6); }
+@keyframes float-up { 0% { opacity: 0; transform: translate(-50%, 8px) scale(.9); } 15% { opacity: 1; transform: translate(-50%, 0) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -26px); } }
+.battle .move .hint.eff { font-weight: var(--fw-bold); }
+.battle .move .hint.eff.up { color: color-mix(in srgb, #c62828 80%, var(--text)); }
+.battle .move .hint.eff.down { color: var(--text-2); }
+.battle .move .hint.eff.none { color: var(--text-3); }
+/* result: what each Pokémon gained, rewards, and tips after a defeat */
+.battle .result-card { max-height: min(86%, 640px); overflow-y: auto; text-align: center; }
+.battle .result-more { text-align: left; margin-top: 10px; }
+.battle .rs-sec { margin: 12px 0 6px; font-size: var(--fs-2xs); font-weight: var(--fw-heavy); text-transform: uppercase; letter-spacing: .06em; color: var(--text-3); }
+.battle .rs-mon { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.battle .rs-pic { width: 36px; height: 36px; flex: none; border-radius: var(--r-sm); overflow: hidden; background: var(--surface-2); }
+.battle .rs-pic img { width: 100%; height: 100%; image-rendering: pixelated; }
+.battle .rs-main { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.battle .rs-main b { font-size: var(--fs-sm); }
+.battle .rs-main small { font-size: var(--fs-xs); color: var(--text-2); }
+.battle .rs-up { font-size: var(--fs-xs); font-weight: var(--fw-heavy); color: color-mix(in srgb, var(--good) 75%, var(--text)); }
+.battle .rs-bar { flex-basis: 100%; height: 4px; border-radius: var(--r-pill); background: var(--track); overflow: hidden; }
+.battle .rs-bar i { display: block; height: 100%; background: var(--accent); }
+.battle .rs-exp { font-size: var(--fs-xs); font-weight: var(--fw-bold); color: var(--text-2); white-space: nowrap; }
+.battle .rs-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.battle .rs-list li { display: flex; gap: 8px; align-items: flex-start; font-size: var(--fs-sm); line-height: 1.35; }
+.battle .rs-list .ic { width: 16px; height: 16px; flex: none; margin-top: 1px; color: var(--accent); }
+.battle .rs-list li.good .ic { color: var(--good); }
+.battle .rs-list li.gold .ic { color: var(--gold); }
+.battle .rs-list.tips .ic { color: var(--gold); }
+.battle .result.lost .result-icon { background: color-mix(in srgb, #e03b3b 14%, transparent); color: #c62828; }
+/* reduced motion: the labels still show (no movement), for as long as they would have */
+@media (prefers-reduced-motion: reduce) { .battle .float { animation: none !important; } .battle .hud.danger .hp-tag { animation: none !important; } }

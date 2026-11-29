@@ -93,18 +93,20 @@
       <section class="arena">
         <div class="arena-bg"></div><canvas class="field" aria-label="Battle"></canvas>
         <div class="hud foe gone"><div class="hud-top"><b class="hud-name" data-b="foeName"></b><span class="hud-lv" data-b="foeLv"></span></div>
-          <div class="hud-hp"><span class="hp-tag">HP</span><div class="hp"><i data-b="foeHp"></i></div></div><div class="hud-party" data-b="foeParty"></div></div>
+          <div class="hud-hp"><span class="hp-tag">HP</span><div class="hp"><b class="hp-ghost" data-b="foeGhost"></b><i data-b="foeHp"></i></div></div><div class="hud-party" data-b="foeParty"></div></div>
         <div class="hud me gone"><div class="hud-top"><b class="hud-name" data-b="meName"></b><span class="hud-lv" data-b="meLv"></span></div>
-          <div class="hud-hp"><span class="hp-tag">HP</span><div class="hp"><i data-b="meHp"></i></div></div>
+          <div class="hud-hp"><span class="hp-tag">HP</span><div class="hp"><b class="hp-ghost" data-b="meGhost"></b><i data-b="meHp"></i></div></div>
           <div class="hud-num tnum" data-b="meHpNum"></div><div class="exp"><i data-b="meExp"></i></div></div>
         <div class="trainer-chip" data-b="trainerChip" hidden></div>
+        <div class="turn-chip" data-b="turnChip" hidden aria-live="polite"></div>
+        <div class="floats" data-b="floats" aria-hidden="true"></div>
       </section>
       <section class="console" data-b="console">
         <div class="msg" data-b="msg"><p data-b="msgText"></p><span class="msg-next" data-b="msgNext">▼</span></div>
         <div class="menu" data-b="menu" hidden></div>
       </section>
-      <div class="result" data-b="result" hidden><div class="result-card"><div class="result-icon" data-b="resultIcon"></div>
-        <h2 data-b="resultTitle"></h2><p data-b="resultText"></p>
+      <div class="result" data-b="result" hidden><div class="result-card" role="dialog" aria-modal="true" aria-labelledby="resultTitle"><div class="result-icon" data-b="resultIcon"></div>
+        <h2 data-b="resultTitle" id="resultTitle"></h2><p data-b="resultText"></p><div class="result-more" data-b="resultMore"></div>
         <div class="result-actions"><button class="btn btn-primary" data-b="resultGo">Continue</button></div></div></div>
     </div>`;
 
@@ -177,16 +179,32 @@
         const m = side === 'me' ? cur() : foe();
         $(side + 'Name').textContent = m.name; $(side + 'Lv').textContent = 'Lv ' + m.lv;
         const bar = $(side + 'Hp'); bar.style.width = (m.hp / m.maxhp * 100) + '%'; hpClass(bar, m);
+        const gh = $(side + 'Ghost'); if (gh) gh.style.width = bar.style.width;
+        $(side + 'Hud').classList.toggle('danger', m.hp > 0 && m.hp / m.maxhp <= .2);
         if (side === 'me') { $('meHpNum').textContent = `${m.hp} / ${m.maxhp}`; $('meExp').style.width = expPct(m) + '%'; }
         else $('foeParty').innerHTML = vsTrainer ? foes.map(f => `<span class="${f.hp <= 0 ? 'out' : ''}"></span>`).join('') : '';
       }
       const showHud = (side, on) => $(side + 'Hud').classList.toggle('gone', !on);
       async function hpTo(side, from) {
-        const m = side === 'me' ? cur() : foe(), bar = $(side + 'Hp');
+        const m = side === 'me' ? cur() : foe(), bar = $(side + 'Hp'), ghost = $(side + 'Ghost');
+        if (ghost) { ghost.style.transition = 'none'; ghost.style.width = (Math.max(from, m.hp) / m.maxhp * 100) + '%'; void ghost.offsetWidth; ghost.style.transition = ''; setTimeout(() => { ghost.style.width = (m.hp / m.maxhp * 100) + '%'; }, 380); }
         bar.style.width = (m.hp / m.maxhp * 100) + '%'; hpClass(bar, m);
+        $(side + 'Hud').classList.toggle('danger', m.hp > 0 && m.hp / m.maxhp <= .2);
         if (side === 'me') await tween(550, k => { $('meHpNum').textContent = `${Math.round(from + (m.hp - from) * k)} / ${m.maxhp}`; });
         else await sleep(550);
       }
+
+      // ---- floating feedback over a Pokémon: damage, effectiveness, misses
+      function floatText(side, text, kind) {
+        const box = $('floats'); if (!box) return;
+        const p = pos(side), el = document.createElement('span');
+        el.className = 'float ' + (kind || ''); el.textContent = text;
+        el.style.left = p.x + 'px'; el.style.top = (p.y - (side === 'me' ? 150 : 110)) + 'px';
+        box.appendChild(el); setTimeout(() => el.remove(), 1300);
+      }
+      // whose turn it is: a chip in the arena and a glow on the acting Pokémon's box
+      function turnChip(text) { const c = $('turnChip'); if (!c) return; c.hidden = !text; c.textContent = text || ''; }
+      function acting(side) { ['me', 'foe'].forEach(x => $(x + 'Hud').classList.toggle('acting', x === side)); }
 
       // ---- menus
       function menu(html, sub) {
@@ -195,6 +213,7 @@
       }
       function commands() {
         busy = false;
+        turnChip(`Turn ${B.turnNo || 1} · your move`); acting('me');
         $('msgText').textContent = `What will ${cur().name} do?`; $('msgNext').hidden = true;
         const trainer = vsTrainer;
         if (PVP) startClock(randomTurn);
@@ -213,13 +232,13 @@
       }
       function fightMenu() {
         const m = cur(), f = foe();
-        const tag = mv => { const e = effect(mv.type, f); return e > 1 ? 'Super effective' : e === 0 ? 'No effect' : e < 1 ? 'Not very effective' : ''; };
+        const tag = mv => { const e = effect(mv.type, f); return e > 1 ? `<span class="hint eff up">▲ Super effective${e >= 4 ? ' ×4' : ''}</span>` : e === 0 ? '<span class="hint eff none">✕ No effect</span>' : e < 1 ? '<span class="hint eff down">▼ Not very effective</span>' : ''; };
         if (m.moves.every(mv => mv.left <= 0)) return menu(`<div class="moves"><button class="move" data-move="struggle" style="--c:#888"><b>Struggle</b><span class="move-meta"><span class="type">normal</span><span class="pp tnum">No PP left</span></span></button></div>
           <div class="menu-foot"><button class="back" data-c="back">Back</button><span class="hint">Every move is out of PP</span></div>`, true);
         menu(`<div class="moves">${m.moves.map((mv, i) => `
             <button class="move" data-move="${i}" style="--c:${(PP.TYPES || {})[mv.type] || '#888'}" ${mv.left > 0 ? '' : 'disabled'}>
               <b>${PP.esc(mv.name)}</b><span class="move-meta"><span class="type">${mv.type}</span><span class="pp tnum">PP ${mv.left}/${mv.pp}</span></span>
-              ${tag(mv) ? `<span class="hint">${tag(mv)}</span>` : ''}</button>`).join('')}${'<span></span>'.repeat(Math.max(0, 4 - m.moves.length))}</div>
+              ${tag(mv)}</button>`).join('')}${'<span></span>'.repeat(Math.max(0, 4 - m.moves.length))}</div>
           <div class="menu-foot"><button class="back" data-c="back">Back</button><span class="hint">Power ${m.moves.map(x => x.power).join(' · ')}</span></div>`, true);
       }
       let bagTab = 'balls';
@@ -323,14 +342,15 @@
       async function useMove(side, mv) {
         const att = side === 'me' ? cur() : foe(), def = side === 'me' ? foe() : cur(), other = side === 'me' ? 'foe' : 'me';
         if (side === 'me') mv.left--;
+        acting(side); turnChip(side === 'me' ? `Turn ${B.turnNo || 1} · ${att.name}` : `Turn ${B.turnNo || 1} · ${foe().name}`);
         await say(`${label(side, true)} used ${mv.name}!`, 200);
         play(side, 'Attack'); try { if (PP.Audio && PP.Audio.move) PP.Audio.move(mv.type); } catch (e) {}
         const lx = side === 'me' ? 22 : -22, ly = side === 'me' ? -10 : 8;
         await tween(150, k => { V[side].dx = lx * k; V[side].dy = ly * k; });
         await tween(150, k => { V[side].dx = lx * (1 - k); V[side].dy = ly * (1 - k); });
-        if (R() * 100 >= mv.accuracy) { sfx('miss'); return say(`${label(side, true)}’s attack missed!`); }
+        if (R() * 100 >= mv.accuracy) { sfx('miss'); floatText(other, 'Miss', 'miss'); return say(`${label(side, true)}’s attack missed!`); }
         const eff = effect(mv.type, def);
-        if (eff === 0) return say(`It doesn’t affect ${label(other)}…`);
+        if (eff === 0) { floatText(other, 'No effect', 'none'); return say(`It doesn’t affect ${label(other)}…`); }
         const crit = R() * 100 < set.critChancePct, stab = att.types.includes(mv.type) ? set.stabMult : 1;      // Game settings → Battles
         const A = mv.category === 'special' ? att.spa : att.atk, D = mv.category === 'special' ? def.spd : def.def;
         let dmg = Math.floor(Math.floor(Math.floor(2 * att.lv / 5 + 2) * mv.power * A / D) / 50) + 2;
@@ -339,6 +359,7 @@
         if (side === 'foe' && o.foeDamageMult && o.foeDamageMult !== 1) dmg = Math.max(1, Math.floor(dmg * o.foeDamageMult));   // beginner protection
         if (side === 'foe' && o.protect) dmg = Math.min(dmg, Math.max(0, def.hp - 1));   // a battle the player can't lose
         const before = def.hp; def.hp -= dmg;
+        floatText(other, `−${dmg}` + (eff > 1 ? ' · Super effective!' : eff < 1 ? ' · Not very effective' : '') + (crit ? ' · Critical!' : ''), eff > 1 ? 'super' : eff < 1 ? 'weak' : crit ? 'crit' : 'hit');
         sfx(eff > 1 ? 'super' : eff < 1 ? 'weak' : crit ? 'crit' : 'hit');
         play(other, 'Hurt'); V[other].flash = performance.now() / 1000 + .5;
         await hpTo(other, before);
@@ -367,7 +388,10 @@
         if (!forced) { await say(`Come back, ${cur().name}!`, 300); await tween(260, k => { V.me.alpha = 1 - k; V.me.scale = 1 - .7 * k; }); }
         showHud('me', false); B.me = i; await sendOut();
       }
+      const gained = new Map();                          // Pokémon → EXP gained this battle (for the result screen)
+      party.forEach(m => { m.lv0 = m.lv; });
       async function gainExp(m, n) {
+        if (m.lv < CAP) gained.set(m, (gained.get(m) || 0) + Math.min(n, PP.store.expForLevel(m.sp.growth, CAP) - m.exp));
         if (m.lv >= CAP) { await say(`${m.name} is at your training cap (Lv ${CAP}). A higher trainer level lets it grow more.`, 400); return; }
         await say(`${m.name} gained ${n} EXP. Points!`, 400);
         m.exp = Math.min(m.exp + n, PP.store.expForLevel(m.sp.growth, CAP));        // never past the training cap
@@ -416,6 +440,7 @@
       }
 
       async function turn(a) {
+        B.turnNo = (B.turnNo || 1);
         if (PVP) return pvpTurn(a);
         busy = true;
         const me = cur(), f = foe();
@@ -446,6 +471,7 @@
           }
           await useMove('foe', foeMove(foe(), cur()));
         }
+        B.turnNo++;
         await afterTurn();
       }
       // ---- friend battles
@@ -549,6 +575,7 @@
             const others = share > 0 ? party.filter(m => m !== me && m.hp > 0 && m.lv < CAP) : [];
             if (others.length) {
               others.forEach(m => {
+                gained.set(m, (gained.get(m) || 0) + Math.max(0, Math.min(share, PP.store.expForLevel(m.sp.growth, CAP) - m.exp)));
                 m.exp = Math.min(m.exp + share, PP.store.expForLevel(m.sp.growth, CAP));
                 const lv = Math.min(CAP, PP.store.levelForExp(m.sp.growth, m.exp));
                 if (lv > m.lv) { m.lv = lv; stats(m); B.log.push(`${m.name} grew to Lv ${m.lv} (EXP Share)`); m.moves = movesAt(d, m.sp, m.lv).map(x => Object.assign(x, { left: (m.moves.find(y => y.id === x.id) || x).left })); }
@@ -592,10 +619,25 @@
         if (PVP && outcome === 'won') R[2] = `You beat ${tName}!`;
         if (PVP && outcome === 'lost') { R[1] = 'You lost'; R[2] = `${tName} won this time. Train up and try again!`; }
         $('resultIcon').innerHTML = R[0]; $('resultTitle').textContent = R[1]; $('resultText').textContent = R[2];
-        setTimeout(() => { $('result').hidden = false; }, 250);
+        turnChip(''); acting(null);
+        const result = { outcome, caught: B.caught || null, prize, used: B.used, log: B.log, foe: { species: f.id, level: f.lv } };
+        // the summary: what each Pokémon gained, then what the game gives (worked out once, by the game)
+        let more = '';
+        const grew = !PVP ? party.filter(m => gained.get(m) > 0 || m.lv > m.lv0) : [];
+        if (grew.length) more += `<div class="rs-sec">Your Pokémon</div>` + grew.map(m => `<div class="rs-mon"><span class="rs-pic">${PP.Sprite.portrait(m.folder) ? `<img src="${PP.Sprite.portrait(m.folder)}" alt=""${m.shiny ? ' class="shiny"' : ''}>` : ''}</span>
+          <span class="rs-main"><b>${PP.esc(m.name)}</b>${m.lv > m.lv0 ? `<span class="rs-up">Lv ${m.lv0} → ${m.lv}</span>` : `<small>Lv ${m.lv}</small>`}<span class="rs-bar"><i style="width:${expPct(m)}%"></i></span></span>
+          <span class="rs-exp tnum">${gained.get(m) ? '+' + gained.get(m).toLocaleString() + ' EXP' : m.lv >= CAP ? 'At cap' : ''}</span></div>`).join('');
+        let extra = null; try { extra = o.summary ? o.summary(result) : null; } catch (e) { console.warn(e); }
+        if (extra && extra.lines && extra.lines.length) more += `<div class="rs-sec">${outcome === 'lost' ? 'What happens now' : 'Rewards'}</div><ul class="rs-list">${extra.lines.map(x => `<li class="${x.tone || ''}">${I(x.icon || 'star')}<span>${PP.esc(x.text)}</span></li>`).join('')}</ul>`;
+        if (extra && extra.tips && extra.tips.length) more += `<div class="rs-sec">Tips</div><ul class="rs-list tips">${extra.tips.map(t => `<li>${I('sparkle')}<span>${PP.esc(t)}</span></li>`).join('')}</ul>`;
+        $('resultMore').innerHTML = more;
+        $('result').classList.toggle('lost', outcome === 'lost');
+        setTimeout(() => { $('result').hidden = false; try { $('resultGo').focus({ preventScroll: true }); } catch (e) {} }, 250);
+        let ended = false;                                  // one tap only: rewards are given exactly once
         $('resultGo').onclick = () => {
+          if (ended) return; ended = true; $('resultGo').disabled = true;
           B.alive = false; document.removeEventListener('keydown', onKey);
-          if (o.onEnd) o.onEnd({ outcome, caught: B.caught || null, prize, used: B.used, log: B.log, foe: { species: f.id, level: f.lv } });
+          if (o.onEnd) o.onEnd(result);
         };
       }
 
