@@ -129,6 +129,8 @@
     choiceCache = new Map();
     try { return normalizeDataFull(raw); } finally { choiceCache = null; }
   }
+  /** one-time updates run oldest first, whatever order they are listed in */
+  const byVersion = list => (list || []).slice().sort((a, b) => a.v - b.v);
   function normalizeDataFull(raw) {
     const def = defaults();
     raw = raw && typeof raw === 'object' ? raw : {};
@@ -148,7 +150,7 @@
       if (Array.isArray(raw[k])) (SC.rowRemovals || []).forEach(u => {
         if (u.collection === k && (Number(raw.contentVersion) || 1) < u.v) rows = rows.filter(r => !(r && u.ids.includes(r.id)));
       });
-      if (Array.isArray(raw[k])) (SC.rowUpdates || []).forEach(u => {
+      if (Array.isArray(raw[k])) byVersion(SC.rowUpdates).forEach(u => {
         if (u.collection === k && (Number(raw.contentVersion) || 1) < u.v) rows = rows.map(r => r && u.ids.includes(r.id) ? Object.assign({}, r, u.set) : r);
       });
       const seen = new Set();
@@ -163,7 +165,7 @@
     });
     const rs = Object.assign({}, raw.settings || {});
     const fromV = Number(raw.contentVersion) || 1;
-    if (raw.settings) (SC.settingsUpdates || []).forEach(u => { if (fromV < u.v) Object.assign(rs, u.set); });
+    if (raw.settings) byVersion(SC.settingsUpdates).forEach(u => { if (fromV < u.v) Object.assign(rs, u.set); });
     SC.settings.forEach(g => g.fields.forEach(f => { d.settings[f.key] = coerce(f, rs[f.key], d); }));
     return d;
   }
@@ -208,7 +210,7 @@
     const s = d.settings, out = {};
     out.v = 1;
     out.name = String(raw.name == null ? base.name : raw.name).slice(0, 20).trim() || base.name;
-    out.level = num(raw.level, 1, s.maxLevel, base.level, true);
+    out.level = num(raw.level, 1, 999, base.level, true);        // never lowered, even above the level cap
     out.exp = num(raw.exp, 0, 1e12, 0, true);
     out.coins = num(raw.coins, 0, 1e12, base.coins, true);
     out.gems = num(raw.gems, 0, 1e12, base.gems, true);

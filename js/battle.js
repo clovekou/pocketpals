@@ -7,6 +7,7 @@
 //   trainer: { name, prize },         // trainer battles only
 //   team: [boxEntry, …],              // the player's Pokémon (mutated: hp, exp, level)
 //   bag: { itemId: qty },             // the player's inventory (mutated when items are used)
+//   levelCap,                         // the highest level the player's Pokémon can train to (default 100)
 //   background,                       // picture behind the arena
 //   onEnd(result)                     // { outcome: 'won'|'beat'|'caught'|'ran'|'lost', caught, prize, used, log }
 // })
@@ -131,6 +132,7 @@
       const foes = o.foes.map(f => build(d, { species: f.species, level: f.level }));
       const B = { kind: o.kind, me: Math.max(0, party.findIndex(m => m.hp > 0)), fi: 0, runs: 0, over: false, used: {}, log: [], turn: 0 };
       const PVP = o.kind === 'pvp', vsTrainer = o.kind !== 'wild';    // a friend battle works like a trainer battle
+      const CAP = Math.max(1, Math.min(100, o.levelCap || 100));      // Pokémon can't train past this level (set by the trainer level)
       let rand = Math.random;
       const R = () => rand();
       const reseed = n => { if (PVP) rand = prng((o.pvp.seed + n * 7919) >>> 0); };
@@ -360,9 +362,10 @@
         showHud('me', false); B.me = i; await sendOut();
       }
       async function gainExp(m, n) {
+        if (m.lv >= CAP) { await say(`${m.name} is at your training cap (Lv ${CAP}). A higher trainer level lets it grow more.`, 400); return; }
         await say(`${m.name} gained ${n} EXP. Points!`, 400);
-        m.exp += n;
-        const lv = Math.min(100, PP.store.levelForExp(m.sp.growth, m.exp));
+        m.exp = Math.min(m.exp + n, PP.store.expForLevel(m.sp.growth, CAP));        // never past the training cap
+        const lv = Math.min(CAP, PP.store.levelForExp(m.sp.growth, m.exp));
         while (m.lv < lv) {
           $('meExp').style.width = '100%'; await sleep(600);
           m.lv++; stats(m);
@@ -537,11 +540,11 @@
             await gainExp(me, n);
             // EXP Share: the rest of the team (not fainted) gets a part of it, quietly
             const share = Math.floor(n * (o.expShare || 0));
-            const others = share > 0 ? party.filter(m => m !== me && m.hp > 0 && m.lv < 100) : [];
+            const others = share > 0 ? party.filter(m => m !== me && m.hp > 0 && m.lv < CAP) : [];
             if (others.length) {
               others.forEach(m => {
-                m.exp += share;
-                const lv = Math.min(100, PP.store.levelForExp(m.sp.growth, m.exp));
+                m.exp = Math.min(m.exp + share, PP.store.expForLevel(m.sp.growth, CAP));
+                const lv = Math.min(CAP, PP.store.levelForExp(m.sp.growth, m.exp));
                 if (lv > m.lv) { m.lv = lv; stats(m); B.log.push(`${m.name} grew to Lv ${m.lv} (EXP Share)`); m.moves = movesAt(d, m.sp, m.lv).map(x => Object.assign(x, { left: (m.moves.find(y => y.id === x.id) || x).left })); }
               });
               await say(`The rest of your team gained ${share} EXP thanks to the EXP Share!`, 400);

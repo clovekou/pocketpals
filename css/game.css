@@ -861,6 +861,26 @@ body { background: #0e1630; -webkit-tap-highlight-color: transparent; overscroll
 .stat-tile b { font-size: var(--fs-lg); font-weight: var(--fw-heavy); }
 .stat-tile span { font-size: var(--fs-2xs); color: var(--text-2); font-weight: var(--fw-medium); line-height: 1.2; }
 
+.tc-cap { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); opacity: .95; }
+.tc-cap .ic { width: 16px; height: 16px; flex: none; }
+.cap-table { margin-bottom: var(--sp-3); border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); overflow: hidden; }
+.cap-table summary { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); padding: 0 var(--sp-3); cursor: pointer; font-weight: var(--fw-bold); list-style: none; }
+.cap-table summary::-webkit-details-marker { display: none; }
+.cap-table summary span { flex: 1; }
+.cap-table summary .ic { width: 18px; height: 18px; color: var(--text-2); transition: transform var(--dur) var(--ease); }
+.cap-table[open] summary .ic:last-child { transform: rotate(90deg); }
+.cap-table p { margin: 0 var(--sp-3) var(--sp-2); font-size: var(--fs-xs); color: var(--text-2); line-height: 1.45; }
+.cap-table table { width: 100%; border-collapse: collapse; font-size: var(--fs-xs); }
+.cap-table th { text-align: left; font-weight: var(--fw-bold); color: var(--text-2); padding: 6px var(--sp-3); border-top: 1px solid var(--border); }
+.cap-table td { padding: 7px var(--sp-3); border-top: 1px solid var(--border); }
+.cap-table tr.here td { background: var(--accent-soft); color: var(--text); font-weight: var(--fw-bold); }
+.cap-table tr.past td { color: var(--text-3); }
+.cap-note { display: flex; gap: 6px; align-items: flex-start; margin: 2px 0 8px; font-size: var(--fs-xs); color: var(--text-2); line-height: 1.4; }
+.cap-note .ic { width: 14px; height: 14px; flex: none; margin-top: 1px; color: var(--accent); }
+.cap-note.at .ic { color: var(--gold); }
+.cap-tag { padding: 0 4px; border-radius: var(--r-xs); background: color-mix(in srgb, var(--gold) 22%, transparent); color: color-mix(in srgb, var(--gold) 45%, var(--text)); font-size: var(--fs-2xs); font-weight: var(--fw-heavy); }
+.cap-dot { color: #ffd34d; }
+
 /* ---------- empty states ---------- */
 .empty { display: flex; flex-direction: column; align-items: center; gap: var(--sp-1); }
 .empty .empty-ic { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; margin-bottom: var(--sp-2); background: var(--surface-2); color: var(--text-3); }

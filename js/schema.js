@@ -14,14 +14,17 @@
 window.PP = window.PP || {};
 
 // Dungeons: one per Pokémon type, grouped in tiers that open at a trainer level. Legendaries only from the Lv 30 tier up,
-// more likely the higher the tier: 30 = extremely low, 40 = rare (low), 50 and 60 = rare.
+// more likely the higher the tier: 30 = extremely low, 40 = rare (low), 45 and 50 = rare. The trainer level cap is 50.
+// Wild areas open at the trainer level whose Pokémon training cap covers the area's strongest wild Pokémon
+// (Phase 5: level caps). Used for the default rows and, once, for saved data.
+const AREA_UNLOCKS = { 'fernway-trail': 1, 'willowbank-path': 1, 'mossglow-woods': 1, 'cobble-pass': 1, 'glimmer-caverns': 1, 'cobble-east': 1, 'lighthouse-pier': 5, 'saltmarsh-route': 5, 'copperline-road': 5, 'skyliner-ferry': 5, 'rumble-tunnel': 5, 'quarry-road': 5, 'shadowfen-tunnel': 10, 'whisper-tower': 10, 'eclipse-hideout': 10, 'prism-tower': 10, 'canopy-bridge': 15, 'wildwood-reserve': 15, 'coral-coast': 15, 'driftwater-depths': 15, 'frostveil-isles': 15, 'ashen-manor': 20, 'stormspire-station': 20, 'gatekeeper-road': 20, 'trial-ridge': 20, 'cinder-peak': 25, 'hollow-gate': 25, 'hollow-deep': 30, 'hollow-core': 30, 'ast-route-1': 25, 'ast-mossglow': 25, 'ast-mossglow-clearing': 25, 'ast-granitepass-route': 30, 'ast-quarry-cave': 30, 'ast-crystal-chamber': 30, 'ast-tideglass-coast': 30, 'ast-sea-grotto': 30, 'ast-sparkfall-route': 30, 'ast-relay-station': 30, 'ast-duskmire-forest': 35, 'ast-skyridge-pass': 35, 'ast-skybridge': 35, 'ast-ashen-slopes': 40, 'ast-crownspire': 40 };
 const DUNGEON_TIERS = [
   { unlockLevel: 10, levelMin: 8,  levelMax: 11, legendChance: 0,   background: 'path-forest',      battleBackground: 'battle-forest' },
   { unlockLevel: 20, levelMin: 18, levelMax: 21, legendChance: 0,   background: 'path-ocean',       battleBackground: 'battle-ocean' },
   { unlockLevel: 30, levelMin: 28, levelMax: 31, legendChance: 0.5, background: 'path-cave',        battleBackground: 'battle-cave' },
   { unlockLevel: 40, levelMin: 38, levelMax: 41, legendChance: 2,   background: 'path-deep-forest', battleBackground: 'battle-deep-forest' },
-  { unlockLevel: 50, levelMin: 48, levelMax: 51, legendChance: 6,   background: 'path-underwater',  battleBackground: 'battle-ocean' },
-  { unlockLevel: 60, levelMin: 58, levelMax: 61, legendChance: 6,   background: 'path-lab',         battleBackground: 'battle-hideout' },
+  { unlockLevel: 45, levelMin: 48, levelMax: 51, legendChance: 4,   background: 'path-underwater',  battleBackground: 'battle-ocean' },
+  { unlockLevel: 50, levelMin: 58, levelMax: 61, legendChance: 6,   background: 'path-lab',         battleBackground: 'battle-hideout' },
 ];
 PP.TYPES = { normal: '#9a9a7a', fire: '#ee7f30', water: '#4f8ff0', grass: '#5fb544', electric: '#d9ad00', ice: '#5fc4c4', fighting: '#c03028', poison: '#a040a0', ground: '#c9a046', flying: '#8f7fe8', psychic: '#f85888', bug: '#98ac20', rock: '#b49d3c', ghost: '#705898', dragon: '#6f3cf0', dark: '#705848', steel: '#9a9abb', fairy: '#e898c8' };
 
@@ -29,9 +32,21 @@ PP.SCHEMA = {
   version: 1,
   // Bump this when new default rows are added (e.g. a rebuilt item catalogue). Saved game data from
   // an older version gets the new rows merged in; rows the admin already has are left alone.
-  contentVersion: 36,
+  contentVersion: 37,
   // One-time changes to rows of older saved data (e.g. retiring areas that were replaced).
   rowUpdates: [
+    // Phase 5 (level caps): wild areas open by trainer level; the last two dungeon tiers fit the trainer cap of 50
+    { v: 37, collection: 'locations', ids: ['cobble-east', 'cobble-pass', 'fernway-trail', 'glimmer-caverns', 'mossglow-woods', 'willowbank-path'], set: { unlockLevel: 1 } },
+    { v: 37, collection: 'locations', ids: ['copperline-road', 'lighthouse-pier', 'quarry-road', 'rumble-tunnel', 'saltmarsh-route', 'skyliner-ferry'], set: { unlockLevel: 5 } },
+    { v: 37, collection: 'locations', ids: ['eclipse-hideout', 'prism-tower', 'shadowfen-tunnel', 'whisper-tower'], set: { unlockLevel: 10 } },
+    { v: 37, collection: 'locations', ids: ['canopy-bridge', 'coral-coast', 'driftwater-depths', 'frostveil-isles', 'wildwood-reserve'], set: { unlockLevel: 15 } },
+    { v: 37, collection: 'locations', ids: ['ashen-manor', 'gatekeeper-road', 'stormspire-station', 'trial-ridge'], set: { unlockLevel: 20 } },
+    { v: 37, collection: 'locations', ids: ['ast-mossglow', 'ast-mossglow-clearing', 'ast-route-1', 'cinder-peak', 'hollow-gate'], set: { unlockLevel: 25 } },
+    { v: 37, collection: 'locations', ids: ['ast-crystal-chamber', 'ast-granitepass-route', 'ast-quarry-cave', 'ast-relay-station', 'ast-sea-grotto', 'ast-sparkfall-route', 'ast-tideglass-coast', 'hollow-core', 'hollow-deep'], set: { unlockLevel: 30 } },
+    { v: 37, collection: 'locations', ids: ['ast-duskmire-forest', 'ast-skybridge', 'ast-skyridge-pass'], set: { unlockLevel: 35 } },
+    { v: 37, collection: 'locations', ids: ['ast-ashen-slopes', 'ast-crownspire'], set: { unlockLevel: 40 } },
+    { v: 37, collection: 'dungeons', ids: ['frozen-abyss', 'dragon-trench', 'midnight-depths'], set: { unlockLevel: 45, legendChance: 4 } },
+    { v: 37, collection: 'dungeons', ids: ['psionic-lab', 'power-plant', 'reactor-core'], set: { unlockLevel: 50 } },
     // five-tab navigation: the Shop is inside the Bag tab, Friends inside Profile
     { v: 36, collection: 'tutorial', ids: ['shop'], set: { target: 'tab-bag', text: 'Your Bag holds your items, and its Shop tab sells all kinds of useful things. Spend your coins wisely!' } },
     { v: 36, collection: 'tutorial', ids: ['profile'], set: { target: 'tab-profile', text: 'And this is you, {name}! Your Profile has your trainer card, friends and settings.' } },
@@ -71,7 +86,8 @@ PP.SCHEMA = {
     { v: 24, set: { showLocation: false } },
     { v: 29, set: { petScale: 3.5, buddyScale: 55 } },
     { v: 34, set: { dungeonFloorSeconds: 12 } },
-    { v: 35, set: { expBase: 60, expGrowth: 1.045 } },             // a gentler trainer curve: dungeon tiers at Lv 10–60 are reachable                  // a dungeon floor now walks the whole picture
+    { v: 35, set: { expBase: 60, expGrowth: 1.045 } },
+    { v: 37, set: { maxLevel: 50 } },                              // trainer level cap (Phase 5); players above it keep their level             // a gentler trainer curve: dungeon tiers at Lv 10–60 are reachable                  // a dungeon floor now walks the whole picture
     { v: 30, set: { storyMode: false } },                         // story hidden for now (Admin → Interface → Story mode)             // main a bit bigger, the back row a bit smaller                     // the area card is off the home screen
     { v: 22, set: { professorImage: 'assets/characters/professor-kou-face.png', professorFullImage: 'assets/characters/professor-kou.png' } },
     { v: 17, set: { cryFolder: 'https://veekun.com/dex/media/pokemon/cries/' } },      // cries rebuilt: sprite folder number → veekun .ogg
@@ -82,7 +98,9 @@ PP.SCHEMA = {
     { id: 'player', label: 'Trainer & levels', icon: 'user', desc: 'Starting values for a new player and how fast the trainer levels up. (Each Pokémon levels separately, at the speed set on its species.)', fields: [
       { key: 'defaultName', label: 'Default player name', type: 'text', def: 'Trainer', max: 20 },
       { key: 'startLevel', label: 'Starting trainer level', type: 'int', min: 1, max: 999, def: 1 },
-      { key: 'maxLevel', label: 'Level cap', type: 'int', min: 1, max: 999, def: 100 },
+      { key: 'maxLevel', label: 'Trainer level cap', type: 'int', min: 1, max: 999, def: 50, help: 'Trainers already above it keep their level.' },
+      { key: 'pokeCapsOn', label: 'Pokémon training caps', type: 'bool', def: true, help: 'Pokémon can only train up to a level set by the trainer level. Pokémon already above it keep their level and train again once the cap passes it.' },
+      { key: 'pokeCaps', label: 'Training caps (trainer level: Pokémon level)', type: 'text', max: 200, def: '1:15, 5:25, 10:35, 15:45, 20:55, 25:65, 30:75, 35:85, 40:95, 45:100', help: 'From each trainer level on, Pokémon can train up to this level. Up to 100.' },
       { key: 'expBase', label: 'Trainer EXP needed for level 2', type: 'int', min: 1, max: 1000000, def: 60 },
       { key: 'expGrowth', label: 'EXP growth per level', type: 'number', min: 1, max: 3, step: 0.01, def: 1.045, help: 'Each trainer level needs this many times the EXP of the level before. With 60 for level 2 and 1.045, level 10 takes about 650 EXP in total and level 60 about 16,500.' },
     ] },
@@ -528,7 +546,7 @@ PP.SCHEMA = {
         { id: 'willowbank-path', name: 'Willowbank Path', region: 'lumera', environment: 'grassland', enabled: true, description: 'Willow trees line this flowery route west of Brookhaven.', unlockLevel: 1, reqAreas: [], reqStep: 'c2-willowbank', energyCost: 8, coinsMin: 12, coinsMax: 35, gemChance: 5, gemAmount: 1, itemChance: 25, dropItem: 'random', exp: 12, encounterChance: 50 },
         { id: 'mossglow-woods', name: 'Mossglow Woods', region: 'lumera', environment: 'forest', enabled: true, description: 'A dim forest where glowing moss lights the way. Bug Pokémon everywhere.', unlockLevel: 1, reqAreas: [], reqStep: 'c3-mossglow', energyCost: 10, coinsMin: 15, coinsMax: 45, gemChance: 6, gemAmount: 2, itemChance: 25, dropItem: 'random', exp: 16, encounterChance: 60 },
         { id: 'bloomhaven', name: 'Bloomhaven City', region: 'lumera', environment: 'town', enabled: true, description: 'The city of gardens, home of the first Gym.', unlockLevel: 1, reqAreas: [], reqStep: 'c3-bloomhaven', energyCost: 3, coinsMin: 20, coinsMax: 50, gemChance: 5, gemAmount: 2, itemChance: 30, dropItem: 'random', exp: 10, encounterChance: 0 },
-      ].concat((PP.LUMERA || {}).areas || []),
+      ].concat((PP.LUMERA || {}).areas || []).map(r => (AREA_UNLOCKS[r.id] ? Object.assign({}, r, { unlockLevel: AREA_UNLOCKS[r.id] }) : r)),
     },
 
     encounterTables: {

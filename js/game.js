@@ -77,6 +77,27 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
 
   // ---------------- progress ----------------
   /** trainer EXP; the partner Pokémon gets its share (Game settings → Pokémon) as its own EXP */
+  // ---- Pokémon training caps: how far Pokémon can train, by trainer level (Game settings → Trainer & levels) ----
+  /** [[trainerLevel, pokémonCap], …] sorted by trainer level */
+  const capTable = () => String(data.settings.pokeCaps || '').split(',').map(x => x.split(':').map(v => parseInt(v, 10)))
+    .filter(([a, b]) => a > 0 && b > 0).sort((a, b) => a[0] - b[0]);
+  /** the highest level a Pokémon can train to at a trainer level (100 when caps are off) */
+  function pokeCap(lv = save.level) {
+    if (!data.settings.pokeCapsOn) return 100;
+    const t = capTable(); if (!t.length) return 100;
+    let cap = t[0][1]; t.forEach(([L, c]) => { if (lv >= L) cap = c; });
+    return Math.max(1, Math.min(100, cap));
+  }
+  /** the next step up: { level (trainer), cap } or null at the top */
+  const nextCap = () => { const now = pokeCap(); const n = capTable().find(([L, c]) => L > save.level && Math.min(100, c) > now); return n ? { level: n[0], cap: Math.min(100, n[1]) } : null; };
+  /** short text about a Pokémon and the cap */
+  function capNote(e) {
+    const cap = pokeCap(), n = nextCap();
+    if (e.level >= 100) return 'Max level';
+    if (e.level > cap) return `Above your training cap (Lv ${cap}): it keeps its level and trains again from Trainer Lv ${(capTable().find(([L, c]) => c > e.level) || [save.level])[0]}.`;
+    if (e.level === cap) return n ? `At your training cap. Reach Trainer Lv ${n.level} to train it to Lv ${n.cap}.` : 'At the training cap.';
+    return `Can train up to Lv ${cap}` + (n ? ` (Lv ${n.cap} from Trainer Lv ${n.level})` : '') + '.';
+  }
   function gainExp(n, fromBattle) {
     n = Math.round(n || 0); if (!n) return;
     const s = data.settings;
@@ -88,6 +109,10 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       save.coins += s.levelUpCoins; save.gems += s.levelUpGems;
       S.log('level', `Trainer reached Lv ${save.level}` + rewardText(s.levelUpCoins, s.levelUpGems));
       toast(`Trainer level up! Lv ${save.level}`); PP.Audio.sfx('levelup');
+      if (pokeCap(save.level) > pokeCap(save.level - 1)) {
+        S.log('level', `Pokémon can now train up to Lv ${pokeCap(save.level)}`);
+        setTimeout(() => toast(`Your Pokémon can now train up to Lv ${pokeCap(save.level)}!`), 900);
+      }
       setTimeout(() => react(s.emoLevel), 0);
     }
     if (save.level >= s.maxLevel) save.exp = Math.min(save.exp, S.expNeed(save.level, data));
@@ -95,9 +120,10 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   /** EXP for the partner Pokémon, levelling it by its species' growth speed */
   function petExp(n) {
     const e = partnerEntry(), sp = petSpecies();
-    if (!e || !sp || n <= 0 || e.level >= 100) return;
-    e.exp += n;
-    const lv = Math.min(100, S.levelForExp(sp.growth, e.exp));
+    const cap = pokeCap();
+    if (!e || !sp || n <= 0 || e.level >= cap) return;            // at (or above) the training cap: no more EXP for now
+    e.exp = Math.min(e.exp + n, S.expForLevel(sp.growth, cap));
+    const lv = Math.min(cap, S.levelForExp(sp.growth, e.exp));
     if (lv > e.level) {
       e.level = lv;
       S.log('pokemon', `${labelOf(e)} grew to Lv ${e.level}`);
@@ -1234,6 +1260,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     PP.Audio.play(battleMusic(trainer));
     PP.Battle.start({
       root: layer, data, kind: trainer ? 'trainer' : 'wild', foes, team: teamEntries(), bag: save.inventory, protect,
+      levelCap: pokeCap(),
       expShare: save.expShare && save.expShareOn ? data.settings.expSharePercent / 100 : 0, noSuperEffective: !!(trainer && trainer.noSuperEffective),
       trainer: trainer ? { name: PP.Story.trainerName(trainer), prize: trainer.prize } : null,
       backgrounds: bgs, loseText: `You hurry back to ${(locOf(save.lastTown) || { name: 'town' }).name}. Your Pokémon are healed.`,
@@ -1820,7 +1847,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       for (let k = 0; k < max; k++) {
         const x = team[k];
         cards.push(x ? `<button class="tm-card${k === 0 ? ' main' : ''}" data-do="cell" data-id="${esc(x.uid)}" aria-label="${esc(labelOf(x))}, ${k === 0 ? 'main' : 'team member ' + (k + 1)}">
-            <span class="tm-tag">${k === 0 ? '★ Main' : 'Team ' + (k + 1)}</span><span class="tm-pic">${pic(x)}</span><b>${esc(labelOf(x))}</b><small>Lv ${x.level}</small>${hpBar(x)}</button>`
+            <span class="tm-tag">${k === 0 ? '★ Main' : 'Team ' + (k + 1)}</span><span class="tm-pic">${pic(x)}</span><b>${esc(labelOf(x))}</b><small>Lv ${x.level}${x.level >= pokeCap() ? ' <span class="cap-tag" title="At the training cap">MAX</span>' : ''}</small>${hpBar(x)}</button>`
           : `<button class="tm-card empty" data-do="team-empty" aria-label="Empty team slot">${I('plus')}<small>Empty</small></button>`);
       }
       const sorted = save.box.slice().sort((a, b) => boxSort === 'level' ? b.level - a.level || a.since - b.since
@@ -1829,7 +1856,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         const xs = speciesOf(x.species); if (!xs) return '';
         const ti = save.team.indexOf(x.uid);
         return `<button class="box-cell${ti >= 0 ? ' in-team' : ''}" data-do="cell" data-id="${esc(x.uid)}" title="${esc(labelOf(x))} · Lv ${x.level}">
-          <span class="box-pic">${pic(x)}<span class="box-lv">Lv ${x.level}</span>${ti >= 0 ? `<span class="box-team">${ti === 0 ? '★' : ti + 1}</span>` : ''}</span>
+          <span class="box-pic">${pic(x)}<span class="box-lv">Lv ${x.level}${x.level >= pokeCap() ? ' ·<span class="cap-dot"> MAX</span>' : ''}</span>${ti >= 0 ? `<span class="box-team">${ti === 0 ? '★' : ti + 1}</span>` : ''}</span>
           <span class="box-name">${esc(labelOf(x))}</span>${hpBar(x)}</button>`;
       }).join('');
       const detail = boxDetail && save.box.find(x => x.uid === boxDetail);
@@ -1883,6 +1910,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
             <div class="bar"><i style="width:${max ? 100 : have / need * 100}%"></i></div>
             <div class="tc-exp-row tnum"><span>${max ? 'Max level reached' : `${fmt(have)} / ${fmt(need)} EXP`}</span>${max ? '' : `<span>${fmt(need - have)} to Lv ${save.level + 1}</span>`}</div>
           </div>
+          <div class="tc-cap">${I('up')}<span>Pokémon can train to <b>Lv ${pokeCap()}</b>${nextCap() ? ` · Lv ${nextCap().cap} at Trainer Lv ${nextCap().level}` : ''}</span></div>
           <div class="tc-wallet"><span>${I('coin')}<b class="tnum">${fmt(save.coins)}</b> ${esc(coinName())}</span><span>${I('gem')}<b class="tnum">${fmt(save.gems)}</b> ${esc(gemName())}</span></div>
         </section>
         <div class="stat-grid">
@@ -1891,6 +1919,14 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
           ${tile('compass', save.stats.explores, 'Explores', '#2f9e6b')}
           ${tile('flag', clears, 'Dungeons cleared', '#e9a100')}
         </div>
+        ${data.settings.pokeCapsOn && capTable().length ? `<details class="cap-table"><summary>${I('list')}<span>Training caps and unlocks</span>${I('chevron')}</summary>
+          <p>Your Pokémon can train up to a level set by your trainer level. Pokémon above it keep their level and grow again once the cap passes them. New wild areas and dungeons open as you level up too.</p>
+          <table><thead><tr><th>Trainer Lv</th><th>Pokémon up to</th><th>Opens</th></tr></thead><tbody>${capTable().map(([L, c], i, t) => {
+            const to = t[i + 1] ? t[i + 1][0] - 1 : data.settings.maxLevel, here = save.level >= L && (!t[i + 1] || save.level < t[i + 1][0]);
+            const areas = data.locations.filter(l => l.enabled && l.environment !== 'town' && l.unlockLevel >= L && l.unlockLevel <= to).length;
+            const duns = data.dungeons.filter(g => g.enabled && g.unlockLevel >= L && g.unlockLevel <= to).length;
+            const opens = [areas ? `${areas} area${areas === 1 ? '' : 's'}` : '', duns ? `${duns} dungeon${duns === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ') || '—';
+            return `<tr class="${here ? 'here' : save.level > to ? 'past' : ''}"><td>${L}${to > L ? '–' + to : ''}</td><td><b>Lv ${Math.min(100, c)}</b></td><td>${opens}</td></tr>`; }).join('')}</tbody></table></details>` : ''}
         <button class="row row-link" data-do="sheet" data-kind="quests"><span class="row-ic" style="--c:var(--gold)">${I('flag')}</span>
           <div class="row-main"><div class="row-title">Quests</div><div class="row-sub">${ready ? `${ready} reward${ready === 1 ? '' : 's'} ready to claim` : 'Daily goals, exploring and achievements'}</div></div>
           ${ready ? `<span class="tab-dot">${ready}</span>` : ''}${I('chevron')}</button>
@@ -2284,7 +2320,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const rows = save.box.map(e => {
       const sp = speciesOf(e.species); if (!sp) return '';
       let ok = true, note = '';
-      if (bagPick.mode === 'use' && it.id === 'rare-candy') { ok = e.level < 100; note = ok ? `Lv ${e.level} → ${e.level + 1}` : 'Already Lv 100'; }
+      if (bagPick.mode === 'use' && it.id === 'rare-candy') { ok = e.level < pokeCap(); note = ok ? `Lv ${e.level} → ${e.level + 1}` : e.level >= 100 ? 'Already Lv 100' : `At your training cap (Lv ${pokeCap()})`; }
       else if (bagPick.mode === 'use') { const to = canEvolve(e, 'item', it.id); ok = !!to; note = to ? `Evolves into ${to.name}` : 'Won’t work'; }
       else note = e.held ? `Holding ${(itemOf(e.held) || { name: e.held }).name}` : 'Not holding anything';
       return `<button class="pick-row${ok ? '' : ' off'}" data-do="bag-apply" data-id="${esc(e.uid)}" ${ok ? '' : 'disabled'}>${PP.Sprite.portrait(sp.folder) ? `<img class="pix" src="${PP.Sprite.portrait(sp.folder)}" alt="">` : ''}
@@ -2303,6 +2339,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       return;
     }
     if (it.id === 'rare-candy') {
+      if (e.level >= pokeCap()) return toast(`${labelOf(e)} is at your training cap (Lv ${pokeCap()})`, 'warn');
       const sp = speciesOf(e.species); addItem(it.id, -1);
       e.level = Math.min(100, e.level + 1); e.exp = Math.max(e.exp || 0, S.expForLevel(sp.growth, e.level)); friendUp(e, 1);
       S.log('item', `Used a Rare Candy: ${labelOf(e)} grew to Lv ${e.level}`); commit(); toast(`${labelOf(e)} grew to Lv ${e.level}!`); PP.Audio.sfx('levelup');
@@ -2401,7 +2438,8 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
             : ti < 0 ? `<button class="btn btn-primary" data-do="team-add" data-id="${esc(e.uid)}" ${save.team.length >= data.settings.teamMax ? 'disabled' : ''}>Add to team</button>` : ''}
           ${icon === sp.id ? '<span class="qty">Profile icon</span>' : `<button class="btn btn-sm" data-do="avatar" data-id="${esc(sp.id)}">Use as icon</button>`}
         </div>
-        <div class="bd-line"><span>EXP</span><span class="st-bar wide"><i style="width:${expPct}%;background:var(--accent)"></i></span><small>${expPct}%</small></div>
+        <div class="bd-line"><span>EXP</span><span class="st-bar wide"><i style="width:${e.level >= pokeCap() ? 100 : expPct}%;background:${e.level >= pokeCap() ? 'var(--gold)' : 'var(--accent)'}"></i></span><small>${e.level >= pokeCap() ? 'MAX' : expPct + '%'}</small></div>
+        <p class="cap-note${e.level >= pokeCap() ? ' at' : ''}">${I(e.level >= pokeCap() ? 'lock' : 'up')}<span>${esc(capNote(e))}</span></p>
         <div class="bd-line"><span>HP</span><span class="st-bar wide"><i style="width:${hpOf(e) / maxHp(e) * 100}%;background:var(--good)"></i></span><small class="tnum">${Math.floor(hpOf(e))}/${maxHp(e)}</small></div>
         <div class="bd-stats">${stat('Attack', m.atk, top)}${stat('Defense', m.def, top)}${stat('Sp. Atk', m.spa, top)}${stat('Sp. Def', m.spd, top)}${stat('Speed', m.spe, top)}</div>
         <div class="bd-moves">${m.moves.map(mv => `<span class="bd-move" style="--c:${(PP.TYPES || {})[mv.type] || '#888'}"><b>${esc(mv.name)}</b><small>${esc(mv.type)} · ${mv.power || '—'} power</small></span>`).join('')}</div>

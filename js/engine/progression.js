@@ -13,7 +13,9 @@ window.PP = window.PP || {};
       const st = d.storySteps.find(x => x.id === area.reqStep);
       reqs.push({ kind: 'story', id: area.reqStep, ok: !!(save.story && save.story.done[area.reqStep]), text: `Story: “${st ? st.title : area.reqStep}”` });
     }
-    if (area.unlockLevel > 1) reqs.push({ kind: 'level', ok: save.level >= area.unlockLevel, text: `Trainer Lv ${area.unlockLevel}`, have: `Lv ${save.level}` });
+    // story mode on: an area that waits on a story step follows the story's pace instead of a trainer level
+    const storyPaced = d.settings.storyMode !== false && area.reqStep && area.reqStep !== 'none';
+    if (area.unlockLevel > 1 && !storyPaced) reqs.push({ kind: 'level', ok: save.level >= area.unlockLevel, text: `Trainer Lv ${area.unlockLevel}`, have: `Lv ${save.level}` });
     (area.reqAreas || []).forEach(id => reqs.push({ kind: 'area', id, ok: visited(save, id), text: `Visit ${name(d.locations, id)}` }));
     (area.reqItems || []).forEach(id => reqs.push({ kind: 'item', id, ok: (save.inventory[id] || 0) > 0, text: `Have ${name(d.items, id)}` }));
     return reqs;

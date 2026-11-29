@@ -173,8 +173,8 @@ environment. Walk speed, stops and the most battles per walk are under Game sett
   | 20 | Tidepool Cove (Water), Windy Cliffs (Flying), Breakwater Dojo (Fighting) | seaside | none |
   | 30 | Boulder Cavern (Rock → Regirock), Sandstone Tunnels (Ground → Groudon), Iron Mine (Steel → Registeel) | cave | 0.5% (extremely low) |
   | 40 | Toxic Bog (Poison → Eternatus), Haunted Hollow (Ghost → Giratina), Fairy Ring Glade (Fairy → Xerneas) | deep forest | 2% (rare, low) |
-  | 50 | Frozen Abyss (Ice → Regice), Dragon’s Trench (Dragon → Rayquaza), Midnight Depths (Dark → Darkrai) | underwater | 6% (rare) |
-  | 60 | Psionic Lab (Psychic → Mewtwo), Power Plant (Electric → Zapdos), Reactor Core (Fire → Entei) | lab | 6% (rare) |
+  | 45 | Frozen Abyss (Ice → Regice), Dragon’s Trench (Dragon → Rayquaza), Midnight Depths (Dark → Darkrai) | underwater | 4% (rare) |
+  | 50 | Psionic Lab (Psychic → Mewtwo), Power Plant (Electric → Zapdos), Reactor Core (Fire → Entei) | lab | 6% (rare) |
 - Tap a dungeon (or its **Pokémon** button) to see every Pokémon that can appear there, grouped by rarity: **Common** (first
   forms), **Uncommon** (middle evolutions, weaker single-stage Pokémon), **Rare** (final evolutions), **Very rare** (very strong,
   base stats 540+) and **Extremely rare** (the legendary, last floor only). Unseen ones show as “?”. Encounters follow
@@ -189,10 +189,27 @@ environment. Walk speed, stops and the most battles per walk are under Game sett
   **Game settings → Exploring** has the on/off switch and the time to walk one floor.
 - A run is not saved: refreshing the page mid-run ends it (a battle in progress still resumes).
 
-## Trainer levels and EXP
+## Trainer levels, Pokémon levels and training caps
+- Trainer level and Pokémon level are separate. Trainer level cap: **50** (Game settings → Trainer & levels); Pokémon: **100**.
 - Trainer EXP comes from care actions, explores, quests, **winning battles** (3 × the foe's level), **catching** (4 × its level),
-  **each dungeon floor** and clearing a dungeon (Game settings → Battles and Content → Dungeons). The curve starts at 60 EXP for
-  Lv 2 and grows 4.5% per level: about 650 EXP for Lv 10 and 16,500 for Lv 60, where the last dungeon tier opens.
+  **each dungeon floor** and clearing a dungeon. The curve starts at 60 EXP for Lv 2 and grows 4.5% per level: about 650 EXP for
+  Lv 10 and 10,200 for Lv 50.
+- **Training caps:** Pokémon can train up to a level set by the trainer level (Game settings → Trainer & levels → Training caps):
+
+  | Trainer Lv | 1–4 | 5–9 | 10–14 | 15–19 | 20–24 | 25–29 | 30–34 | 35–39 | 40–44 | 45–50 |
+  |---|---|---|---|---|---|---|---|---|---|---|
+  | Pokémon up to | 15 | 25 | 35 | 45 | 55 | 65 | 75 | 85 | 95 | 100 |
+
+  At the cap a Pokémon gains no EXP (battles, the EXP Share, care actions) and Rare Candy can't be used on it. Wild Pokémon and
+  caught Pokémon can be any level; caps only limit training.
+- **Nothing is ever lowered.** Trainers above 50 keep their level. Pokémon above the cap keep their level, stats and moves and can
+  battle as normal; they simply train again once the cap passes them. No save data changes.
+- Shown to players: the trainer card (current cap, the next one), Profile → Trainer → "Training caps and unlocks" (the whole table
+  with what each band opens), a note on every Pokémon's details, a MAX tag on team cards and the PC box, a message in battle, and a
+  toast when a trainer level-up raises the cap.
+- **Unlocks follow the caps:** each wild area opens at the first trainer level whose cap covers its strongest wild Pokémon
+  (Fernway Trail Lv 1 … Prism Tower Lv 10 … Crownspire Lv 40), and dungeon tiers open at trainer Lv 10, 20, 30, 40, 45 and 50.
+  With story mode on, areas that wait on a story step follow the story instead of a trainer level.
 - While story mode is off there are no badges, so Professor Kou sends the EXP Share at trainer Lv 10 instead.
 
 ## Sprite files
