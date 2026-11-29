@@ -244,6 +244,41 @@ Admin → Content → Areas with its own encounter table (Content → Encounter 
   With story mode on, areas that wait on a story step follow the story instead of a trainer level.
 - While story mode is off there are no badges, so Professor Kou sends the EXP Share at trainer Lv 10 instead.
 
+## Game balance
+Every balance number lives in **Admin → Game settings** (Trainer & levels, Exploring, Battles) or on the content rows
+(areas, dungeons, items); nothing important is hard-coded. Values were chosen with journey simulations
+(`tools/balance/`: `jsc tools/balance/export.js > /tmp/gd.json && python3 tools/balance/journeys.py /tmp/gd.json`), which replay
+cautious, eager and aggressive players battle by battle with the game's own formulas and data.
+
+| Stage | Trainer Lv | What it's about | Simulated time | Tuning |
+|---|---|---|---|---|
+| Early | 1–10 | Fast, forgiving: common Pokémon, simple choices | ~1 h | Beginner boost (battle EXP ×1.5) and protection (wild damage 80%) up to Lv 10 |
+| Mid | 11–29 | Team building, evolutions, type matchups, rarer finds | ~9 h | Areas open as the team is ready; dungeons; better rewards |
+| Late | 30–44 | Tough fights, elite Pokémon, high-value rewards | ~9–10 h | Elite wild Pokémon (+5 Lv, stats ×1.7, ×2 coins) in Hard/Expert/Master areas: ~80% won |
+| Endgame | 45–50 | Legendaries, bosses, shinies, collecting, cosmetics | ~2–4 h to Lv 50, then open-ended | Legendary Realm, area bosses, Shiny Charm (×3 odds), daily challenge area, card styles |
+
+**What the simulations found, and the fixes**
+- Trainer level ran far ahead of the Pokémon (trainer Lv 50 in 3.6 h with a Lv 22 team), so unlocks and caps meant nothing.
+  Trainer EXP now follows a power curve (12 × level^1.7 per level: Lv 10 ≈ 1,900 EXP in total, Lv 50 ≈ 167,000) and keeps the
+  trainer at about half the team's level all game; explore EXP is a quarter of before and catches give 2 × the level.
+  No caps ever stalled a normally-paced team.
+- Difficulty rises gradually: the worst win rate on first arriving in a new area is ~62–66% (early type matchups), most are
+  over 90%. Losing costs nothing but the trip (the team is healed in town), and the Pokémon Center heals every 15 minutes.
+- Economy: late areas paid 300–600 coins a trip (~20,000 an hour against shop prices of 150–2,500) and simulated players
+  ended with 50,000+ coins. Coin rewards now grow gently (5–15 up to 90–180 a trip) and players end the journey with
+  ~5,000–15,000. Healing items are priced by strength (Potion 150 … Max Potion 1,800, Revive 1,200), the Energy Tonic costs
+  150 (buying energy no longer beats what it earns), and items always sell for a quarter.
+- Farming: care actions gave trainer EXP even when the need was full (≈2,000 EXP an hour by tapping); now only when they help,
+  up to 100 a day. After 60 explores a day, coins, gems and items found drop to 25% (EXP doesn't). Bosses have a cooldown,
+  dungeons and explores cost energy, and nothing sells for more than it costs.
+- Battle constants (critical hits, same-type bonus, damage roll, wild AI randomness, EXP divisor, run chance) and the
+  dungeon rarity odds moved from the code into Game settings.
+
+**Endgame features**: shiny Pokémon (1 in 512, ×3 with the Shiny Charm from trainer Lv 45; shown with shifted colours and ✦,
+counted on the trainer card), a daily challenge area (+50% coins and EXP, a different open area each day), elite encounters,
+area bosses, the Legendary Realm, achievements and collection progress, and trainer card styles unlocked by milestones
+(Meadow Lv 10, Ember Lv 20, Ocean 30 caught, Night 5 dungeons, Aurora Lv 45, Shiny gold a shiny, Master Lv 50).
+
 ## Sprite files
 - Only what the game loads is in the repo: each Pokémon's `AnimData.xml`, its 9 animation sheets (Idle, Walk, Sleep, Hop, Eat,
   Nod, Attack, Hurt, Pose) and its portraits. Shadows, offsets, other animations and alternate forms stay on the developer's

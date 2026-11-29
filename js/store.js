@@ -242,10 +242,12 @@
       return { uid, species: e.species, nickname: String(e.nickname || '').slice(0, 16).trim(), since: Number(e.since) || Date.now(),
         level: levelForExp(sp && sp.growth, exp), exp, caughtAt: String(e.caughtAt || '').slice(0, 40),
         friendship: num(e.friendship, 0, 255, 70, true), held: d.items.some(it => it.id === e.held) ? e.held : '',
-        hp: e.hp == null || e.hp === '' ? null : num(e.hp, 0, 9999, 0, true) };     // null = full HP
+        hp: e.hp == null || e.hp === '' ? null : num(e.hp, 0, 9999, 0, true),      // null = full HP
+        ...(e.shiny ? { shiny: true } : {}) };
     });
     out.partner = out.box.some(e => e.uid === raw.partner) ? raw.partner : (out.box[0] ? out.box[0].uid : '');
     out.avatar = out.box.some(e => e.species === raw.avatar) ? raw.avatar : '';
+    out.cardTheme = /^[a-z-]{1,24}$/.test(raw.cardTheme || '') ? raw.cardTheme : 'classic';     // Profile → trainer card look
     const teamMax = s.teamMax || 6, inBox = new Set(out.box.map(e => e.uid));
     out.team = [...new Set(Array.isArray(raw.team) ? raw.team : [])].filter(u => inBox.has(u)).slice(0, teamMax);
     if (!out.team.length && out.partner) out.team = [out.partner];
@@ -306,7 +308,9 @@
   };
   const expForLevel = (growth, n) => (n <= 1 ? 0 : (CURVES[growth] || CURVES.medium)(n));
   function levelForExp(growth, exp) { let n = 1; while (n < 100 && expForLevel(growth, n + 1) <= exp) n++; return n; }
-  const expNeed = (level, d) => Math.max(1, Math.round(d.settings.expBase * Math.pow(d.settings.expGrowth, level - 1)));
+  /** trainer EXP to go from `level` to the next (Game settings → Trainer & levels → curve) */
+  const expNeed = (level, d) => { const s = d.settings;
+    return Math.max(1, Math.round(s.expCurve === 'exponential' ? s.expBase * Math.pow(s.expGrowth, level - 1) : s.expBase * Math.pow(level, s.expPower))); };
 
   // ---------- public API ----------
   PP.esc = esc;

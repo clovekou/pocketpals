@@ -163,6 +163,34 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const d = new Date(t - data.settings.dailyResetHour * 3600e3);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
+  // ---------------- balance helpers (Phase 7; every number is in Game settings) ----------------
+  const dayNum = () => parseInt(dayKey().replace(/-/g, ''), 10);
+  /** the beginner boost: battle EXP is multiplied up to a trainer level */
+  const earlyBoost = () => (data.settings.earlyBoostLevel && save.level <= data.settings.earlyBoostLevel ? data.settings.earlyBoostMult : 1);
+  /** today's challenge: one open Gen 1 area, changing every day */
+  function featuredArea() {
+    if (!data.settings.featuredBonusPct) return null;
+    const list = data.locations.filter(l => l.enabled && l.region === 'gen1' && PP.Progress.unlocked(data, save, l));
+    if (!list.length) return null;
+    let h = 0; for (const c of dayKey()) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    return list[h % list.length];
+  }
+  const featuredMult = l => { const f = l && featuredArea(); return f && f.id === l.id ? 1 + data.settings.featuredBonusPct / 100 : 1; };
+  /** explores today, for the daily full-reward limit */
+  function tripsToday(add) {
+    const c = save.counters, d = dayNum();
+    if (c.tripDay !== d) { c.tripDay = d; c.tripsToday = 0; }
+    if (add) c.tripsToday++;
+    return c.tripsToday;
+  }
+  const rewardShare = () => { const s = data.settings; return s.dailyFullTrips && tripsToday() > s.dailyFullTrips ? s.tiredRewardPct / 100 : 1; };
+  /** shiny odds (better with the Shiny Charm in the endgame) */
+  const shinyChance = () => { const s = data.settings; return Math.min(1, (save.level >= s.shinyCharmLevel ? s.shinyCharmMult : 1) / Math.max(1, s.shinyOdds)); };
+  /** a wild Pokémon: sometimes elite (the area's chance) and, rarely, shiny */
+  function wildFoe(species, level, area) {
+    const s = data.settings, elite = !!(area && area.eliteChance > 0 && Math.random() * 100 < area.eliteChance);
+    return { species, level: Math.min(100, level + (elite ? s.eliteLevelBonus : 0)), elite, shiny: Math.random() < shinyChance() };
+  }
   function nextReset() {
     const h = data.settings.dailyResetHour, d = new Date();
     const r = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, 0, 0, 0);
@@ -234,7 +262,13 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     S.log('action', `${a.label}: ${n.label} ${Math.round(before)} → ${Math.round(save.needs[a.need])}` +
       (a.exp ? `, +${a.exp} EXP` : '') + (a.coinCost ? `, −${fmt(a.coinCost)} ${coinName()}` : ''));
     bump('action:' + a.id);
-    gainExp(a.exp);
+    // EXP only when the action actually helped (it restored at least half its amount), up to a daily cap
+    if (save.needs[a.need] - before >= a.amount / 2 && a.exp) {
+      const c = save.counters, d = dayNum();
+      if (c.careDay !== d) { c.careDay = d; c.careExp = 0; }
+      const n = Math.max(0, Math.min(a.exp, data.settings.careExpDailyCap - c.careExp));
+      if (n) { c.careExp += n; gainExp(n); }
+    }
     commit();
     playAnim(a.anim); PP.Audio.sfx('pop'); friendUp(partnerEntry(), 2);
     react(a.emotion);
@@ -270,11 +304,11 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       // walk along the area's path: wild Pokémon jump out on the way, the end of the path finishes the trip
       if (s.walkOn && l.environment !== 'town' && petSpecies()) { commit(); startWalk(l, planWalk(l, force)); return; }
       const enc = PP.Encounters.roll(data, force ? Object.assign({}, l, { encounterChance: 100 }) : l);
-      if (enc && meet(l, enc)) { commit(); startBattle(l, [{ species: enc.species, level: enc.level }]); return; }
+      if (enc && meet(l, enc)) { commit(); startBattle(l, [wildFoe(enc.species, enc.level, l)]); return; }
       const parts = exploreLoot(l);
       lastExplore = { kind: 'loot', area: l.name, parts };
       bump('explore:any'); bump('explore:' + l.id);
-      gainExp(l.exp);
+      gainExp(Math.round(l.exp * featuredMult(l)));
       commit();
       react(s.emoExplore);
     } finally { exploring = false; }
@@ -292,15 +326,18 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   }
   /** the area's rewards for finishing a trip → text parts for the log and screens */
   function exploreLoot(l) {
+    tripsToday(true);
+    const share = rewardShare(), fm = featuredMult(l);             // the daily full-reward limit, today's challenge
     const lo = Math.min(l.coinsMin, l.coinsMax), hi = Math.max(l.coinsMin, l.coinsMax);
-    const coins = lo + Math.floor(Math.random() * (hi - lo + 1));
-    const gems = Math.random() * 100 < l.gemChance ? l.gemAmount : 0;
-    const drop = Math.random() * 100 < l.itemChance ? (l.dropItem === 'random' ? randomDrop() : itemOf(l.dropItem)) : null;
+    const coins = Math.round((lo + Math.floor(Math.random() * (hi - lo + 1))) * fm * share);
+    const gems = Math.random() * 100 < l.gemChance * share ? l.gemAmount : 0;
+    const drop = Math.random() * 100 < l.itemChance * share ? (l.dropItem === 'random' ? randomDrop() : itemOf(l.dropItem)) : null;
     addCoins(coins); save.gems += gems; if (drop) addItem(drop.id, 1);
     const parts = [`+${fmt(coins)} ${coinName()}`];
     if (gems) parts.push(`+${fmt(gems)} ${gemName()}`);
     if (drop) parts.push(drop.name);
-    if (l.exp) parts.push(`+${l.exp} EXP`);
+    if (l.exp) parts.push(`+${Math.round(l.exp * fm)} EXP`);
+    if (share < 1) parts.push('reduced: daily limit reached');
     S.log('explore', `Explored ${l.name}: ${parts.join(', ')}`);
     return parts;
   }
@@ -388,7 +425,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     PP.Audio.sfx('alert');
     setTimeout(() => {
       const f = $('walkFlash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
-      setTimeout(() => { b.hidden = true; w.battles++; startBattle(w.l, [{ species: stop.enc.species, level: stop.enc.level }], { walk: true }); }, 650);
+      setTimeout(() => { b.hidden = true; w.battles++; startBattle(w.l, [wildFoe(stop.enc.species, stop.enc.level, w.l)], { walk: true }); }, 650);
     }, 900);
   }
   /** after a battle on the path: keep walking from where it stopped */
@@ -405,7 +442,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const parts = exploreLoot(w.l);
     lastExplore = { kind: 'loot', area: w.l.name, parts };
     bump('explore:any'); bump('explore:' + w.l.id);
-    gainExp(w.l.exp);
+    gainExp(Math.round(w.l.exp * featuredMult(w.l)));
     commit();
     PP.Audio.sfx('coin');
     const d = $('walkDone');
@@ -421,6 +458,18 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     react(data.settings.emoExplore);
     if (open) { exploreTab = 'wild'; openSheet('explore'); }
   }
+  // ---------------- trainer card styles (cosmetic rewards) ----------------
+  const CARD_THEMES = [
+    { id: 'classic', name: 'Classic', need: '', ok: () => true },
+    { id: 'meadow', name: 'Meadow', need: 'Reach trainer Lv 10', ok: () => save.level >= 10 },
+    { id: 'ember', name: 'Ember', need: 'Reach trainer Lv 20', ok: () => save.level >= 20 },
+    { id: 'ocean', name: 'Ocean', need: 'Catch 30 different Pokémon', ok: () => Object.keys(save.dex.caught).length >= 30 },
+    { id: 'night', name: 'Night', need: 'Clear 5 dungeons', ok: () => Object.values(save.dungeons || {}).reduce((a, g) => a + (g.clears || 0), 0) >= 5 },
+    { id: 'aurora', name: 'Aurora', need: 'Reach the endgame (trainer Lv 45)', ok: () => save.level >= 45 },
+    { id: 'shiny', name: 'Shiny gold', need: 'Catch a shiny Pokémon', ok: () => save.box.some(e => e.shiny) },
+    { id: 'master', name: 'Master', need: 'Reach trainer Lv 50', ok: () => save.level >= 50 },
+  ];
+
   // ---------------- install as an app ----------------
   // Android / desktop Chrome hand us an install prompt; on iPhone the player adds it from Safari's Share menu.
   let installEvt = null;
@@ -480,7 +529,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     st.seen[sp.id] = (st.seen[sp.id] || 0) + 1; save.stats.encounters++;
     S.log('battle', `Challenged the ${l.name} boss: ${sp.name} (Lv ${l.bossLevel})`);
     commit();
-    startBattle(l, [{ species: sp.id, level: l.bossLevel }], { areaBoss: true });
+    startBattle(l, [wildFoe(sp.id, l.bossLevel, null)], { areaBoss: true });
   }
 
   // ---------------- Pokémon Center ----------------
@@ -528,7 +577,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   }
   const dunLevel = (g, floor) => Math.max(1, Math.min(100, dunRand(g.levelMin, g.levelMax) + (floor - 1) * g.levelPerFloor));
   // how rare each Pokémon is in a dungeon: first forms are everywhere, fully evolved and very strong ones are hard to find
-  const DUN_RARITY = [['common', 'Common', 6], ['uncommon', 'Uncommon', 3], ['rare', 'Rare', 1], ['vrare', 'Very rare', 0.3], ['extreme', 'Extremely rare', 0]];
+  const DUN_RARITY = [['common', 'Common'], ['uncommon', 'Uncommon'], ['rare', 'Rare'], ['vrare', 'Very rare'], ['extreme', 'Extremely rare']];   // odds: dunWeights()
   const baseTotal = p => p.hp + p.atk + p.def + p.spatk + p.spdef + p.speed;
   function dunRarity(p, evolving) {
     const evolves = evolving.has(p.dex), b = baseTotal(p);
@@ -539,12 +588,14 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   /** the dungeon's Pokémon with their rarity: [{ p, rarity, weight }] */
   function dunMons(g) {
     const evolving = new Set(data.pokemon.filter(x => x.evoMethod !== 'none' && x.evolvesFrom).map(x => x.evolvesFrom));
-    return dunPool(g).map(p => { const rarity = dunRarity(p, evolving); return { p, rarity, weight: DUN_RARITY.find(r => r[0] === rarity)[2] }; });
+    const w = dunWeights(g, 1);
+    return dunPool(g).map(p => { const rarity = dunRarity(p, evolving); return { p, rarity, weight: w[rarity] }; });
   }
   /** how likely each rarity is on a floor: deeper floors make the rarer ones more likely (Content → Dungeons) */
   function dunWeights(g, floor) {
     const k = g.rareBoost / 100 * Math.max(0, floor - 1);
-    return { common: 6, uncommon: 3 * (1 + k * .5), rare: 1 + k, vrare: .3 * (1 + k * 2), extreme: 0 };
+    const s = data.settings;            // Game settings → Exploring → Dungeon odds
+    return { common: s.dunWeightCommon, uncommon: s.dunWeightUncommon * (1 + k * .5), rare: s.dunWeightRare * (1 + k), vrare: s.dunWeightVeryRare * (1 + k * 2), extreme: 0 };
   }
   /** each rarity's share of encounters on a floor, in % */
   function dunOdds(g, floor, mons) {
@@ -682,7 +733,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     PP.Audio.sfx('alert');
     setTimeout(() => {
       const f = $('walkFlash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
-      setTimeout(() => { b.hidden = true; d.battles++; startBattle(dunArea(d.g), [{ species: foe.species, level: foe.level }], { dungeon: true, backgrounds: [bgImage(d.g.battleBackground), bgImage(d.g.background)] }); }, 650);
+      setTimeout(() => { b.hidden = true; d.battles++; startBattle(dunArea(d.g), [wildFoe(foe.species, foe.level, null)], { dungeon: true, backgrounds: [bgImage(d.g.battleBackground), bgImage(d.g.background)] }); }, 650);
     }, 900);
   }
   /** back from a battle in the dungeon */
@@ -1065,7 +1116,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const facing = P.dir === 'left' || P.dir === 'downleft' ? 'downleft' : 'downright';
     let name = P.walking ? 'Walk' : 'Idle', at = t, dir = P.walking ? P.dir : facing, once = false;
     if (P.act) { name = P.act.name; at = t - P.act.t0; dir = facing; once = !P.act.loop; }
-    const done = PP.Sprite.draw(petCtx, sp.folder, { x, y, scale, t: at, anim: name, dir, once });
+    const done = PP.Sprite.draw(petCtx, sp.folder, { x, y, scale, t: at, anim: name, dir, once, filter: (partnerEntry() || {}).shiny ? PP.Sprite.SHINY : '' });
     if (s.mainMarker && !talking && $('react').hidden) {                // a gold triangle bobbing above the main Pokémon
       const top = y - box.h * scale - 14 + Math.sin(t * 3) * 3;
       petCtx.beginPath(); petCtx.moveTo(x - 12, top - 16); petCtx.lineTo(x + 12, top - 16); petCtx.lineTo(x, top); petCtx.closePath();
@@ -1081,7 +1132,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   /** a soft name plate under the main Pokémon: its name and level */
   function drawNameplate(x, y, H) {
     const e = partnerEntry(); if (!e) return;
-    const name = labelOf(e), lv = `Lv ${e.level}`, g = petCtx;
+    const name = (e.shiny ? '✦ ' : '') + labelOf(e), lv = `Lv ${e.level}`, g = petCtx;
     g.save();
     g.font = '700 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
     const nw = g.measureText(name).width; g.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
@@ -1145,7 +1196,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       petCtx.beginPath(); petCtx.ellipse(p.x, p.y - 1, box.w * p.scale * 0.3, box.w * p.scale * 0.08, 0, 0, Math.PI * 2); petCtx.fill();
       const hopping = st.hop && t - st.hop < 1;
       const anim = hopping ? 'Hop' : st.walking ? 'Walk' : st.mode === 'sleep' ? 'Sleep' : 'Idle';
-      PP.Sprite.draw(petCtx, b.sp.folder, { x: p.x, y: p.y, scale: p.scale, t: hopping ? t - st.hop : t + b.e.level, anim, dir: st.walking ? st.dir : (st.dir === 'left' || st.dir === 'downleft' ? 'downleft' : 'downright'), once: hopping });
+      PP.Sprite.draw(petCtx, b.sp.folder, { x: p.x, y: p.y, scale: p.scale, t: hopping ? t - st.hop : t + b.e.level, anim, dir: st.walking ? st.dir : (st.dir === 'left' || st.dir === 'downleft' ? 'downleft' : 'downright'), once: hopping, filter: b.e.shiny ? PP.Sprite.SHINY : '' });
       const head = p.y - box.h * p.scale - 4;
       if (st.mode === 'sleep') {                              // floating z's
         petCtx.fillStyle = 'rgba(255,255,255,.92)'; petCtx.strokeStyle = 'rgba(30,40,70,.55)'; petCtx.lineWidth = 3;
@@ -1266,7 +1317,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       step: ctx.step ? ctx.step.id : '', trainer: trainer ? trainer.id : '' };            // a refresh resumes this battle
     persist();
     closeSheet(true); setCare(false);
-    battleCtx = { area, step: ctx.step || null, trainer, walk: !!ctx.walk, dungeon: !!ctx.dungeon, areaBoss: !!ctx.areaBoss };
+    battleCtx = { area, step: ctx.step || null, trainer, walk: !!ctx.walk, dungeon: !!ctx.dungeon, areaBoss: !!ctx.areaBoss, elite: !!(foes[0] && foes[0].elite) };
     const layer = $('battleLayer');
     layer.hidden = false;
     const protect = !!(trainer && trainer.mustWin);
@@ -1276,7 +1327,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     PP.Audio.play(battleMusic(trainer));
     PP.Battle.start({
       root: layer, data, kind: trainer ? 'trainer' : 'wild', foes, team: teamEntries(), bag: save.inventory, protect,
-      levelCap: pokeCap(),
+      levelCap: pokeCap(), expMult: earlyBoost(), foeDamageMult: earlyBoost() > 1 && !trainer ? data.settings.earlyFoeDamagePct / 100 : 1,
       expShare: save.expShare && save.expShareOn ? data.settings.expSharePercent / 100 : 0, noSuperEffective: !!(trainer && trainer.noSuperEffective),
       trainer: trainer ? { name: PP.Story.trainerName(trainer), prize: trainer.prize } : null,
       backgrounds: bgs, loseText: `You hurry back to ${(locOf(save.lastTown) || { name: 'town' }).name}. Your Pokémon are healed.`,
@@ -1306,14 +1357,15 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     let after = [];                                    // what the Professor / trainer says afterwards
     if (r.outcome === 'caught' && r.caught) {
       const sp = speciesOf(r.caught.species), now = Date.now();
-      const e = { uid: newUid(), species: sp.id, nickname: '', since: now, level: r.caught.level, exp: r.caught.exp, hp: r.caught.hp, caughtAt: area.name || '' };
+      const e = { uid: newUid(), species: sp.id, nickname: '', since: now, level: r.caught.level, exp: r.caught.exp, hp: r.caught.hp, caughtAt: area.name || '', ...(r.caught.shiny ? { shiny: true } : {}) };
+      if (e.shiny) { save.counters.shiniesCaught = (save.counters.shiniesCaught || 0) + 1; bump('shiny:any'); }
       save.box.push(e);
       const toTeam = save.team.length < data.settings.teamMax;
       if (toTeam) save.team.push(e.uid);
       save.dex.seen[sp.id] = save.dex.seen[sp.id] || now; save.dex.caught[sp.id] = save.dex.caught[sp.id] || now;
       S.log('battle', `Caught a wild ${sp.name} (Lv ${e.level}) at ${area.name}` + (toTeam ? ', added to the team' : ', sent to the PC box'));
       bump('catch:any');
-      gainExp(r.caught.level * data.settings.trainerExpCatch, true);
+      gainExp(r.caught.level * data.settings.trainerExpCatch * earlyBoost(), true);
       toast(`${sp.name} ${toTeam ? 'joined your team' : 'was sent to your PC box'}!`);
     } else if (r.outcome === 'won' && t) {
       addCoins(r.prize); save.beaten[t.id] = save.beaten[t.id] || Date.now();
@@ -1329,7 +1381,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         if (!save.expShare && Object.keys(save.badges).length >= data.settings.expShareBadges) { giveExpShare(); after = after.concat(linesOf('expShareLines')); }
       }
     } else if (r.outcome === 'beat') {
-      gainExp(r.foe.level * data.settings.trainerExpWin, true);
+      gainExp(r.foe.level * data.settings.trainerExpWin * earlyBoost() * featuredMult(area), true);
       S.log('battle', `Beat a wild ${foe.name} (Lv ${r.foe.level}) at ${area.name}`); bump('battle:win'); bump('battle:wild');
     } else if (r.outcome === 'ran') {
       S.log('battle', `Ran from a wild ${foe.name} at ${area.name}`);
@@ -1338,6 +1390,11 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       if (town) save.location = town.id;
       healTeam(`after losing to ${who}`);
       S.log('battle', `Lost to ${who} and went back to ${town ? town.name : 'town'}`);
+    }
+    // an elite wild Pokémon pays extra coins
+    if (ctx.elite && (r.outcome === 'beat' || r.outcome === 'caught') && area && area.coinsMax) {
+      const bonus = Math.round(area.coinsMax * data.settings.eliteRewardMult * rewardShare());
+      addCoins(bonus); S.log('battle', `Beat an elite ${foe.name}: +${fmt(bonus)} ${coinName()}`); toast(`Elite beaten! +${fmt(bonus)} ${coinName()}`, 'good');
     }
     // an area boss beaten or caught: its rewards, and it rests for the cooldown
     if (ctx.areaBoss && (r.outcome === 'beat' || r.outcome === 'caught') && area && area.id) {
@@ -1799,7 +1856,8 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
             <b>${seen ? esc(sp.name) : '???'}</b><small>${RARITY[e.rarity] || ''}</small></div>`;
         }).join('');
         const tags = [nd && l.energyCost ? `${I('bolt')}${l.energyCost} ${esc(nd.label)}` : '', `${I('coin')}${fmt(l.coinsMin)}–${fmt(l.coinsMax)}`,
-          l.gemChance ? `${I('gem')}${l.gemChance}%` : '', l.itemChance ? `${I('box')}${l.itemChance}% item` : '', l.encounterChance ? `${I('paw')}${l.encounterChance}% wild` : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('');
+          l.gemChance ? `${I('gem')}${l.gemChance}%` : '', l.itemChance ? `${I('box')}${l.itemChance}% item` : '', l.encounterChance ? `${I('paw')}${l.encounterChance}% wild` : '',
+          l.eliteChance ? `<b class="elite-tag">${I('swords')}${l.eliteChance}% elite</b>` : '', featuredMult(l) > 1 ? `<b class="chal-tag">${I('star')}Today’s challenge</b>` : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('');
         const banner = l.thumbnail || walkBg(l);
         // wild levels (from the area, or worked out from its Pokémon), difficulty and the recommended team level
         const lo = l.levelMin || (mons.length ? Math.min(...mons.map(x => x.e.minLevel)) : 0), hi = l.levelMax || (mons.length ? Math.max(...mons.map(x => x.e.maxLevel)) : 0);
@@ -1839,7 +1897,8 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       const oldCards = older.length ? `<details class="old-areas"><summary>${I('pin')}<span>Areas you’ve played before (${older.length})</span>${I('chevron')}</summary>${older.map(areaCard).join('')}</details>` : '';
       return { title: s.tabExplore, body: tabs + centerHTML() + res
         + (s.wildLabel ? `<div class="cat-tabs"><button class="cat-tab on" aria-pressed="true">${esc(s.wildLabel)}</button></div>` : '')
-        + `<div class="sec-label">Wild areas${nd ? ` · ${esc(nd.label)} ${Math.round(save.needs[nd.id])}/100` : ''}</div>`
+        + (() => { const f = featuredArea(); return f ? `<div class="today-chal">${I('star')}<div><b>Today’s challenge: ${esc(f.name)}</b><small>+${s.featuredBonusPct}% coins and EXP there today · a new area every day</small></div></div>` : ''; })()
+        + `<div class="sec-label">Wild areas${nd ? ` · ${esc(nd.label)} ${Math.round(save.needs[nd.id])}/100` : ''}${s.dailyFullTrips ? ` · full rewards ${Math.min(tripsToday(), s.dailyFullTrips)}/${s.dailyFullTrips} today` : ''}</div>`
         + (cards || empty('compass', 'No areas yet', 'New areas are coming soon.')) + oldCards };
     },
     quests() {
@@ -1892,7 +1951,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       const e = partnerEntry(), sp = petSpecies();
       if (!e || !sp) return { title: data.settings.tabPals, body: empty('pokeball', `No ${data.settings.tabPals} yet`, 'Choose your first partner to get started.') };
       const max = data.settings.teamMax, team = teamEntries(), icon = (avatarSpecies() || {}).id;
-      const pic = x => { const xs = speciesOf(x.species); const u = xs && PP.Sprite.portrait(xs.folder); return u ? `<img class="pix" src="${u}" alt="">` : I('pokeball'); };
+      const pic = x => { const xs = speciesOf(x.species); const u = xs && PP.Sprite.portrait(xs.folder); return u ? `<img class="pix${x.shiny ? ' shiny' : ''}" src="${u}" alt="">${x.shiny ? '<i class="shiny-star" title="Shiny">✦</i>' : ''}` : I('pokeball'); };
       const hpBar = x => { const r = hpOf(x) / maxHp(x); return `<span class="mini-hp"><i style="width:${r * 100}%;background:${r > .5 ? 'var(--good)' : r > .2 ? 'var(--gold)' : 'var(--bad)'}"></i></span>`; };
       const cards = [];
       for (let k = 0; k < max; k++) {
@@ -1949,12 +2008,15 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       const days = Math.max(1, Math.floor((Date.now() - save.createdAt) / 864e5) + 1);
       const clears = Object.values(save.dungeons || {}).reduce((a, g) => a + (g.clears || 0), 0);
       const ready = readyQuests().length;
+      const STAGE = save.level >= 45 ? ['Endgame', 'Legendaries, bosses, shiny hunting and collecting'] : save.level >= 30 ? ['Late game', 'Elite Pokémon and tough areas'] : save.level >= 11 ? ['Mid game', 'Team building, evolutions and rarer Pokémon'] : ['Early game', 'Learning the ropes: EXP is boosted'];
+      const shinies = save.box.filter(e => e.shiny).length;
+      const themes = CARD_THEMES.map(t => ({ ...t, open: t.ok() }));
       const tile = (ic, n, label, c) => `<div class="stat-tile" style="--c:${c}">${I(ic)}<b class="tnum">${fmt(n)}</b><span>${label}</span></div>`;
       return { title: s.tabProfile, body: `
-        <section class="trainer-card">
+        <section class="trainer-card theme-${esc((CARD_THEMES.find(t => t.id === save.cardTheme && t.ok()) || CARD_THEMES[0]).id)}">
           <div class="tc-top">
             <span class="tc-avatar">${pic ? `<img src="${esc(pic)}" alt="">` : I('user')}</span>
-            <div class="tc-who"><b>${esc(save.name)}</b><span>Trainer for ${days} day${days === 1 ? '' : 's'}</span></div>
+            <div class="tc-who"><b>${esc(save.name)}</b><span>${STAGE[0]} · trainer for ${days} day${days === 1 ? '' : 's'}</span></div>
             <span class="tc-level"><small>Lv</small><b class="tnum">${save.level}</b></span>
           </div>
           <div class="tc-exp">
@@ -1970,6 +2032,10 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
           ${tile('compass', save.stats.explores, 'Explores', '#2f9e6b')}
           ${tile('flag', clears, 'Dungeons cleared', '#e9a100')}
         </div>
+        <p class="stage-note">${I('compass')}<span><b>${STAGE[0]}</b> · ${STAGE[1]}${shinies ? ` · ✦ ${shinies} shiny Pokémon` : ''}</span></p>
+        <div class="sec-mini">Card style</div>
+        <div class="theme-row">${themes.map(t => `<button class="theme-dot theme-${t.id}${t.id === save.cardTheme ? ' on' : ''}" ${t.open ? `data-do="card-theme" data-id="${t.id}"` : 'disabled'} title="${esc(t.name)}${t.open ? '' : ' · ' + esc(t.need)}" aria-label="${esc(t.name)}${t.open ? '' : ', locked: ' + esc(t.need)}">${t.open ? '' : I('lock')}</button>`).join('')}</div>
+        <p class="theme-hint">${esc((themes.find(t => !t.open) || {}).need ? 'Next style: ' + themes.find(t => !t.open).name + ' · ' + themes.find(t => !t.open).need : 'Every style unlocked!')}</p>
         ${data.settings.pokeCapsOn && capTable().length ? `<details class="cap-table"><summary>${I('list')}<span>Training caps and unlocks</span>${I('chevron')}</summary>
           <p>Your Pokémon can train up to a level set by your trainer level. Pokémon above it keep their level and grow again once the cap passes them. New wild areas and dungeons open as you level up too.</p>
           <table><thead><tr><th>Trainer Lv</th><th>Pokémon up to</th><th>Opens</th></tr></thead><tbody>${capTable().map(([L, c], i, t) => {
@@ -2481,7 +2547,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       <div class="bd-scrim" data-do="cell-close"></div>
       <div class="bd-card">
         <button class="icon-btn sm bd-close" data-do="cell-close" aria-label="Close">${I('close')}</button>
-        <div class="bd-head"><span class="bd-pic">${PP.Sprite.portrait(sp.folder) ? `<img class="pix" src="${PP.Sprite.portrait(sp.folder)}" alt="">` : I('pokeball')}</span>
+        <div class="bd-head"><span class="bd-pic">${PP.Sprite.portrait(sp.folder) ? `<img class="pix${e.shiny ? ' shiny' : ''}" src="${PP.Sprite.portrait(sp.folder)}" alt="">` : I('pokeball')}${e.shiny ? '<i class="shiny-star" title="Shiny">✦</i>' : ''}</span>
           <div><b>${esc(labelOf(e))}</b><span>${e.nickname ? esc(sp.name) + ' · ' : ''}#${String(sp.dex).padStart(3, '0')} · Lv ${e.level}</span><div class="bd-types">${types}</div></div></div>
         <div class="bd-actions top">
           ${ti === 0 ? '<span class="qty main-tag">★ Your main Pokémon</span>' : `<button class="btn btn-primary" data-do="make-main" data-id="${esc(e.uid)}">${I('star')}Make main</button>`}
@@ -2691,6 +2757,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'center-heal': centerHeal(); break;
       case 'area-boss': areaBoss(locOf(id)); break;
       case 'install': installApp(); break;
+      case 'card-theme': { const t = CARD_THEMES.find(x => x.id === id); if (t && t.ok()) { save.cardTheme = id; commit(); } break; }
       case 'backup-save': backupSave(); break;
       case 'dun-go': startDungeon(dunOf(id)); break;
       case 'dun-next': if (dun && !dun.over) dunNextFloor(); break;

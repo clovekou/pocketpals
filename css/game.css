@@ -859,7 +859,7 @@ body { background: #0e1630; -webkit-tap-highlight-color: transparent; overscroll
 
 /* ---------- Profile → Trainer card ---------- */
 .trainer-card { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4); margin-bottom: var(--sp-3);
-  border-radius: var(--r-lg); color: #fff; background: linear-gradient(140deg, #3b6ef5, #6a4fd8); box-shadow: var(--shadow-lg); animation: pp-pop-in var(--dur-slow) var(--ease); }
+  border-radius: var(--r-lg); color: #fff; background: linear-gradient(140deg, #2f62e8, #6a4fd8); box-shadow: var(--shadow-lg); animation: pp-pop-in var(--dur-slow) var(--ease); }
 .trainer-card::after { content: ""; position: absolute; right: -40px; top: -40px; width: 160px; height: 160px; border-radius: 50%; border: 18px solid rgba(255, 255, 255, .08); }
 .tc-top { display: flex; align-items: center; gap: var(--sp-3); }
 .tc-avatar { width: 60px; height: 60px; flex: none; border-radius: var(--r); overflow: hidden; display: grid; place-items: center; background: rgba(255, 255, 255, .2); border: 2px solid rgba(255, 255, 255, .55); }
@@ -906,6 +906,36 @@ body { background: #0e1630; -webkit-tap-highlight-color: transparent; overscroll
 .cap-note.at .ic { color: var(--gold); }
 .cap-tag { padding: 0 4px; border-radius: var(--r-xs); background: color-mix(in srgb, var(--gold) 22%, transparent); color: color-mix(in srgb, var(--gold) 45%, var(--text)); font-size: var(--fs-2xs); font-weight: var(--fw-heavy); }
 .cap-dot { color: #ffd34d; }
+
+/* trainer card styles (Profile → Trainer → Card style); every colour keeps white text at 4.5:1 or more */
+.trainer-card.theme-meadow, .theme-dot.theme-meadow { background: linear-gradient(140deg, #1b7a50, #357a22); }
+.trainer-card.theme-ember, .theme-dot.theme-ember { background: linear-gradient(140deg, #b23a0b, #c2410c 55%, #b85c00); }
+.trainer-card.theme-ocean, .theme-dot.theme-ocean { background: linear-gradient(140deg, #0a5f91, #0b7285); }
+.trainer-card.theme-night, .theme-dot.theme-night { background: linear-gradient(140deg, #1b1f3b, #4c3a8f); }
+.trainer-card.theme-aurora, .theme-dot.theme-aurora { background: linear-gradient(140deg, #5f3dc4, #0b7268 70%, #1864ab); }
+.trainer-card.theme-shiny, .theme-dot.theme-shiny { background: linear-gradient(140deg, #7a5600, #9c7000 55%, #7a5600); }
+.trainer-card.theme-master, .theme-dot.theme-master { background: linear-gradient(140deg, #6a0f2b, #a61e4d 60%, #9c4a00); }
+.theme-dot.theme-classic { background: linear-gradient(140deg, #2f62e8, #6a4fd8); }
+.theme-row { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 6px 0 4px; }
+.theme-dot { width: var(--tap); height: var(--tap); border-radius: 50%; display: grid; place-items: center; color: #fff; border: 3px solid var(--surface); box-shadow: 0 0 0 1px var(--border); }
+.theme-dot.on { box-shadow: 0 0 0 2px var(--accent); }
+.theme-dot:disabled { filter: grayscale(.8) brightness(.8); opacity: .7; cursor: not-allowed; }
+.theme-dot .ic { width: 16px; height: 16px; }
+.theme-hint { margin: 0 0 var(--sp-3); font-size: var(--fs-xs); color: var(--text-2); }
+.stage-note { display: flex; gap: 6px; align-items: flex-start; margin: 0 0 var(--sp-3); font-size: var(--fs-xs); color: var(--text-2); line-height: 1.4; }
+.stage-note .ic { width: 15px; height: 15px; flex: none; margin-top: 1px; color: var(--accent); }
+/* shiny Pokémon: the same colour filter as the sprites (PP.Sprite.SHINY) */
+img.shiny { filter: hue-rotate(150deg) saturate(1.25); }
+.shiny-star { position: absolute; top: 2px; left: 4px; font-style: normal; font-size: 13px; color: #ffcf3f; text-shadow: 0 0 4px rgba(0, 0, 0, .5); }
+.box-pic, .tm-pic, .bd-pic { position: relative; }
+/* explore: today's challenge and elite tags */
+.today-chal { display: flex; gap: var(--sp-3); align-items: center; padding: var(--sp-3); margin-bottom: var(--sp-2); border-radius: var(--r);
+  background: color-mix(in srgb, var(--gold) 14%, var(--surface)); border: 1px solid color-mix(in srgb, var(--gold) 40%, var(--border)); }
+.today-chal > .ic { width: 22px; height: 22px; flex: none; color: color-mix(in srgb, var(--gold) 70%, var(--text)); }
+.today-chal b { display: block; font-size: var(--fs-sm); }
+.today-chal small { font-size: var(--fs-xs); color: var(--text-2); }
+.elite-tag { color: color-mix(in srgb, #c62828 75%, var(--text)); font-weight: var(--fw-bold); display: inline-flex; align-items: center; gap: 3px; }
+.chal-tag { color: color-mix(in srgb, var(--gold) 50%, var(--text)); font-weight: var(--fw-bold); display: inline-flex; align-items: center; gap: 3px; }
 
 /* ---------- empty states ---------- */
 .empty { display: flex; flex-direction: column; align-items: center; gap: var(--sp-1); }

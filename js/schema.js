@@ -18,6 +18,9 @@ window.PP = window.PP || {};
 // Wild areas open at the trainer level whose Pokémon training cap covers the area's strongest wild Pokémon
 // (Phase 5: level caps). Used for the default rows and, once, for saved data.
 const AREA_UNLOCKS = { 'fernway-trail': 1, 'willowbank-path': 1, 'mossglow-woods': 1, 'cobble-pass': 1, 'glimmer-caverns': 1, 'cobble-east': 1, 'lighthouse-pier': 5, 'saltmarsh-route': 5, 'copperline-road': 5, 'skyliner-ferry': 5, 'rumble-tunnel': 5, 'quarry-road': 5, 'shadowfen-tunnel': 10, 'whisper-tower': 10, 'eclipse-hideout': 10, 'prism-tower': 10, 'canopy-bridge': 15, 'wildwood-reserve': 15, 'coral-coast': 15, 'driftwater-depths': 15, 'frostveil-isles': 15, 'ashen-manor': 20, 'stormspire-station': 20, 'gatekeeper-road': 20, 'trial-ridge': 20, 'cinder-peak': 25, 'hollow-gate': 25, 'hollow-deep': 30, 'hollow-core': 30, 'ast-route-1': 25, 'ast-mossglow': 25, 'ast-mossglow-clearing': 25, 'ast-granitepass-route': 30, 'ast-quarry-cave': 30, 'ast-crystal-chamber': 30, 'ast-tideglass-coast': 30, 'ast-sea-grotto': 30, 'ast-sparkfall-route': 30, 'ast-relay-station': 30, 'ast-duskmire-forest': 35, 'ast-skyridge-pass': 35, 'ast-skybridge': 35, 'ast-ashen-slopes': 40, 'ast-crownspire': 40 };
+// Phase 7 balance: healing and energy items were all one price (300 coins), so the strongest was always the best buy.
+// Prices now rise with what an item does; selling always gives back a quarter. (Admin → Content → Items can change them.)
+const ITEM_PRICES = { 'potion': { buy: 150, sell: 40 }, 'super-potion': { buy: 400, sell: 100 }, 'hyper-potion': { buy: 900, sell: 225 }, 'max-potion': { buy: 1800, sell: 450 }, 'full-restore': { buy: 2500, sell: 625 }, 'revive': { buy: 1200, sell: 300 }, 'max-revive': { buy: 3000, sell: 750 }, 'energy-root': { buy: 500, sell: 125 }, 'tonic': { buy: 150, sell: 40 } };
 const DUNGEON_TIERS = [
   { unlockLevel: 10, levelMin: 8,  levelMax: 11, legendChance: 0,   background: 'path-forest',      battleBackground: 'battle-forest' },
   { unlockLevel: 20, levelMin: 18, levelMax: 21, legendChance: 0,   background: 'path-ocean',       battleBackground: 'battle-ocean' },
@@ -32,9 +35,32 @@ PP.SCHEMA = {
   version: 1,
   // Bump this when new default rows are added (e.g. a rebuilt item catalogue). Saved game data from
   // an older version gets the new rows merged in; rows the admin already has are left alone.
-  contentVersion: 38,
+  contentVersion: 39,
   // One-time changes to rows of older saved data (e.g. retiring areas that were replaced).
   rowUpdates: [
+    { v: 39, collection: 'locations', ids: ['starter-meadow'], set: { coinsMin: (PP.GEN1_BALANCE || {}).coinsMin[0], coinsMax: (PP.GEN1_BALANCE || {}).coinsMax[0], exp: (PP.GEN1_BALANCE || {}).exp[0], bossCoins: (PP.GEN1_BALANCE || {}).bossCoins[0], eliteChance: (PP.GEN1_BALANCE || {}).elite['easy'] } },
+    { v: 39, collection: 'locations', ids: ['whispering-forest'], set: { coinsMin: (PP.GEN1_BALANCE || {}).coinsMin[1], coinsMax: (PP.GEN1_BALANCE || {}).coinsMax[1], exp: (PP.GEN1_BALANCE || {}).exp[1], bossCoins: (PP.GEN1_BALANCE || {}).bossCoins[1], eliteChance: (PP.GEN1_BALANCE || {}).elite['easy'] } },
+    { v: 39, collection: 'locations', ids: ['crystal-creek'], set: { coinsMin: (PP.GEN1_BALANCE || {}).coinsMin[2], coinsMax: (PP.GEN1_BALANCE || {}).coinsMax[2], exp: (PP.GEN1_BALANCE || {}).exp[2], bossCoins: (PP.GEN1_BALANCE || {}).bossCoins[2], eliteChance: (PP.GEN1_BALANCE || {}).elite['normal'] } },
+    { v: 39, collection: 'locations', ids: ['rocky-highlands'], set: { coinsMin: (PP.GEN1_BALANCE || {}).coinsMin[3], coinsMax: (PP.GEN1_BALANCE || {}).coinsMax[3], exp: (PP.GEN1_BALANCE || {}).exp[3], bossCoins: (PP.GEN1_BALANCE || {}).bossCoins[3], eliteChance: (PP.GEN1_BALANCE || {}).elite['normal'] } },
+    { v: 39, collection: 'locations', ids: ['mystic-cavern'], set: { coinsMin: (PP.GEN1_BALANCE || {}).coinsMin[4], coinsMax: (PP.GEN1_BALANCE || {}).coinsMax[4], exp: (PP.GEN1_BALANCE || {}).exp[4], bossCoins: (PP.GEN1_BALANCE || {}).bossCoins[4], eliteChance: (PP.GEN1_BALANCE || {}).elite['hard'] } },
+    { v: 39, collection: 'locations', ids: ['ember-volcano'], set: { coinsMin: (PP.GEN1_BALANCE || {}).coinsMin[5], coinsMax: (PP.GEN1_BALANCE || {}).coinsMax[5], exp: (PP.GEN1_BALANCE || {}).exp[5], bossCoins: (PP.GEN1_BALANCE || {}).bossCoins[5], eliteChance: (PP.GEN1_BALANCE || {}).elite['hard'] } },
+    { v: 39, collection: 'locations', ids: ['frostpeak-mountain'], set: { coinsMin: (PP.GEN1_BALANCE || {}).coinsMin[6], coinsMax: (PP.GEN1_BALANCE || {}).coinsMax[6], exp: (PP.GEN1_BALANCE || {}).exp[6], bossCoins: (PP.GEN1_BALANCE || {}).bossCoins[6], eliteChance: (PP.GEN1_BALANCE || {}).elite['hard'] } },
+    { v: 39, collection: 'locations', ids: ['ancient-ruins'], set: { coinsMin: (PP.GEN1_BALANCE || {}).coinsMin[7], coinsMax: (PP.GEN1_BALANCE || {}).coinsMax[7], exp: (PP.GEN1_BALANCE || {}).exp[7], bossCoins: (PP.GEN1_BALANCE || {}).bossCoins[7], eliteChance: (PP.GEN1_BALANCE || {}).elite['expert'] } },
+    { v: 39, collection: 'locations', ids: ['shadow-woods'], set: { coinsMin: (PP.GEN1_BALANCE || {}).coinsMin[8], coinsMax: (PP.GEN1_BALANCE || {}).coinsMax[8], exp: (PP.GEN1_BALANCE || {}).exp[8], bossCoins: (PP.GEN1_BALANCE || {}).bossCoins[8], eliteChance: (PP.GEN1_BALANCE || {}).elite['expert'] } },
+    { v: 39, collection: 'locations', ids: ['dragons-valley'], set: { coinsMin: (PP.GEN1_BALANCE || {}).coinsMin[9], coinsMax: (PP.GEN1_BALANCE || {}).coinsMax[9], exp: (PP.GEN1_BALANCE || {}).exp[9], bossCoins: (PP.GEN1_BALANCE || {}).bossCoins[9], eliteChance: (PP.GEN1_BALANCE || {}).elite['expert'] } },
+    { v: 39, collection: 'locations', ids: ['celestial-summit'], set: { coinsMin: (PP.GEN1_BALANCE || {}).coinsMin[10], coinsMax: (PP.GEN1_BALANCE || {}).coinsMax[10], exp: (PP.GEN1_BALANCE || {}).exp[10], bossCoins: (PP.GEN1_BALANCE || {}).bossCoins[10], eliteChance: (PP.GEN1_BALANCE || {}).elite['master'] } },
+    { v: 39, collection: 'locations', ids: ['legendary-realm'], set: { coinsMin: (PP.GEN1_BALANCE || {}).coinsMin[11], coinsMax: (PP.GEN1_BALANCE || {}).coinsMax[11], exp: (PP.GEN1_BALANCE || {}).exp[11], bossCoins: (PP.GEN1_BALANCE || {}).bossCoins[11], eliteChance: (PP.GEN1_BALANCE || {}).elite['master'] } },
+    { v: 39, collection: 'locations', ids: ['master-trials'], set: { coinsMin: (PP.GEN1_BALANCE || {}).coinsMin[12], coinsMax: (PP.GEN1_BALANCE || {}).coinsMax[12], exp: (PP.GEN1_BALANCE || {}).exp[12], bossCoins: (PP.GEN1_BALANCE || {}).bossCoins[12], eliteChance: (PP.GEN1_BALANCE || {}).elite['master'] } },
+    // Phase 7 balance: item prices by strength, gentler Gen 1 rewards, elite encounters in late areas (README → Game balance)
+    { v: 39, collection: 'items', ids: ['potion'], set: ITEM_PRICES['potion'] },
+    { v: 39, collection: 'items', ids: ['super-potion'], set: ITEM_PRICES['super-potion'] },
+    { v: 39, collection: 'items', ids: ['hyper-potion'], set: ITEM_PRICES['hyper-potion'] },
+    { v: 39, collection: 'items', ids: ['max-potion'], set: ITEM_PRICES['max-potion'] },
+    { v: 39, collection: 'items', ids: ['full-restore'], set: ITEM_PRICES['full-restore'] },
+    { v: 39, collection: 'items', ids: ['revive'], set: ITEM_PRICES['revive'] },
+    { v: 39, collection: 'items', ids: ['max-revive'], set: ITEM_PRICES['max-revive'] },
+    { v: 39, collection: 'items', ids: ['energy-root'], set: ITEM_PRICES['energy-root'] },
+    { v: 39, collection: 'items', ids: ['tonic'], set: ITEM_PRICES['tonic'] },
     // Phase 5 (level caps): wild areas open by trainer level; the last two dungeon tiers fit the trainer cap of 50
     { v: 37, collection: 'locations', ids: ['cobble-east', 'cobble-pass', 'fernway-trail', 'glimmer-caverns', 'mossglow-woods', 'willowbank-path'], set: { unlockLevel: 1 } },
     { v: 37, collection: 'locations', ids: ['copperline-road', 'lighthouse-pier', 'quarry-road', 'rumble-tunnel', 'saltmarsh-route', 'skyliner-ferry'], set: { unlockLevel: 5 } },
@@ -87,7 +113,8 @@ PP.SCHEMA = {
     { v: 29, set: { petScale: 3.5, buddyScale: 55 } },
     { v: 34, set: { dungeonFloorSeconds: 12 } },
     { v: 35, set: { expBase: 60, expGrowth: 1.045 } },
-    { v: 37, set: { maxLevel: 50 } },                              // trainer level cap (Phase 5); players above it keep their level             // a gentler trainer curve: dungeon tiers at Lv 10–60 are reachable                  // a dungeon floor now walks the whole picture
+    { v: 37, set: { maxLevel: 50 } },
+    { v: 39, set: { expCurve: 'power', expBase: 12, expPower: 1.7, trainerExpCatch: 2 } },   // Phase 7 balance (README → Game balance)                              // trainer level cap (Phase 5); players above it keep their level             // a gentler trainer curve: dungeon tiers at Lv 10–60 are reachable                  // a dungeon floor now walks the whole picture
     { v: 30, set: { storyMode: false } },                         // story hidden for now (Admin → Interface → Story mode)             // main a bit bigger, the back row a bit smaller                     // the area card is off the home screen
     { v: 22, set: { professorImage: 'assets/characters/professor-kou-face.png', professorFullImage: 'assets/characters/professor-kou.png' } },
     { v: 17, set: { cryFolder: 'https://veekun.com/dex/media/pokemon/cries/' } },      // cries rebuilt: sprite folder number → veekun .ogg
@@ -101,8 +128,16 @@ PP.SCHEMA = {
       { key: 'maxLevel', label: 'Trainer level cap', type: 'int', min: 1, max: 999, def: 50, help: 'Trainers already above it keep their level.' },
       { key: 'pokeCapsOn', label: 'Pokémon training caps', type: 'bool', def: true, help: 'Pokémon can only train up to a level set by the trainer level. Pokémon already above it keep their level and train again once the cap passes it.' },
       { key: 'pokeCaps', label: 'Training caps (trainer level: Pokémon level)', type: 'text', max: 200, def: '1:15, 5:25, 10:35, 15:45, 20:55, 25:65, 30:75, 35:85, 40:95, 45:100', help: 'From each trainer level on, Pokémon can train up to this level. Up to 100.' },
-      { key: 'expBase', label: 'Trainer EXP needed for level 2', type: 'int', min: 1, max: 1000000, def: 60 },
-      { key: 'expGrowth', label: 'EXP growth per level', type: 'number', min: 1, max: 3, step: 0.01, def: 1.045, help: 'Each trainer level needs this many times the EXP of the level before. With 60 for level 2 and 1.045, level 10 takes about 650 EXP in total and level 60 about 16,500.' },
+      // ---- balance (Phase 7): tuned with journey simulations; see README → Game balance ----
+      { key: 'expCurve', label: 'Trainer EXP curve', type: 'select', def: 'power', options: [['power', 'Power: EXP base × level ^ power (recommended)'], ['exponential', 'Exponential: EXP base × growth ^ (level − 1)']], help: 'Power keeps the trainer level at about half the team’s level all game long.' },
+      { key: 'expBase', label: 'Trainer EXP base', type: 'number', min: 1, max: 1000000, step: 1, def: 12, help: 'Power curve: EXP to go from level L to L+1 is base × L ^ power (12 and 1.7: Lv 10 ≈ 1,900 EXP in total, Lv 50 ≈ 167,000).' },
+      { key: 'expPower', label: 'Trainer EXP power (power curve)', type: 'number', min: 1, max: 4, step: 0.05, def: 1.7 },
+      { key: 'expGrowth', label: 'EXP growth per level (exponential curve)', type: 'number', min: 1, max: 3, step: 0.01, def: 1.045 },
+      { key: 'earlyBoostLevel', label: 'Beginner boost: up to trainer level', type: 'int', min: 0, max: 999, def: 10, help: 'Battle EXP (trainer and Pokémon) is boosted up to this trainer level, so the early game moves fast. 0 = off.' },
+      { key: 'earlyBoostMult', label: 'Beginner boost: EXP multiplier', type: 'number', min: 1, max: 5, step: 0.1, def: 1.5 },
+      { key: 'careExpDailyCap', label: 'Most trainer EXP from care actions per day', type: 'int', min: 0, max: 1e6, def: 100, help: 'Care actions only give EXP when the need wasn’t already full, and at most this much a day.' },
+      { key: 'dailyFullTrips', label: 'Explores per day with full rewards', type: 'int', min: 0, max: 10000, def: 60, help: 'After this many explores or wild battles in a day, coins, gems and items found drop to the share below (EXP doesn’t). 0 = no limit.' },
+      { key: 'tiredRewardPct', label: 'Rewards after that', type: 'int', min: 0, max: 100, def: 25, suffix: '%' },
     ] },
     { id: 'economy', label: 'Currencies', icon: 'coin', desc: 'Names and starting amounts of both currencies, and level-up rewards.', fields: [
       { key: 'coinName', label: 'Coin name', type: 'text', def: 'Coins', max: 16 },
@@ -127,6 +162,10 @@ PP.SCHEMA = {
       { key: 'walkGround', label: 'Where your Pokémon walks on the path picture', type: 'int', min: 40, max: 95, def: 67, suffix: '% down', help: 'Height of its feet on the explore path picture.' },
       { key: 'dungeonsOpen', label: 'Dungeons open', type: 'bool', def: true, help: 'The Dungeons tab in Explore. Each dungeon is under Content → Dungeons.' },
       { key: 'dungeonFloorSeconds', label: 'Dungeon: time to walk one floor', type: 'int', min: 4, max: 120, def: 12, suffix: 'sec', help: 'Each floor walks the whole dungeon picture.' },
+      { key: 'dunWeightCommon', label: 'Dungeon odds: Common', type: 'number', min: 0, max: 100, step: 0.1, def: 6, help: 'Relative weights of each rarity on the first floor; deeper floors raise the rarer ones (Content → Dungeons → Rarer Pokémon deeper down).' },
+      { key: 'dunWeightUncommon', label: 'Dungeon odds: Uncommon', type: 'number', min: 0, max: 100, step: 0.1, def: 3 },
+      { key: 'dunWeightRare', label: 'Dungeon odds: Rare', type: 'number', min: 0, max: 100, step: 0.1, def: 1 },
+      { key: 'dunWeightVeryRare', label: 'Dungeon odds: Very rare', type: 'number', min: 0, max: 100, step: 0.1, def: 0.3 },
       { key: 'walkSeconds', label: 'Time to walk the whole path', type: 'int', min: 4, max: 120, def: 16, suffix: 'sec' },
       { key: 'walkStops', label: 'Places a wild Pokémon can appear', type: 'int', min: 1, max: 10, def: 4, help: 'Each place rolls the area’s wild Pokémon chance.' },
       { key: 'walkMaxBattles', label: 'Most wild battles per walk', type: 'int', min: 0, max: 10, def: 2 },
@@ -186,7 +225,7 @@ PP.SCHEMA = {
       { key: 'centerCooldownMin', label: 'Pokémon Center: wait between heals', type: 'int', min: 0, max: 1440, def: 15, suffix: 'min' },
       { key: 'teamMax', label: 'Team size', type: 'int', min: 1, max: 6, def: 6, help: 'How many Pokémon can battle with you.' },
       { key: 'trainerExpWin', label: 'Trainer EXP for winning a battle', type: 'number', min: 0, max: 100, step: 0.5, def: 3, suffix: '× foe level', help: 'Beating a wild Pokémon or a trainer. A Lv 10 foe at 3 gives 30 trainer EXP.' },
-      { key: 'trainerExpCatch', label: 'Trainer EXP for catching a Pokémon', type: 'number', min: 0, max: 100, step: 0.5, def: 4, suffix: '× its level' },
+      { key: 'trainerExpCatch', label: 'Trainer EXP for catching a Pokémon', type: 'number', min: 0, max: 100, step: 0.5, def: 2, suffix: '× its level' },
       { key: 'expShareLevel', label: 'EXP Share: trainer level (story off)', type: 'int', min: 1, max: 999, def: 10, help: 'While story mode is off there are no badges, so the Professor gives the EXP Share at this trainer level instead.' },
       { key: 'expShareBadges', label: 'EXP Share: badges needed', type: 'int', min: 0, max: 16, def: 1, help: 'The Professor gives the EXP Share after this many badges (0 = from the start).' },
       { key: 'expSharePercent', label: 'EXP Share: what the rest of the team gets', type: 'int', min: 0, max: 100, def: 50, suffix: '% of the EXP', help: 'Team members that didn’t battle (and haven’t fainted) get this share.' },
@@ -196,6 +235,21 @@ PP.SCHEMA = {
       { key: 'trainerExpMult', label: 'Extra EXP from trainers', type: 'number', min: 1, max: 5, step: 0.1, def: 1.5 },
       { key: 'catchMult', label: 'Catch chance multiplier', type: 'number', min: 0.1, max: 10, step: 0.1, def: 1 },
       { key: 'runChance', label: 'Base chance to run from wild Pokémon', type: 'int', min: 0, max: 100, def: 50, suffix: '%', help: 'A faster Pokémon always gets away; each failed try adds 20%.' },
+      { key: 'runChanceStep', label: 'Run chance added per failed try', type: 'int', min: 0, max: 100, def: 20, suffix: '%' },
+      { key: 'critChancePct', label: 'Critical hit chance', type: 'number', min: 0, max: 100, step: 0.25, def: 6.25, suffix: '%' },
+      { key: 'critMult', label: 'Critical hit damage', type: 'number', min: 1, max: 4, step: 0.05, def: 1.5, suffix: '×' },
+      { key: 'stabMult', label: 'Same-type move bonus', type: 'number', min: 1, max: 3, step: 0.05, def: 1.5, suffix: '×' },
+      { key: 'damageRandomMin', label: 'Damage roll: lowest', type: 'int', min: 50, max: 100, def: 85, suffix: '% of full' },
+      { key: 'foeRandomMovePct', label: 'Wild Pokémon pick a random move', type: 'int', min: 0, max: 100, def: 35, suffix: '% of turns', help: 'The rest of the time they pick their strongest move against you.' },
+      { key: 'expDivisor', label: 'Battle EXP divisor', type: 'number', min: 1, max: 50, step: 0.5, def: 7, help: 'EXP for beating a Pokémon = its base EXP × its level ÷ this (× the battle EXP multiplier).' },
+      { key: 'eliteLevelBonus', label: 'Elite wild Pokémon: extra levels', type: 'int', min: 0, max: 30, def: 5, help: 'Each area’s elite chance is set under Content → Areas (late-game areas).' },
+      { key: 'eliteStatMult', label: 'Elite wild Pokémon: stronger stats', type: 'number', min: 1, max: 4, step: 0.05, def: 1.7, suffix: '×', help: 'HP, Attack, Defence and both Specials. Simulated: +5 levels and ×1.7 ≈ 80% of elite battles won by a ready team.' },
+      { key: 'earlyFoeDamagePct', label: 'Beginner protection: wild Pokémon damage', type: 'int', min: 10, max: 100, def: 80, suffix: '%', help: 'While the beginner boost is on, wild Pokémon hit this hard (100 = normal).' },
+      { key: 'eliteRewardMult', label: 'Elite wild Pokémon: coin reward', type: 'number', min: 1, max: 10, step: 0.5, def: 2, suffix: '× the trip' },
+      { key: 'shinyOdds', label: 'Shiny chance: 1 in', type: 'int', min: 1, max: 100000, def: 512, help: 'For every wild Pokémon. A shiny looks different and can be caught like any other.' },
+      { key: 'shinyCharmLevel', label: 'Shiny Charm from trainer level', type: 'int', min: 1, max: 999, def: 45 },
+      { key: 'shinyCharmMult', label: 'Shiny Charm: odds multiplier', type: 'number', min: 1, max: 20, step: 0.5, def: 3 },
+      { key: 'featuredBonusPct', label: 'Daily challenge area: extra coins and EXP', type: 'int', min: 0, max: 500, def: 50, suffix: '%', help: 'Each day one open Gen 1 area is today’s challenge.' },
       { key: 'hpRegenPerHour', label: 'HP your team recovers per hour', type: 'int', min: 0, max: 100, def: 20, suffix: '%', help: 'Fainted Pokémon recover too. Towns also have a free full heal.' },
       { key: 'startBalls', label: 'Poké Balls for new players', type: 'int', min: 0, max: 99, def: 5 },
       { key: 'startPotions', label: 'Potions for new players', type: 'int', min: 0, max: 99, def: 2 },
@@ -460,7 +514,7 @@ PP.SCHEMA = {
         { id: 'ultra-ball', name: 'Ultra Ball', icon: 'pokeball', image: 'assets/Pokemon Items/Pokeball/Ultraball.png', category: 'balls', description: 'A high-performance ball.', inShop: true, buy: 1200, sell: 300, effectNeed: 'none', effectAmount: 0, exp: 0, dropWeight: 1, ball: 2, heal: 0 },
         { id: 'master-ball', name: 'Master Ball', icon: 'pokeball', image: 'assets/Pokemon Items/Pokeball/Masterball.png', category: 'balls', description: 'Never fails to catch.', inShop: false, buy: 0, sell: 0, effectNeed: 'none', effectAmount: 0, exp: 0, dropWeight: 0, ball: 255, heal: 0 },
         { id: 'pebble', name: 'Shiny Pebble', icon: 'gem', category: 'none', description: 'Pretty, and worth a few coins.', inShop: false, buy: 0, sell: 60, effectNeed: 'none', effectAmount: 0, exp: 0, dropWeight: 10 },
-      ].concat(PP.ITEM_CATALOG || []),
+      ].concat(PP.ITEM_CATALOG || []).map(r => (ITEM_PRICES[r.id] ? Object.assign({}, r, ITEM_PRICES[r.id]) : r)),
     },
 
     actions: {
@@ -529,6 +583,7 @@ PP.SCHEMA = {
         { key: 'levelMax', label: 'Wild levels shown (highest)', type: 'int', min: 0, max: 100, def: 0 },
         { key: 'recommendedLevel', label: 'Recommended team level', type: 'int', min: 0, max: 100, def: 0, help: 'Shown on the card; the card warns when the team is well below it. 0 = none.' },
         { key: 'difficulty', label: 'Difficulty', type: 'select', def: 'normal', options: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard'], ['expert', 'Expert'], ['master', 'Master']] },
+        { key: 'eliteChance', label: 'Elite wild Pokémon chance', type: 'int', min: 0, max: 100, def: 0, suffix: '%', help: 'Stronger wild Pokémon (Game settings → Battles → Elite) that pay more. For late-game areas.' },
         { key: 'boss', label: 'Area boss', type: 'select', optionsFrom: 'pokemonOrNoBoss', def: 'none', help: 'A strong Pokémon the player can challenge for extra rewards, once per cooldown. It can be caught.' },
         { key: 'bossLevel', label: 'Boss level', type: 'int', min: 1, max: 100, def: 10 },
         { key: 'bossCooldownHours', label: 'Boss: hours before it can be challenged again', type: 'int', min: 0, max: 720, def: 20 },

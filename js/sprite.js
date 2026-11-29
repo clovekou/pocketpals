@@ -66,6 +66,8 @@
 
   PP.Sprite = {
     anim,
+    /** how shiny Pokémon are coloured (sprites and portraits; the CSS class .shiny uses the same filter) */
+    SHINY: 'hue-rotate(150deg) saturate(1.25)',
     has: folder => !!(PP.SPRITES && PP.SPRITES[folder]),
     /** portrait for an emotion (falls back to Normal, then to any portrait it has), or null */
     portrait(folder, emotion) {
@@ -94,7 +96,9 @@
       const r = a.rows === 1 ? 0 : Math.min(a.rows - 1, DIR[o.dir] != null ? DIR[o.dir] : 0);
       const s = o.scale, w = a.fw * s, h = a.fh * s;
       ctx.imageSmoothingEnabled = false;
+      if (o.filter) { ctx.save(); ctx.filter = o.filter; }          // e.g. a shiny Pokémon's colours
       ctx.drawImage(im, f * a.fw, r * a.fh, a.fw, a.fh, Math.round(o.x - w / 2), Math.round(o.y - a.feet[r] * s), Math.round(w), Math.round(h));
+      if (o.filter) ctx.restore();
       return done;
     },
   };

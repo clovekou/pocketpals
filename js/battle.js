@@ -64,9 +64,13 @@
   /** a battling Pokémon from a box entry ({species, level, hp, exp, nickname}) or a foe ({species, level}) */
   function build(d, ref) {
     const sp = d.pokemon.find(p => p.id === ref.species);
-    const m = { ref, sp, id: sp.id, name: ref.nickname || sp.name, folder: sp.folder, lv: ref.level,
+    const m = { ref, sp, id: sp.id, name: ref.nickname || sp.name, folder: sp.folder, lv: ref.level, shiny: !!ref.shiny, elite: !!ref.elite,
       types: [sp.type1, sp.type2].filter(t => t && t !== 'none'), exp: ref.exp != null ? ref.exp : PP.store.expForLevel(sp.growth, ref.level) };
     stats(m);
+    if (m.elite) {                                    // an elite wild Pokémon: tougher all round (Game settings → Battles)
+      const k = (d.settings && d.settings.eliteStatMult) || 1;
+      m.maxhp = Math.round(m.maxhp * k); ['atk', 'def', 'spa', 'spd'].forEach(x => { m[x] = Math.round(m[x] * k); });
+    }
     m.hp = ref.hp == null ? m.maxhp : Math.max(0, Math.min(m.maxhp, ref.hp));
     m.moves = movesAt(d, sp, m.lv);
     return m;
@@ -129,7 +133,7 @@
       o.root.querySelectorAll('.hud.foe, .hud.me').forEach(h => { h.dataset.b = h.classList.contains('foe') ? 'foeHud' : 'meHud'; });
 
       const party = o.team.filter(e => d.pokemon.some(p => p.id === e.species)).map(e => build(d, e));
-      const foes = o.foes.map(f => build(d, { species: f.species, level: f.level }));
+      const foes = o.foes.map(f => build(d, { species: f.species, level: f.level, shiny: !!f.shiny, elite: !!f.elite }));
       const B = { kind: o.kind, me: Math.max(0, party.findIndex(m => m.hp > 0)), fi: 0, runs: 0, over: false, used: {}, log: [], turn: 0 };
       const PVP = o.kind === 'pvp', vsTrainer = o.kind !== 'wild';    // a friend battle works like a trainer battle
       const CAP = Math.max(1, Math.min(100, o.levelCap || 100));      // Pokémon can't train past this level (set by the trainer level)
@@ -284,7 +288,7 @@
           g.save(); g.globalAlpha = s.alpha;
           let name = 'Idle', at = t + (side === 'me' ? 0 : .7), once = false;
           if (s.anim) { name = s.anim.name; at = t - s.anim.t0; once = true; }
-          const done = PP.Sprite.draw(g, s.m.folder, { x: p.x + s.dx, y: p.y + s.dy, scale: p.scale * s.scale * (s.m.sp.size || 100) / 100, t: at, anim: name, dir: p.dir, once });
+          const done = PP.Sprite.draw(g, s.m.folder, { x: p.x + s.dx, y: p.y + s.dy, scale: p.scale * s.scale * (s.m.sp.size || 100) / 100, t: at, anim: name, dir: p.dir, once, filter: s.m.shiny ? PP.Sprite.SHINY : '' });
           if (s.anim && done) s.anim = null;
           g.restore();
         });
@@ -313,7 +317,7 @@
         // a gentle trainer never uses super-effective moves (falls back to Tackle if that leaves nothing)
         const list = o.noSuperEffective ? f.moves.filter(m => effect(m.type, target) <= 1) : f.moves;
         if (!list.length) return TACKLE;
-        if (Math.random() < .35) return list[Math.floor(Math.random() * list.length)];
+        if (Math.random() * 100 < set.foeRandomMovePct) return list[Math.floor(Math.random() * list.length)];
         return list.slice().sort((a, b) => b.power * effect(b.type, target) - a.power * effect(a.type, target))[0];
       }
       async function useMove(side, mv) {
@@ -327,10 +331,12 @@
         if (R() * 100 >= mv.accuracy) { sfx('miss'); return say(`${label(side, true)}’s attack missed!`); }
         const eff = effect(mv.type, def);
         if (eff === 0) return say(`It doesn’t affect ${label(other)}…`);
-        const crit = R() < 1 / 16, stab = att.types.includes(mv.type) ? 1.5 : 1;
+        const crit = R() * 100 < set.critChancePct, stab = att.types.includes(mv.type) ? set.stabMult : 1;      // Game settings → Battles
         const A = mv.category === 'special' ? att.spa : att.atk, D = mv.category === 'special' ? def.spd : def.def;
         let dmg = Math.floor(Math.floor(Math.floor(2 * att.lv / 5 + 2) * mv.power * A / D) / 50) + 2;
-        dmg = Math.min(def.hp, Math.max(1, Math.floor(dmg * stab * eff * (.85 + R() * .15) * (crit ? 1.5 : 1))));
+        const lo = set.damageRandomMin / 100;
+        dmg = Math.min(def.hp, Math.max(1, Math.floor(dmg * stab * eff * (lo + R() * (1 - lo)) * (crit ? set.critMult : 1))));
+        if (side === 'foe' && o.foeDamageMult && o.foeDamageMult !== 1) dmg = Math.max(1, Math.floor(dmg * o.foeDamageMult));   // beginner protection
         if (side === 'foe' && o.protect) dmg = Math.min(dmg, Math.max(0, def.hp - 1));   // a battle the player can't lose
         const before = def.hp; def.hp -= dmg;
         sfx(eff > 1 ? 'super' : eff < 1 ? 'weak' : crit ? 'crit' : 'hit');
@@ -399,7 +405,7 @@
         if (caught) {
           sfx('catch'); V.ball.dim = true; V.ball.stars = [[-18, -14], [16, -18], [22, 4], [-22, 6]];
           await say(`Caught it! ${f.name} was caught!`);
-          B.caught = { species: f.id, level: f.lv, hp: f.hp, exp: f.exp };
+          B.caught = { species: f.id, level: f.lv, hp: f.hp, exp: f.exp, shiny: f.shiny };
           return true;
         }
         V.ball = null; sfx('breakout');
@@ -422,7 +428,7 @@
           }
         } else if (a.type === 'run') {
           B.runs++;
-          if (me.spe >= f.spe || Math.random() * 100 < set.runChance + (B.runs - 1) * 20) { sfx('run'); await say('Got away safely!'); return finish('ran'); }
+          if (me.spe >= f.spe || Math.random() * 100 < set.runChance + (B.runs - 1) * set.runChanceStep) { sfx('run'); await say('Got away safely!'); return finish('ran'); }
           await say('Couldn’t get away!');
           await useMove('foe', foeMove(f, me));
         } else if (a.type === 'switch') {
@@ -536,7 +542,7 @@
         const me = cur(), f = foe();
         if (f.hp <= 0) {
           if (me.hp > 0) {
-            const n = Math.max(1, Math.floor(f.sp.baseExp * f.lv / 7 * set.battleExpMult * (B.kind === 'trainer' ? set.trainerExpMult : 1)));
+            const n = Math.max(1, Math.floor(f.sp.baseExp * f.lv / set.expDivisor * set.battleExpMult * (o.expMult || 1) * (B.kind === 'trainer' ? set.trainerExpMult : 1)));
             await gainExp(me, n);
             // EXP Share: the rest of the team (not fainted) gets a part of it, quietly
             const share = Math.floor(n * (o.expShare || 0));
@@ -600,7 +606,12 @@
         $('trainerChip').hidden = !vsTrainer;
         $('trainerChip').innerHTML = I('user') + PP.esc(tName);
         await tween(600, k => { V.foe.dx = 260 * (1 - ease(k)); });
-        if (B.kind === 'wild') { cry(foe()); await say(`A wild ${foe().name} appeared!`); }
+        if (B.kind === 'wild') {
+          cry(foe());
+          const f = foe();
+          if (f.shiny) sfx('levelup');
+          await say(f.shiny ? `✨ A shiny ${f.name} appeared!` : f.elite ? `An elite ${f.name} appeared! It looks much stronger than usual.` : `A wild ${f.name} appeared!`);
+        }
         else { await say(PVP ? `Friend battle with ${tName}!` : `${tName} wants to battle!`); cry(foe()); await say(`${tName} sent out ${foe().name}!`); }
         hud('foe'); showHud('foe', true);
         await sendOut();

@@ -52,13 +52,23 @@ window.PP = window.PP || {};
       ['golem', 10, 95, 100, 'common'], ['gengar', 10, 95, 100, 'common'], ['alakazam', 8, 96, 100, 'uncommon'], ['dragonite', 8, 96, 100, 'uncommon'],
       ['tauros', 6, 95, 100, 'uncommon'], ['kangaskhan', 6, 95, 100, 'uncommon'], ['snorlax', 5, 98, 100, 'rare'], ['aerodactyl', 5, 98, 100, 'rare'], ['lapras', 2, 100, 100, 'very-rare']],
   };
+  // Phase 7 balance (from journey simulations): coins per trip grow ~15× from first to last area instead of ~40×,
+  // explore EXP is a quarter of before, and Hard/Expert/Master areas have elite wild Pokémon
+  const BAL = {
+    coinsMin: [5, 8, 12, 16, 22, 28, 34, 42, 50, 60, 70, 80, 90], coinsMax: [15, 22, 30, 40, 50, 62, 75, 90, 105, 120, 140, 160, 180],
+    exp: [1, 3, 4, 6, 7, 9, 10, 12, 13, 15, 16, 18, 19], bossCoins: [0, 60, 90, 120, 160, 200, 250, 300, 360, 420, 500, 600, 700],
+    elite: { easy: 0, normal: 0, hard: 4, expert: 8, master: 12 },
+  };
+  PP.GEN1_BALANCE = BAL;
   const areas = AREAS.map(([id, name, unlock, lo, hi, env, walk, difficulty, boss, bossLevel, description], i) => ({
     id, name, region: 'gen1', environment: env, enabled: true, description, thumbnail: '', reqStep: 'none', unlockLevel: unlock, reqAreas: [], reqItems: [],
     levelMin: lo, levelMax: hi, recommendedLevel: hi, difficulty,
-    encounterChance: 55, energyCost: 4 + i, coinsMin: [5, 10, 20, 30, 45, 60, 80, 100, 130, 160, 200, 250, 300][i], coinsMax: [15, 30, 45, 60, 90, 120, 160, 200, 260, 320, 400, 500, 600][i],
-    gemChance: 2 + Math.round(i * .7), gemAmount: 1 + Math.floor(i / 5), itemChance: 20 + i, dropItem: 'random', exp: 5 + i * 6,
+    // rewards rise gently with the area (balance: see README → Game balance); explore EXP is small, battles give most EXP
+    encounterChance: 55, energyCost: 4 + i, coinsMin: BAL.coinsMin[i], coinsMax: BAL.coinsMax[i],
+    gemChance: 2 + Math.round(i * .7), gemAmount: 1 + Math.floor(i / 5), itemChance: 20 + i, dropItem: 'random', exp: BAL.exp[i],
+    eliteChance: BAL.elite[difficulty],
     background: 'home', battleBackground: 'auto', walkBackground: walk,
-    boss, bossLevel: bossLevel || 1, bossCooldownHours: 20, bossCoins: boss === 'none' ? 0 : [0, 60, 90, 120, 180, 240, 320, 400, 520, 640, 800, 1000, 1200][i],
+    boss, bossLevel: bossLevel || 1, bossCooldownHours: 20, bossCoins: boss === 'none' ? 0 : BAL.bossCoins[i],
     bossGems: boss === 'none' ? 0 : 2 + Math.floor(i / 2), bossExp: boss === 'none' ? 0 : (bossLevel || 1) * 4,
   }));
   const tables = AREAS.map(([id, name]) => ({ id: `${id}-wild`, name: `${name}: wild Pokémon`, location: id, method: 'walking', enabled: true, note: 'Gen 1 wild battle area (game design)' }));
