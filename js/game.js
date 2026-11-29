@@ -2413,6 +2413,12 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (p.evoMethod === 'happiness') return `Level up with high friendship${when}`;
     return p.evoLevel > 1 ? `Reach Lv ${p.evoLevel}${hold}${when}` : `Level up${hold}${when}`;
   }
+  /** " · 13 levels to go" / " · friendship ♥ 120/220" for what's still missing */
+  function evoToGo(e, p) {
+    if (p.evoMethod === 'level' && p.evoLevel > e.level) { const n = p.evoLevel - e.level; return ` <small class="evo-togo">· ${n} level${n === 1 ? '' : 's'} to go</small>`; }
+    if (p.evoMethod === 'happiness' && (e.friendship || 70) < p.evoHappiness) return ` <small class="evo-togo">· friendship ${e.friendship || 70}/${p.evoHappiness}</small>`;
+    return '';
+  }
   const friendUp = (e, n) => { if (e) e.friendship = clamp((e.friendship || 70) + n, 0, 255); };
   const evoQueue = []; let evolving = false;
   function queueEvolution(e, to, useItem) {
@@ -2626,14 +2632,17 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         </div>
         <div class="bd-line"><span>EXP</span><span class="st-bar wide"><i style="width:${e.level >= pokeCap() ? 100 : expPct}%;background:${e.level >= pokeCap() ? 'var(--gold)' : 'var(--accent)'}"></i></span><small>${e.level >= pokeCap() ? 'MAX' : expPct + '%'}</small></div>
         <p class="cap-note${e.level >= pokeCap() ? ' at' : ''}">${I(e.level >= pokeCap() ? 'lock' : 'up')}<span>${esc(capNote(e))}</span></p>
+        <div class="bd-extra bd-evo">
+          ${evoTargets(e).map(p => `<div><span>Evolves into ${esc(p.name)}</span><b>${esc(evoHowText(p))}${evoToGo(e, p)}</b>${p.evoNote ? `<small class="evo-note">${esc(p.evoNote)}</small>` : ''}</div>`).join('')
+            || `<div><span>Evolution</span><b>${(PP.EVOLUTION_ABSENT || {})[sp.id] ? `Evolves into ${esc(PP.EVOLUTION_ABSENT[sp.id])} in the main games (not in this game yet)` : sp.evolvesFrom ? 'Fully evolved' : 'Doesn’t evolve'}</b></div>`}
+          ${(() => { const to = canEvolve(e, 'level'); return to ? `<div class="evo-ready"><span>${I('sparkle')}${e.stopEvo ? `${esc(labelOf(e))}’s evolution is on hold.` : `${esc(labelOf(e))} is ready to evolve!`}</span><button class="btn btn-primary btn-sm" data-do="evolve" data-id="${esc(e.uid)}">Evolve into ${esc(to.name)}</button></div>` : ''; })()}
+        </div>
         <div class="bd-line"><span>HP</span><span class="st-bar wide"><i style="width:${hpOf(e) / maxHp(e) * 100}%;background:var(--good)"></i></span><small class="tnum">${Math.floor(hpOf(e))}/${maxHp(e)}</small></div>
         <div class="bd-stats">${stat('Attack', m.atk, top)}${stat('Defense', m.def, top)}${stat('Sp. Atk', m.spa, top)}${stat('Sp. Def', m.spd, top)}${stat('Speed', m.spe, top)}</div>
         <div class="bd-moves">${m.moves.map(mv => `<span class="bd-move" style="--c:${(PP.TYPES || {})[mv.type] || '#888'}"><b>${esc(mv.name)}</b><small>${esc(mv.type)} · ${mv.power || '—'} power</small></span>`).join('')}</div>
         <div class="bd-extra">
           <div><span>Friendship</span><b>${(e.friendship || 70) >= 220 ? '♥♥♥ Best friends' : (e.friendship || 70) >= 150 ? '♥♥ Close' : (e.friendship || 70) >= 100 ? '♥ Friendly' : 'Getting to know you'}</b></div>
           <div><span>Holding</span><b>${e.held ? esc((itemOf(e.held) || { name: e.held }).name) + ` <button class="link" data-do="take-held" data-id="${esc(e.uid)}">Take</button>` : 'Nothing <small>(give items from the Bag)</small>'}</b></div>
-          ${evoTargets(e).map(p => `<div><span>Evolves into ${esc(p.name)}</span><b>${esc(evoHowText(p))}</b>${p.evoNote ? `<small class="evo-note">${esc(p.evoNote)}</small>` : ''}</div>`).join('')}
-          ${(() => { const to = canEvolve(e, 'level'); return to ? `<div class="evo-ready"><span>${I('sparkle')}${e.stopEvo ? `${esc(labelOf(e))}’s evolution is on hold.` : `${esc(labelOf(e))} is ready to evolve!`}</span><button class="btn btn-primary btn-sm" data-do="evolve" data-id="${esc(e.uid)}">Evolve into ${esc(to.name)}</button></div>` : ''; })()}
         </div>
         <p class="muted" style="text-align:left;margin:8px 0 12px">${e.caughtAt ? `From ${esc(e.caughtAt)} · ` : ''}with you ${days} day${days === 1 ? '' : 's'}</p>
         <form class="field" data-form="nick" data-uid="${esc(e.uid)}"><input id="nickInput" maxlength="16" placeholder="Nickname (${esc(sp.name)})" value="${esc(e.nickname)}" autocomplete="off"><button class="btn" type="submit">Save</button></form>

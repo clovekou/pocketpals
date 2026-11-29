@@ -35,9 +35,12 @@ PP.SCHEMA = {
   version: 1,
   // Bump this when new default rows are added (e.g. a rebuilt item catalogue). Saved game data from
   // an older version gets the new rows merged in; rows the admin already has are left alone.
-  contentVersion: 40,
+  contentVersion: 41,
   // One-time changes to rows of older saved data (e.g. retiring areas that were replaced).
   rowUpdates: [
+    // v41: every Pokémon's evolution taken again from the catalog (pokemondb-checked), replacing older or edited values
+    // kept in game data saved online, so no Pokémon is left without its evolution
+    { v: 41, collection: 'pokemon', ids: '*', reset: ['evolvesFrom', 'evoMethod', 'evoLevel', 'evoItem', 'evoHeld', 'evoTime', 'evoHappiness', 'evoNote'] },
     // evolutions checked against pokemondb.net/evolution: six corrected rules, and the main-game condition as a note
     { v: 40, collection: 'pokemon', ids: ['quilava'], set: {"evoLevel": 14} },
     { v: 40, collection: 'pokemon', ids: ['shedinja'], set: {"evoLevel": 20} },

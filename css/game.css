@@ -1072,3 +1072,5 @@ img.shiny { filter: hue-rotate(150deg) saturate(1.25); }
 .evo-tag { padding: 0 4px; border-radius: var(--r-xs); background: color-mix(in srgb, var(--accent) 16%, transparent); color: color-mix(in srgb, var(--accent) 70%, var(--text)); font-size: var(--fs-2xs); font-weight: var(--fw-heavy); }
 
 .bd-extra > div { flex-wrap: wrap; }
+
+.evo-togo { color: var(--text-3); font-weight: 600; }

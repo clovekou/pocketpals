@@ -152,7 +152,14 @@
         if (u.collection === k && (Number(raw.contentVersion) || 1) < u.v) rows = rows.filter(r => !(r && u.ids.includes(r.id)));
       });
       if (Array.isArray(raw[k])) byVersion(SC.rowUpdates).forEach(u => {
-        if (u.collection === k && (Number(raw.contentVersion) || 1) < u.v) rows = rows.map(r => r && u.ids.includes(r.id) ? Object.assign({}, r, u.set) : r);
+        if (u.collection !== k || (Number(raw.contentVersion) || 1) >= u.v) return;
+        // `reset`: put these fields back to the built-in values (ids '*' = every row that has built-in values)
+        const defById = u.reset ? Object.fromEntries(def[k].map(r => [r.id, r])) : null;
+        rows = rows.map(r => {
+          if (!r || !(u.ids === '*' || u.ids.includes(r.id))) return r;
+          if (u.reset) { const b = defById[r.id]; return b ? Object.assign({}, r, Object.fromEntries(u.reset.map(f => [f, b[f]]))) : r; }
+          return Object.assign({}, r, u.set);
+        });
       });
       const seen = new Set();
       pairs[k] = rows.map(r => [normalizeRow(c, r, d), r || {}]).filter(([r]) => r.id && !seen.has(r.id) && seen.add(r.id));
