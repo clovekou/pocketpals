@@ -408,7 +408,7 @@ body { background: #0e1630; -webkit-tap-highlight-color: transparent; overscroll
 .area-prog { display: flex; align-items: center; gap: 8px; font-size: var(--fs-xs); color: var(--text-3); font-weight: 600; }
 .area-prog .bar { flex: 1; height: 4px; margin: 0; }
 .area-go { align-self: flex-start; margin-top: 2px; }
-.area-lock { display: flex; align-items: flex-start; gap: 6px; font-size: var(--fs-xs); color: var(--warn); font-weight: 600; }
+.area-lock { display: flex; align-items: flex-start; gap: 6px; font-size: var(--fs-xs); color: color-mix(in srgb, var(--warn) 70%, var(--text)); font-weight: 600; }
 .area-lock .ic { width: 14px; height: 14px; flex: none; margin-top: 1px; }
 .result.encounter { display: flex; gap: 12px; align-items: center; }
 .enc-pic { width: 56px; height: 56px; flex: none; border-radius: var(--r); overflow: hidden; background: var(--surface); display: grid; place-items: center; }
@@ -631,6 +631,32 @@ body { background: #0e1630; -webkit-tap-highlight-color: transparent; overscroll
 .dun-boss { display: flex; gap: 8px; align-items: flex-start; margin: -4px 0 14px; padding: 10px 12px; border-radius: var(--r); background: var(--surface-2); font-size: var(--fs-sm); color: var(--text-2); line-height: 1.4; }
 .dun-boss .ic { width: 16px; height: 16px; flex: none; margin-top: 1px; color: #e5484d; }
 .dun-boss b { color: var(--text); }
+/* wild area cards: difficulty, requirements, area boss, and the areas played before */
+.map-chips { display: inline-flex; gap: 6px; }
+.map-diff { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: var(--r-pill); font-size: 11px; font-weight: var(--fw-heavy); color: #fff; background: var(--c); }
+.area-req { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--text-2); }
+.area-req span { display: inline-flex; align-items: center; gap: 4px; }
+.area-req .ic { width: 14px; height: 14px; }
+.area-req .warn { color: color-mix(in srgb, var(--warn) 70%, var(--text)); }
+.area-boss { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border-radius: var(--r); background: color-mix(in srgb, #e03b3b 7%, var(--surface-2)); border: 1px solid color-mix(in srgb, #e03b3b 25%, var(--border)); }
+.ab-pic { width: 44px; height: 44px; flex: none; border-radius: var(--r-sm); overflow: hidden; display: grid; place-items: center; background: var(--surface); border: 2px solid #e03b3b; }
+.ab-pic img { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
+.ab-pic span { font-weight: var(--fw-heavy); color: #e03b3b; }
+.ab-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ab-main b { font-size: var(--fs-sm); }
+.ab-main small { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--text-2); }
+.ab-main small .ic { width: 13px; height: 13px; }
+.ab-wait { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: var(--fw-bold); color: var(--text-2); white-space: nowrap; }
+.ab-wait .ic { width: 14px; height: 14px; }
+.btn-boss { background: #c62828; border-color: #b02121; color: #fff; }
+.old-areas { margin-top: var(--sp-2); }
+.old-areas summary { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); padding: 0 var(--sp-3); margin-bottom: var(--sp-2); border-radius: var(--r);
+  background: var(--surface-2); cursor: pointer; font-weight: var(--fw-bold); font-size: var(--fs-sm); color: var(--text-2); list-style: none; }
+.old-areas summary::-webkit-details-marker { display: none; }
+.old-areas summary span { flex: 1; }
+.old-areas summary .ic { width: 16px; height: 16px; }
+.old-areas[open] summary .ic:last-child { transform: rotate(90deg); }
+
 /* rarity words: the border keeps the bright colour, the small text is blended with the text colour so it stays readable */
 .mon small { color: color-mix(in srgb, var(--rc) 62%, var(--text)); }
 .center-card { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 12px; border-radius: var(--r);

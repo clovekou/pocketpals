@@ -467,6 +467,22 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   }
   document.addEventListener('change', e => { if (e.target && e.target.id === 'restoreFile') restoreSave(e.target.files[0]); });
 
+  // ---------------- area bosses ----------------
+  const waitText = ms => { const t = Math.max(1, Math.ceil(ms / 60000)), h = Math.floor(t / 60), m = t % 60; return h ? `${h}h ${m}m` : `${m}m`; };
+  function areaBoss(l) {
+    if (!l || exploring || walk || dun || !PP.Progress.unlocked(data, save, l)) return;
+    const sp = l.boss !== 'none' && speciesOf(l.boss); if (!sp) return;
+    const st = save.areas[l.id] || (save.areas[l.id] = { explores: 0, seen: {} });
+    const wait = (st.bossAt || 0) + l.bossCooldownHours * 3600e3 - Date.now();
+    if (wait > 0) return toast(`The boss is resting. Back in ${waitText(wait)}`, 'warn');
+    if (!canBattle()) return toast('Your team can’t battle. Heal them first.');
+    save.dex.seen[sp.id] = save.dex.seen[sp.id] || Date.now();
+    st.seen[sp.id] = (st.seen[sp.id] || 0) + 1; save.stats.encounters++;
+    S.log('battle', `Challenged the ${l.name} boss: ${sp.name} (Lv ${l.bossLevel})`);
+    commit();
+    startBattle(l, [{ species: sp.id, level: l.bossLevel }], { areaBoss: true });
+  }
+
   // ---------------- Pokémon Center ----------------
   // Explore → Wild battles / Dungeons: a card at the top when a team Pokémon is low or fainted. It heals the whole
   // team, then waits (Game settings → Battles) before it can heal again.
@@ -1250,7 +1266,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       step: ctx.step ? ctx.step.id : '', trainer: trainer ? trainer.id : '' };            // a refresh resumes this battle
     persist();
     closeSheet(true); setCare(false);
-    battleCtx = { area, step: ctx.step || null, trainer, walk: !!ctx.walk, dungeon: !!ctx.dungeon };
+    battleCtx = { area, step: ctx.step || null, trainer, walk: !!ctx.walk, dungeon: !!ctx.dungeon, areaBoss: !!ctx.areaBoss };
     const layer = $('battleLayer');
     layer.hidden = false;
     const protect = !!(trainer && trainer.mustWin);
@@ -1322,6 +1338,15 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       if (town) save.location = town.id;
       healTeam(`after losing to ${who}`);
       S.log('battle', `Lost to ${who} and went back to ${town ? town.name : 'town'}`);
+    }
+    // an area boss beaten or caught: its rewards, and it rests for the cooldown
+    if (ctx.areaBoss && (r.outcome === 'beat' || r.outcome === 'caught') && area && area.id) {
+      const st = save.areas[area.id] || (save.areas[area.id] = { explores: 0, seen: {} });
+      st.bossAt = Date.now(); st.bossWins = (st.bossWins || 0) + 1;
+      addCoins(area.bossCoins); save.gems += area.bossGems; gainExp(area.bossExp, true);
+      bump('boss:any'); bump('boss:' + area.id);
+      S.log('battle', `Beat the ${area.name} boss` + rewardText(area.bossCoins, area.bossGems) + (area.bossExp ? `, +${area.bossExp} EXP` : ''));
+      toast(`Area boss beaten! ${rewardText(area.bossCoins, area.bossGems).replace(/^, /, '')}`.trim(), 'good');
     }
     // did this finish a story step?
     let stepDone = false;
@@ -1735,8 +1760,12 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       const tabs = TABS.length < 2 ? '' : `<div class="seg">${TABS.map(([id, ic, label]) => `<button class="seg-btn${exploreTab === id ? ' on' : ''}" data-do="explore-tab" data-id="${id}">${I(ic)}${label}</button>`).join('')}</div>`;
       if (exploreTab === 'dungeons') { const dv = dunView && dunOf(dunView); return { title: s.tabExplore, body: tabs + centerHTML() + (dv && dv.enabled ? dungeonDetailHTML(dv) : dungeonsHTML()) }; }
       if (exploreTab === 'story') return { title: s.tabExplore, body: tabs + storyHTML() };
-      // every wild area in one list (regions in their admin order); villages and towns aren't battle spots
-      const list = regions.flatMap(g => data.locations.filter(l => l.enabled && l.environment !== 'town' && l.region === g.id));
+      // story mode off: the Gen 1 wild battle areas, plus any older area the player has already played (still replayable).
+      // Story mode on: every wild area, regions in their admin order. Villages and towns aren't battle spots.
+      const wildOf = g => data.locations.filter(l => l.enabled && l.environment !== 'town' && l.region === g);
+      const gen1 = !s.storyMode && regions.some(g => g.id === 'gen1');
+      const list = gen1 ? wildOf('gen1') : regions.flatMap(g => wildOf(g.id));
+      const older = gen1 ? regions.filter(g => g.id !== 'gen1').flatMap(g => wildOf(g.id)).filter(l => PP.Progress.visited(save, l.id)) : [];
       const r = lastExplore;
       const OUT = { caught: 'Caught!', beat: 'You won the battle', ran: 'You got away', lost: 'You lost the battle' };
       const res = !r ? '' : r.kind === 'battle' ? `
@@ -1753,7 +1782,9 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       const ENV = { town: 'pin', grassland: 'leafy', forest: 'leafy', cave: 'gem', water: 'drop', mountain: 'compass', building: 'grid', island: 'drop' };
       const ENV_NAME = { grassland: 'Grassland', forest: 'Forest', cave: 'Cave', water: 'Water', mountain: 'Mountain', building: 'Building', island: 'Island', hideout: 'Hideout', underwater: 'Underwater' };
       const RARITY = { common: 'Common', uncommon: 'Uncommon', rare: 'Rare', 'very-rare': 'Extremely rare' }, RORDER = ['common', 'uncommon', 'rare', 'very-rare'];
-      const cards = list.map(l => {
+      const DIFF = { easy: ['Easy', '#1f7a52'], normal: ['Normal', '#2f62e8'], hard: ['Hard', '#c2410c'], expert: ['Expert', '#c62828'], master: ['Master', '#7a2db8'] };   // white text passes AA on each
+      const teamTop = Math.max(0, ...teamEntries().map(e => e.level));
+      const areaCard = l => {
         const open = PP.Progress.unlocked(data, save, l);
         const table = PP.Encounters.tableFor(data, l);
         // the Pokémon that live here: seen ones by name and face, the rest as “?”, each with how rare it is
@@ -1770,26 +1801,46 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         const tags = [nd && l.energyCost ? `${I('bolt')}${l.energyCost} ${esc(nd.label)}` : '', `${I('coin')}${fmt(l.coinsMin)}–${fmt(l.coinsMax)}`,
           l.gemChance ? `${I('gem')}${l.gemChance}%` : '', l.itemChance ? `${I('box')}${l.itemChance}% item` : '', l.encounterChance ? `${I('paw')}${l.encounterChance}% wild` : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('');
         const banner = l.thumbnail || walkBg(l);
+        // wild levels (from the area, or worked out from its Pokémon), difficulty and the recommended team level
+        const lo = l.levelMin || (mons.length ? Math.min(...mons.map(x => x.e.minLevel)) : 0), hi = l.levelMax || (mons.length ? Math.max(...mons.map(x => x.e.maxLevel)) : 0);
+        const diff = DIFF[l.difficulty] || DIFF.normal, rec = l.recommendedLevel;
+        const under = open && rec && teamTop < rec - 5;
+        // the area boss: challenge it once per cooldown for extra rewards
+        const boss = l.boss && l.boss !== 'none' && speciesOf(l.boss);
+        let bossHTML = '';
+        if (boss) {
+          const st = save.areas[l.id] || {}, wait = Math.max(0, (st.bossAt || 0) + l.bossCooldownHours * 3600e3 - Date.now());
+          const seenB = !!save.dex.seen[boss.id], bpic = seenB && PP.Sprite.portrait(boss.folder);
+          const rw = [l.bossCoins ? `${I('coin')}${fmt(l.bossCoins)}` : '', l.bossGems ? `${I('gem')}${fmt(l.bossGems)}` : '', l.bossExp ? `+${fmt(l.bossExp)} EXP` : ''].filter(Boolean).join(' ');
+          bossHTML = `<div class="area-boss"><span class="ab-pic">${bpic ? `<img src="${esc(bpic)}" alt="" loading="lazy">` : '<span>?</span>'}</span>
+            <div class="ab-main"><b>Area boss: ${seenB ? esc(boss.name) : '???'} · Lv ${l.bossLevel}</b><small>${rw}${st.bossWins ? ` · beaten ${st.bossWins}×` : ''}</small></div>
+            ${!open ? '' : wait ? `<span class="ab-wait">${I('clock')}Back in ${waitText(wait)}</span>` : `<button class="btn btn-sm btn-boss" data-do="area-boss" data-id="${esc(l.id)}">${I('swords')}Challenge</button>`}</div>`;
+        }
         return `<article class="map${open ? '' : ' locked'}">
           <div class="map-banner env-${esc(l.environment)}"${banner ? ` style="background-image:url('${esc(encodeURI(banner))}')"` : ''}>
-            <div class="map-top"><span class="map-env">${I('compass')}${esc(ENV_NAME[l.environment] || 'Wild area')}</span><span class="map-lv">Lv ${l.unlockLevel}+</span></div>
+            <div class="map-top"><span class="map-env">${I('compass')}${esc(ENV_NAME[l.environment] || 'Wild area')}</span>
+              <span class="map-chips"><span class="map-diff" style="--c:${diff[1]}">${diff[0]}</span>${hi ? `<span class="map-lv">Wild Lv ${lo}–${hi}</span>` : ''}</span></div>
             <div class="map-title"><b>${esc(l.name)}</b>${mons.length ? `<span class="tnum">${c.found}/${c.total} Pokémon found</span>` : ''}</div>
             ${mons.length ? `<div class="map-bar"><i style="width:${c.pct}%"></i></div>` : ''}
             ${open ? '' : `<div class="map-lockico">${I('lock')}</div>`}
           </div>
           <div class="map-body">
             ${l.description ? `<p class="area-desc">${esc(l.description)}</p>` : ''}
+            <div class="area-req">${l.unlockLevel > 1 ? `<span>${I(open ? 'check' : 'lock')}Trainer Lv ${l.unlockLevel}</span>` : `<span>${I('check')}Open to everyone</span>`}${rec ? `<span class="${under ? 'warn' : ''}">${I('user')}Recommended team Lv ${rec}${open ? ` · yours Lv ${teamTop}` : ''}</span>` : ''}</div>
             ${mons.length ? `<div class="sec-mini">Pokémon in this area</div><div class="map-mons">${monHTML}</div>` : ''}
             <div class="area-tags">${tags}</div>
+            ${bossHTML}
             ${open ? `<div class="area-actions">${table ? `<button class="btn btn-primary btn-sm area-go" data-do="wild" data-id="${esc(l.id)}">${I('swords')}Wild battle</button>` : ''}
                 <button class="btn btn-sm area-go" data-do="explore" data-id="${esc(l.id)}">${I('compass')}Explore</button></div>`
               : `<div class="area-lock">${I('lock')}<span>Needs: ${esc(PP.Progress.missingText(data, save, l))}</span></div>`}
           </div></article>`;
-      }).join('');
+      };
+      const cards = list.map(areaCard).join('');
+      const oldCards = older.length ? `<details class="old-areas"><summary>${I('pin')}<span>Areas you’ve played before (${older.length})</span>${I('chevron')}</summary>${older.map(areaCard).join('')}</details>` : '';
       return { title: s.tabExplore, body: tabs + centerHTML() + res
         + (s.wildLabel ? `<div class="cat-tabs"><button class="cat-tab on" aria-pressed="true">${esc(s.wildLabel)}</button></div>` : '')
         + `<div class="sec-label">Wild areas${nd ? ` · ${esc(nd.label)} ${Math.round(save.needs[nd.id])}/100` : ''}</div>`
-        + (cards || empty('compass', 'No areas yet', 'New areas are coming soon.')) };
+        + (cards || empty('compass', 'No areas yet', 'New areas are coming soon.')) + oldCards };
     },
     quests() {
       const on = data.quests.filter(questOn);
@@ -2638,6 +2689,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'walk-close': endWalk(true); break;
       case 'home': closeSheet(); break;
       case 'center-heal': centerHeal(); break;
+      case 'area-boss': areaBoss(locOf(id)); break;
       case 'install': installApp(); break;
       case 'backup-save': backupSave(); break;
       case 'dun-go': startDungeon(dunOf(id)); break;

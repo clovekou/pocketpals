@@ -32,7 +32,7 @@ PP.SCHEMA = {
   version: 1,
   // Bump this when new default rows are added (e.g. a rebuilt item catalogue). Saved game data from
   // an older version gets the new rows merged in; rows the admin already has are left alone.
-  contentVersion: 37,
+  contentVersion: 38,
   // One-time changes to rows of older saved data (e.g. retiring areas that were replaced).
   rowUpdates: [
     // Phase 5 (level caps): wild areas open by trainer level; the last two dungeon tiers fit the trainer cap of 50
@@ -504,7 +504,7 @@ PP.SCHEMA = {
       ],
       rows: [
         { id: 'lumera', name: 'Lumera', enabled: true, description: 'A green region of villages, forests and old caverns, where your adventure begins.', map: '' },
-      ].concat((PP.LUMERA || {}).regions || []),
+      ].concat((PP.LUMERA || {}).regions || []).concat(PP.GEN1 ? [PP.GEN1.region] : []),
     },
 
     locations: {
@@ -525,6 +525,16 @@ PP.SCHEMA = {
         { key: 'unlockLevel', label: 'Trainer level needed', type: 'int', min: 1, max: 999, def: 1 },
         { key: 'reqAreas', label: 'Visit these areas first', type: 'multi', optionsFrom: 'locations', def: [] },
         { key: 'reqItems', label: 'Needs these items', type: 'multi', optionsFrom: 'items', def: [], help: 'Key items (passes, tools) the player must own.' },
+        { key: 'levelMin', label: 'Wild levels shown (lowest)', type: 'int', min: 0, max: 100, def: 0, help: 'Shown on the area card. 0 = work it out from the encounter table.' },
+        { key: 'levelMax', label: 'Wild levels shown (highest)', type: 'int', min: 0, max: 100, def: 0 },
+        { key: 'recommendedLevel', label: 'Recommended team level', type: 'int', min: 0, max: 100, def: 0, help: 'Shown on the card; the card warns when the team is well below it. 0 = none.' },
+        { key: 'difficulty', label: 'Difficulty', type: 'select', def: 'normal', options: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard'], ['expert', 'Expert'], ['master', 'Master']] },
+        { key: 'boss', label: 'Area boss', type: 'select', optionsFrom: 'pokemonOrNoBoss', def: 'none', help: 'A strong Pokémon the player can challenge for extra rewards, once per cooldown. It can be caught.' },
+        { key: 'bossLevel', label: 'Boss level', type: 'int', min: 1, max: 100, def: 10 },
+        { key: 'bossCooldownHours', label: 'Boss: hours before it can be challenged again', type: 'int', min: 0, max: 720, def: 20 },
+        { key: 'bossCoins', label: 'Boss reward: coins', type: 'int', min: 0, max: 1e9, def: 100 },
+        { key: 'bossGems', label: 'Boss reward: gems', type: 'int', min: 0, max: 1e6, def: 2 },
+        { key: 'bossExp', label: 'Boss reward: trainer EXP', type: 'int', min: 0, max: 1e6, def: 50 },
         { key: 'encounterChance', label: 'Wild Pokémon chance', type: 'int', min: 0, max: 100, def: 40, suffix: '%', help: 'Chance an explore finds a wild Pokémon instead of items. Which Pokémon is picked from the area’s encounter table.' },
         { key: 'energyCost', label: 'Need cost per explore', type: 'int', min: 0, max: 100, def: 10, help: 'Taken from the need chosen in Game settings → Exploring.' },
         { key: 'coinsMin', label: 'Coins found (min)', type: 'int', min: 0, max: 1e9, def: 10 },
@@ -546,7 +556,7 @@ PP.SCHEMA = {
         { id: 'willowbank-path', name: 'Willowbank Path', region: 'lumera', environment: 'grassland', enabled: true, description: 'Willow trees line this flowery route west of Brookhaven.', unlockLevel: 1, reqAreas: [], reqStep: 'c2-willowbank', energyCost: 8, coinsMin: 12, coinsMax: 35, gemChance: 5, gemAmount: 1, itemChance: 25, dropItem: 'random', exp: 12, encounterChance: 50 },
         { id: 'mossglow-woods', name: 'Mossglow Woods', region: 'lumera', environment: 'forest', enabled: true, description: 'A dim forest where glowing moss lights the way. Bug Pokémon everywhere.', unlockLevel: 1, reqAreas: [], reqStep: 'c3-mossglow', energyCost: 10, coinsMin: 15, coinsMax: 45, gemChance: 6, gemAmount: 2, itemChance: 25, dropItem: 'random', exp: 16, encounterChance: 60 },
         { id: 'bloomhaven', name: 'Bloomhaven City', region: 'lumera', environment: 'town', enabled: true, description: 'The city of gardens, home of the first Gym.', unlockLevel: 1, reqAreas: [], reqStep: 'c3-bloomhaven', energyCost: 3, coinsMin: 20, coinsMax: 50, gemChance: 5, gemAmount: 2, itemChance: 30, dropItem: 'random', exp: 10, encounterChance: 0 },
-      ].concat((PP.LUMERA || {}).areas || []).map(r => (AREA_UNLOCKS[r.id] ? Object.assign({}, r, { unlockLevel: AREA_UNLOCKS[r.id] }) : r)),
+      ].concat((PP.LUMERA || {}).areas || []).concat((PP.GEN1 || {}).areas || []).map(r => (AREA_UNLOCKS[r.id] ? Object.assign({}, r, { unlockLevel: AREA_UNLOCKS[r.id] }) : r)),
     },
 
     encounterTables: {
@@ -565,7 +575,7 @@ PP.SCHEMA = {
         { id: 'fernway-walk', name: 'Fernway Trail: grass', location: 'fernway-trail', method: 'walking', enabled: true, note: 'Custom table (game design)' },
         { id: 'willowbank-walk', name: 'Willowbank Path: grass', location: 'willowbank-path', method: 'walking', enabled: true, note: 'Custom table (game design)' },
         { id: 'mossglow-walk', name: 'Mossglow Woods: forest floor', location: 'mossglow-woods', method: 'walking', enabled: true, note: 'Custom table (game design)' },
-      ].concat((PP.LUMERA || {}).tables || []),
+      ].concat((PP.LUMERA || {}).tables || []).concat((PP.GEN1 || {}).tables || []),
     },
 
     encounters: {
@@ -589,7 +599,7 @@ PP.SCHEMA = {
         ['mossglow-walk', 'caterpie', 25, 3, 5, 'common'], ['mossglow-walk', 'weedle', 25, 3, 5, 'common'], ['mossglow-walk', 'metapod', 12, 4, 6, 'uncommon'],
         ['mossglow-walk', 'kakuna', 12, 4, 6, 'uncommon'], ['mossglow-walk', 'paras', 11, 4, 7, 'uncommon'], ['mossglow-walk', 'oddish', 10, 4, 7, 'uncommon'],
         ['mossglow-walk', 'pikachu', 5, 4, 7, 'rare'],
-      ].concat((PP.LUMERA || {}).encounters || []).map(([table, species, weight, minLevel, maxLevel, rarity]) => ({ id: `${table}-${species}`, table, species, weight, minLevel, maxLevel, rarity })),
+      ].concat((PP.LUMERA || {}).encounters || []).concat((PP.GEN1 || {}).encounters || []).map(([table, species, weight, minLevel, maxLevel, rarity]) => ({ id: `${table}-${species}`, table, species, weight, minLevel, maxLevel, rarity })),
     },
 
     chapters: {

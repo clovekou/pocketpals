@@ -163,6 +163,38 @@ on. Reaching the end finishes the explore and gives the area's rewards. Path pic
 `assets/backgrounds/path-*.jpg`; each area picks one (Content → Areas → *Explore path picture*) or uses the one for its
 environment. Walk speed, stops and the most battles per walk are under Game settings → Exploring.
 
+## Wild battle areas (Gen 1)
+Explore → Wild battles lists the 13 Gen 1 areas (`js/content-gen1.js`, region `gen1`). Each is an ordinary area in
+Admin → Content → Areas with its own encounter table (Content → Encounter tables / entries), so everything is editable:
+
+| Area | Trainer Lv | Wild Lv | Difficulty | Boss |
+|---|---|---|---|---|
+| Starter Meadow | 1 | 1–5 | Easy | — |
+| Whispering Forest | 3 | 5–10 | Easy | Beedrill Lv 13 |
+| Crystal Creek | 5 | 10–15 | Normal | Golduck Lv 18 |
+| Rocky Highlands | 8 | 15–20 | Normal | Onix Lv 23 |
+| Mystic Cavern | 12 | 20–30 | Hard | Haunter Lv 33 |
+| Ember Volcano | 16 | 30–40 | Hard | Arcanine Lv 43 |
+| Frostpeak Mountain | 20 | 40–50 | Hard | Lapras Lv 53 |
+| Ancient Ruins | 25 | 50–60 | Expert | Aerodactyl Lv 63 |
+| Shadow Woods | 30 | 60–70 | Expert | Gengar Lv 73 |
+| Dragon’s Valley | 35 | 70–80 | Expert | Dragonite Lv 83 |
+| Celestial Summit | 40 | 80–90 | Master | Snorlax Lv 93 |
+| Legendary Realm | 45 | 90–100 | Master | Mewtwo Lv 100 |
+| Master Trials | 50 | 95–100 | Master | Mew Lv 100 |
+
+- Per area: trainer unlock level, wild level range (shown; 0 = from the encounter table), recommended team level (the card warns
+  when the team is 5+ levels below), the encounter pool with each Pokémon's share and rarity (every table adds up to 100%),
+  difficulty, trainer EXP per explore, coins, gems and item rewards, an area boss (level, cooldown, coin/gem/EXP reward), and
+  collection progress (Pokémon seen out of the area's pool).
+- Wild levels are fixed per area: they never scale with the player, so getting stronger always counts. At every area's unlock
+  level the training cap already covers its strongest wild Pokémon.
+- Area bosses can be challenged once per cooldown (20 h by default) and can be caught; beating or catching one pays its reward.
+  Quest goal: "Beat any area boss".
+- Locked areas show what they need ("Needs: Trainer Lv 16") and the recommended team level. Once an area has been played it
+  stays open, even if its requirements change later. Older (Lumera/Asteria) areas the player has already played stay
+  replayable under "Areas you've played before"; with story mode on, every region's areas are listed as before.
+
 ## Dungeons
 - **Explore → Dungeons** (next to Wild battles). 18 dungeons, one per Pokémon type (a Pokémon belongs to the dungeon of its
   main type), in six tiers that open at a trainer level. Each tier uses one path picture from `assets/backgrounds/`:

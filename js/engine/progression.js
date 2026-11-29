@@ -20,7 +20,8 @@ window.PP = window.PP || {};
     (area.reqItems || []).forEach(id => reqs.push({ kind: 'item', id, ok: (save.inventory[id] || 0) > 0, text: `Have ${name(d.items, id)}` }));
     return reqs;
   }
-  const unlocked = (d, save, area) => area.enabled && requirements(d, save, area).every(r => r.ok);
+  // once an area has been played it stays open, even if its requirements are raised later
+  const unlocked = (d, save, area) => area.enabled && (visited(save, area.id) || requirements(d, save, area).every(r => r.ok));
   /** the requirements still missing, as short text ("Trainer Lv 5 · Visit Mossglow Woods") */
   const missingText = (d, save, area) => requirements(d, save, area).filter(r => !r.ok).map(r => r.text).join(' · ');
 

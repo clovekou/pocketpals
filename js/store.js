@@ -42,6 +42,7 @@
       case 'spriteFolders': return Object.keys(PP.SPRITES || {}).map(f => [f, f]);
       case 'pokemonOrAuto': return [['auto', 'Auto (by the dungeon’s types)']].concat((d.pokemon || []).map(p => [p.id, `#${String(p.dex).padStart(3, '0')} ${p.name}`]));
       case 'pokemonOrNoneLegend': return [['none', 'None']].concat((d.pokemon || []).filter(p => p.legendary).map(p => [p.id, `#${String(p.dex).padStart(3, '0')} ${p.name}`]));
+      case 'pokemonOrNoBoss': return [['none', 'No boss']].concat((d.pokemon || []).map(p => [p.id, `#${String(p.dex).padStart(3, '0')} ${p.name}`]));
       case 'pokemonOrNone': return [['', 'None (shows the starter screen)']].concat((d.pokemon || []).map(p => [p.id, p.name]));
       case 'chapters': return (d.chapters || []).map(c => [c.id, `Chapter ${c.number}: ${c.title}`]);
       case 'badgesOrNone': return [['none', 'None']].concat((d.badges || []).map(b => [b.id, b.name]));
@@ -57,7 +58,7 @@
       case 'backgroundsOrHome': return [['home', 'Same as home']].concat((d.backgrounds || []).map(b => [b.id, b.name]));
       case 'goals': return []
         .concat(actions.map(a => ['action:' + a.id, `Use “${a.label}”`]))
-        .concat([['explore:any', 'Explore any area'], ['dungeon:any', 'Clear any dungeon']])
+        .concat([['explore:any', 'Explore any area'], ['dungeon:any', 'Clear any dungeon'], ['boss:any', 'Beat any area boss']])
         .concat((d.dungeons || []).map(g => ['dungeon:' + g.id, `Clear ${g.name}`]))
         .concat(locs.map(l => ['explore:' + l.id, `Explore ${l.name}`]))
         .concat([['see:any', 'Meet a wild Pokémon'], ['catch:any', 'Catch a Pokémon'], ['evolve', 'Evolve a Pokémon'], ['battle:win', 'Win a battle (any)'], ['battle:wild', 'Beat a wild Pokémon'], ['battle:trainer', 'Beat a trainer'],
@@ -286,7 +287,7 @@
     out.areas = {};
     Object.entries(raw.areas && typeof raw.areas === 'object' ? raw.areas : {}).forEach(([id, a]) => {
       if (!d.locations.some(l => l.id === id) || !a) return;
-      out.areas[id] = { explores: num(a.explores, 0, 1e9, 0, true), seen: Object.fromEntries(Object.entries(a.seen || {}).filter(([sid]) => known(sid)).map(([sid, n]) => [sid, num(n, 1, 1e9, 1, true)])) };
+      out.areas[id] = { explores: num(a.explores, 0, 1e9, 0, true), bossAt: num(a.bossAt, 0, 1e15, 0, true), bossWins: num(a.bossWins, 0, 1e9, 0, true), seen: Object.fromEntries(Object.entries(a.seen || {}).filter(([sid]) => known(sid)).map(([sid, n]) => [sid, num(n, 1, 1e9, 1, true)])) };
     });
     out.createdAt = Number(raw.createdAt) || base.createdAt;
     out.lastTick = Number(raw.lastTick) || base.lastTick;
