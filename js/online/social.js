@@ -77,6 +77,17 @@ window.PP = window.PP || {};
     const snap = await db.collection('names').where(docId, '>=', key).where(docId, '<', key + '').limit(12).get();
     return snap.docs.map(d => d.data()).filter(x => x.uid && x.uid !== me).map(x => ({ uid: x.uid, name: x.name }));
   };
+  /** up to `max` players to suggest as friends: the most recently active ones who aren't you or already your friends
+   *  → [{ uid, name, avatar, level, badges, online }] */
+  Social.suggest = async (max = 50) => {
+    const snap = await db.collection('players').orderBy('lastActive', 'desc').limit(max + 40).get();
+    const friends = new Set(S.friends.map(f => f.uid));
+    return snap.docs.map(d => Object.assign({ uid: d.id }, d.data()))
+      .filter(p => p.uid !== me && !friends.has(p.uid) && typeof p.name === 'string' && p.name.trim())
+      .slice(0, max)
+      .map(p => ({ uid: p.uid, name: p.name, avatar: p.avatar || '', level: p.level || 1, badges: p.badges || 0,
+        online: !!(p.online && Date.now() - ms(p.lastActive) < ONLINE_MS) }));
+  };
   Social.relation = uid => S.friends.some(f => f.uid === uid) ? 'friend' : S.reqOut.some(r => r.to === uid) ? 'sent' : S.reqIn.some(r => r.from === uid) ? 'received' : 'none';
   Social.sendRequest = async (uid, name) => {
     const back = S.reqIn.find(r => r.from === uid);

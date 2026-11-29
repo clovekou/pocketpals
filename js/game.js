@@ -8,20 +8,9 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   const fmt = n => Math.floor(n).toLocaleString();
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-  /** the story is written with “Kai”: show the rival's chosen name instead (only on screen, never saved) */
-  function personalize(d, rival) {
-    const from = (d.settings.rivalDefault || 'Kai').trim(), to = String(rival || '').trim();
-    if (!from || !to || to === from) return d;
-    const re = new RegExp('\\b' + from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'g');
-    const swap = v => typeof v === 'string' ? v.replace(re, () => to) : v;
-    const TEXT = ['name', 'title', 'text', 'intro', 'defeat', 'description'];          // shown words only, never ids
-    ['trainers', 'storySteps', 'chapters', 'quests', 'locations'].forEach(k => (d[k] || []).forEach(r => TEXT.forEach(f => { if (f in r) r[f] = swap(r[f]); })));
-    return d;
-  }
   let questOpen = (() => { try { return localStorage.getItem('pp2.questOpen') === '1'; } catch (e) { return false; } })();   // the home quest card starts folded
   let data = S.loadData();
   let save = S.loadSave(data);
-  data = personalize(data, save.rivalName);
   let sheetKind = null;
   let careOpen = data.settings.careStartOpen;   // is the care menu dropped down?
   function setCare(open) {
@@ -979,7 +968,8 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (sig.scene === key) return;
     sig.scene = key;
     const app = $('app'), el = $('scene');
-    const clear = () => { app.classList.remove('has-bg'); el.style.backgroundImage = ''; };
+    const fill = $('sceneFill');                      // wide screens: a blurred copy fills the sides of the picture
+    const clear = () => { app.classList.remove('has-bg'); el.style.backgroundImage = ''; fill.style.backgroundImage = ''; };
     if (!b) return clear();
     // only switch once a picture has loaded; if its file is missing, try the other backgrounds in order
     const list = [b].concat(data.backgrounds.filter(x => x !== b && x.image));
@@ -989,7 +979,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       const img = new Image();
       img.onload = () => {
         if (sig.scene !== key) return;
-        el.style.backgroundImage = `url("${encodeURI(c.image).replace(/"/g, '%22')}")`;
+        el.style.backgroundImage = fill.style.backgroundImage = `url("${encodeURI(c.image).replace(/"/g, '%22')}")`;
         el.style.backgroundPosition = 'center ' + c.position;
         el.style.setProperty('--dim', c.dim / 100);
         app.classList.add('has-bg');
@@ -1556,10 +1546,6 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const trainer = !prof && data.trainers.find(t => t.name === who || PP.Story.trainerName(t) === who);
     $('dlgFace').innerHTML = prof && s.professorImage ? `<img src="${esc(encodeURI(s.professorImage))}" alt="">` : I(prof ? 'user' : trainer ? 'users' : 'user');
     $('dlgFace').classList.toggle('other', !prof);
-    // the Professor stands above the text box while he talks (not during the guided tour, which points at things)
-    const fig = $('storyFigure'), show = prof && !!s.professorFullImage && !story.skip && !$('story').classList.contains('dlg-top');
-    if (show && fig.getAttribute('src') !== encodeURI(s.professorFullImage)) fig.src = encodeURI(s.professorFullImage);
-    if (fig.hidden === show) { fig.hidden = !show; if (show) { fig.classList.remove('in'); void fig.offsetWidth; fig.classList.add('in'); } }
   }
   function showStory() {
     if ($('story').hidden) { $('story').hidden = false; }
@@ -1605,43 +1591,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       <p class="dlg-err" id="pnameErr"></p>`;
     setTimeout(() => { const i = $('pnameInput'); if (i) i.focus(); }, 60);
   }
-  function askRival(question) {
-    story.gen++;
-    story.mode = 'name'; story.target = 'none'; story.skip = false;
-    showStory(); clearInterval(story.typing); story.typing = null;
-    $('dlgText').textContent = fill(question || 'What is your rival’s name?');
-    $('dlgNext').hidden = true;
-    const def = data.settings.rivalDefault || 'Kai';
-    $('dlgExtra').innerHTML = `<form class="dlg-name" data-form="rname">
-        <input id="rnameInput" maxlength="${data.settings.nameMax}" value="${esc(save.rivalName || def)}" placeholder="${esc(def)}" autocomplete="off" autocapitalize="words" enterkeyhint="done" spellcheck="false">
-        <button class="btn btn-primary" type="submit">Confirm</button></form>
-      <p class="dlg-err" id="rnameErr"></p>`;
-    setTimeout(() => { const i = $('rnameInput'); if (i) { i.focus(); i.select(); } }, 60);
-  }
-  /** a rival name is allowed if it's the right length, made of letters/numbers, and not the player's own name */
-  function rivalWhy(name) {
-    const s = data.settings;
-    if (name.length < 1) return 'Give your rival a name.';
-    if (name.length > s.nameMax) return `Use at most ${s.nameMax} letters.`;
-    if (!/^[\p{L}\p{N}][\p{L}\p{N} _.\-]*$/u.test(name)) return 'Use letters, numbers, spaces, dots, dashes or underscores.';
-    if (name.toLowerCase() === String(save.name).toLowerCase()) return 'That’s your name! Choose a different one for your rival.';
-    return null;
-  }
-  function setRival(name) {
-    const old = save.rivalName;
-    save.rivalName = name; save.rivalNamed = true;
-    data = personalize(S.loadData(), name);
-    S.log('system', old && old !== name && old !== data.settings.rivalDefault ? `Rival renamed: ${old} → ${name}` : `The rival is called ${name}`);
-  }
-  function submitRival(v) {
-    const name = String(v || '').trim().replace(/\s+/g, ' '), why = rivalWhy(name);
-    if (why) { $('rnameErr').textContent = why; return; }
-    setRival(name);
-    commit(); hideStory();
-    // straight on to the starter (onboard() waits for the text box to close, which it doesn't between lines)
-    say([`${name}! That’s right. I’m sure you two will push each other to grow stronger.`].concat(petSpecies() ? [] : linesOf('afterNameLines')),
-      () => { if (!petSpecies()) openSheet('starter'); else { hideStory(); onboard(); } });
-  }
+
   async function submitName(v) {
     const name = String(v || '').trim().replace(/\s+/g, ' ');
     const why = S.checkName(name, data, null) || await PP.Cloud.claimName(name, null);
@@ -1658,10 +1608,6 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (!save.named) {
       const intro = linesOf('introLines');
       return say(intro.slice(0, -1), () => askName(intro[intro.length - 1]));
-    }
-    if (!save.rivalNamed && data.settings.storyMode) {       // the rival only matters for the story
-      const r = linesOf('rivalLines');
-      return say(r.slice(0, -1), () => askRival(r[r.length - 1]));
     }
     if (!petSpecies()) return say(linesOf('afterNameLines'), () => openSheet('starter'));
     if (!save.tutorialDone) return say(linesOf('afterStarterLines'), () => tour(0));
@@ -2119,10 +2065,10 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
           return `<button class="icon-pick${p.id === icon ? ' on' : ''}" data-do="avatar" data-id="${esc(p.id)}" title="${esc(p.name)}" aria-pressed="${p.id === icon}">${pic ? `<img src="${pic}" alt="">` : I('pokeball')}<span>${esc(p.name)}</span></button>`; }).join('')}</div>
           <p class="muted" style="margin-top:8px;text-align:left">Pick from the Pokémon in your PC box.</p>` : '<p class="muted" style="text-align:left">Choose a starter first.</p>'}
         <div class="sec-label">Sound</div>
-        ${[['music', 'music', 'Music', data.settings.musicOn], ['sfx', 'bolt', 'Sound effects', data.settings.soundOn]].map(([k, ic, label, on]) => `
-        <label class="row toggle-row"><span class="row-ic" style="--c:var(--accent)">${I(ic)}</span>
-          <div class="row-main"><div class="row-title">${label}</div>${on ? '' : '<div class="row-sub">Turned off for now</div>'}</div>
-          <span class="switch"><input type="checkbox" data-audio="${k}" ${PP.Audio.prefs()[k] && on ? 'checked' : ''} ${on ? '' : 'disabled'}><span></span></span></label>`).join('')}
+        ${[['music', 'music', 'Music', data.settings.musicOn], ['sfx', 'bolt', 'Sound effects', data.settings.soundOn]].map(([k, ic, label, on]) => { const v = on ? PP.Audio.level(k) : 0; return `
+        <div class="row vol-row"><span class="row-ic" style="--c:var(--accent)">${I(ic)}</span>
+          <div class="row-main"><label class="row-title" for="vol-${k}">${label}<b class="vol-val" id="volv-${k}">${on ? (v ? v + '%' : 'Off') : ''}</b></label>
+            ${on ? `<input type="range" class="vol" id="vol-${k}" data-vol="${k}" min="0" max="100" step="5" value="${v}" style="--v:${v}%" aria-valuetext="${v ? v + ' percent' : 'off'}">` : '<div class="row-sub">Turned off for now</div>'}</div></div>`; }).join('')}
         ${PP.Cloud.on ? `<div class="sec-label">Account</div>
         <div class="row"><span class="row-ic" style="--c:var(--accent)">${I('user')}</span>
           <div class="row-main"><div class="row-title">${esc(PP.Cloud.user.name || 'Google account')}</div><div class="row-sub">${esc(PP.Cloud.user.email)} · progress saved online</div></div>
@@ -2148,7 +2094,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   };
   // ---------------- friends (online only; data in js/online/social.js) ----------------
   const SO = PP.Social || { on: false };
-  let friendView = null, friendQuery = '', friendResults = null, chatPair = null, chatUnsub = null, chatMsgs = [], tradePicking = false;
+  let friendView = null, friendQuery = '', friendResults = null, friendSuggest = null, suggestBusy = false, chatPair = null, chatUnsub = null, chatMsgs = [], tradePicking = false;
   const handled = new Set();              // trades and battles this tab already acted on
   let pvpOn = null;
   const portraitOf = sp => { const p = speciesOf(sp); return p ? PP.Sprite.portrait(p.folder) : null; };
@@ -2197,13 +2143,32 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         <div class="row-sub">${esc(statusText(f.uid))}${p.level ? ` · Lv ${p.level}` : ''}${p.badges ? ` · ${p.badges} badge${p.badges === 1 ? '' : 's'}` : ''}</div></div>
         <div class="row-side">${n ? `<span class="tab-dot">${n}</span>` : ''}${I('chevron')}</div></button>`;
     }).join('');
+    if (friendSuggest == null && !suggestBusy) loadSuggestions();
+    const sug = (friendSuggest || []).filter(p => SO.relation(p.uid) !== 'friend');
+    const suggest = friendSuggest == null ? '<p class="muted" style="text-align:left">Finding players…</p>'
+      : sug.length ? sug.map(p => { const rel = SO.relation(p.uid);
+          const btn = rel === 'sent' ? '<span class="qty">Requested</span>'
+            : `<button class="btn btn-primary btn-sm" data-do="f-add" data-id="${esc(p.uid)}" data-name="${esc(p.name)}">${rel === 'received' ? 'Accept' : 'Add'}</button>`;
+          return `<div class="row f-sug">${avatarImg(p.avatar)}<div class="row-main"><div class="row-title">${p.online ? '<i class="f-dot on" title="Online"></i>' : ''}${esc(p.name)}</div>
+            <div class="row-sub">Trainer Lv ${p.level}${p.badges ? ` · ${p.badges} badge${p.badges === 1 ? '' : 's'}` : ''}${p.online ? ' · online' : ''}</div></div><div class="row-side">${btn}</div></div>`; }).join('')
+      : '<p class="muted" style="text-align:left">No other players to suggest right now.</p>';
     return `<div class="f-me"><small>Your player name</small><b>${esc(save.name)}</b><span>Friends find you by this name.</span></div>
       <form class="field" data-form="fsearch"><input id="friendSearch" placeholder="Find a player by name" value="${esc(friendQuery)}" autocomplete="off" spellcheck="false" maxlength="${data.settings.nameMax}"><button class="btn btn-primary" type="submit">${I('search')}Search</button></form>
       <div id="fResults">${results}</div>
       ${inv || reqIn ? `<div class="sec-label">Waiting for you</div>${inv}${reqIn}` : ''}
       <div class="sec-label">Friends · ${fr.length} · ${fr.filter(f => SO.isOnline(f.uid)).length} online</div>
       ${friends || empty('users', 'No friends yet', 'Search for a player by name and send a friend request.')}
-      ${reqOut ? `<div class="sec-label">Requests you sent</div>${reqOut}` : ''}`;
+      ${reqOut ? `<div class="sec-label">Requests you sent</div>${reqOut}` : ''}
+      <div class="sec-label sec-split"><span>Suggested players${sug.length ? ' · ' + sug.length : ''}</span><button class="link" data-do="f-suggest" ${suggestBusy ? 'disabled' : ''}>Refresh</button></div>
+      <div class="f-sugs">${suggest}</div>`;
+  }
+  /** players to suggest (up to 50), loaded when Friends opens and on Refresh */
+  async function loadSuggestions() {
+    if (!SO.on || !SO.suggest || suggestBusy) return;
+    suggestBusy = true;
+    try { friendSuggest = await SO.suggest(50); } catch (e) { console.warn('Suggestions', e); friendSuggest = friendSuggest || []; }
+    suggestBusy = false;
+    if (sheetKind === 'party' && !friendView) renderSheet();
   }
 
   function friendPageHTML(f) {
@@ -2846,6 +2811,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'dun-leave': if (dun && !dun.over && !dun.fight && confirm('Head home now? You keep everything you found.')) dunEnd('home'); break;
       case 'dun-close': dunClose(); break;
       case 'friend': friendView = id || null; tradePicking = false; if (!friendView) closeChat(); renderSheet(); $('sheetBody').scrollTop = 0; break;
+      case 'f-suggest': friendSuggest = null; renderSheet(); loadSuggestions(); break;
       case 'f-add': SO.sendRequest(id, b.dataset.name).then(() => toast('Friend request sent'), () => toast('Couldn’t send the request. Try again.')); break;
       case 'r-accept': { const r = SO.state.reqIn.find(x => x.id === id); if (r) SO.accept(r).then(() => toast(`You and ${r.fromName} are now friends!`), () => toast('Couldn’t accept. Try again.')); break; }
       case 'r-decline': { const r = SO.state.reqIn.concat(SO.state.reqOut).find(x => x.id === id); if (r) SO.decline(r).catch(() => {}); break; }
@@ -2869,10 +2835,19 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   });
   document.addEventListener('change', e => {
     if (e.target.dataset && 'expshare' in e.target.dataset) { save.expShareOn = e.target.checked; S.log('item', `EXP Share turned ${save.expShareOn ? 'on' : 'off'}`); commit(); toast(`EXP Share ${save.expShareOn ? 'on' : 'off'}`); return; }
-    const k = e.target.dataset && e.target.dataset.audio;
-    if (k) { PP.Audio.setPrefs({ [k]: e.target.checked }); if (k === 'music' && e.target.checked) PP.Audio.play(battleCtx ? battleMusic(battleCtx.trainer) : data.settings.musicHome); }
+    // a sound-effects volume change plays a short sound at the new volume
+    if (e.target.dataset && e.target.dataset.vol === 'sfx' && +e.target.value > 0) PP.Audio.move('normal');
   });
   document.addEventListener('input', e => {
+    const vk = e.target.dataset && e.target.dataset.vol;
+    if (vk) {                                   // volume sliders in the settings: change as the player drags
+      const was = PP.Audio.level(vk), v = +e.target.value;
+      PP.Audio.setLevel(vk, v);
+      e.target.style.setProperty('--v', v + '%'); e.target.setAttribute('aria-valuetext', v ? v + ' percent' : 'off');
+      const out = $('volv-' + vk); if (out) out.textContent = v ? v + '%' : 'Off';
+      if (vk === 'music' && v > 0 && !was) PP.Audio.play(battleCtx ? battleMusic(battleCtx.trainer) : data.settings.musicHome);
+      return;
+    }
     if (e.target.id === 'shopSearch') { shopQuery = e.target.value; refreshShop(); $('sheetBody').scrollTop = 0; }
   });
   document.addEventListener('submit', e => {
@@ -2883,7 +2858,6 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         if (!why) $('nameInput').blur();
       });
     }
-    if (e.target.dataset.form === 'rname') { e.preventDefault(); submitRival($('rnameInput').value); }
     if (e.target.dataset.form === 'reset') { e.preventDefault(); resetGame($('resetName').value); }
     if (e.target.dataset.form === 'nick') {
       e.preventDefault();
@@ -2937,7 +2911,6 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (k === 'data' || k === 'all') {
       data = S.loadData();
       save = S.normalizeSave(save, data);
-      data = personalize(data, save.rivalName);
       renderShell();
       PP.Audio.configure(data);
       PP.Audio.play(battleCtx ? battleMusic(battleCtx.trainer) : data.settings.musicHome);

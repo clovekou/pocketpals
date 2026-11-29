@@ -126,11 +126,27 @@ window.PP = window.PP || {};
   const unlock = () => { ensure(); };
   ['pointerdown', 'keydown', 'touchend', 'click'].forEach(ev => window.addEventListener(ev, unlock, { capture: true, passive: true }));
 
-  function prefs() { try { return Object.assign({ music: true, sfx: true }, JSON.parse(localStorage.getItem(PREF_KEY) || '{}')); } catch (e) { return { music: true, sfx: true }; } }
-  function setPrefs(p) { try { localStorage.setItem(PREF_KEY, JSON.stringify(Object.assign(prefs(), p))); } catch (e) {} levels(); if (musicAllowed()) { if (want) start(want, true); } else stopMusic(); }
-  const musicAllowed = () => cfg.musicOn && prefs().music;
-  const sfxAllowed = () => cfg.sfxOn && prefs().sfx;
-  function levels() { if (!ctx) return; musicBus.gain.value = cfg.musicVol; sfxBus.gain.value = cfg.sfxVol; master.gain.value = 1; }
+  // this player's own volume, 0–100 % of the admin's volume (0 = off); `music` / `sfx` are the older on/off switches
+  const PREF_DEF = { music: true, sfx: true, musicLevel: 100, sfxLevel: 100 };
+  let prefCache = null;
+  function prefs() {
+    if (!prefCache) { try { prefCache = Object.assign({}, PREF_DEF, JSON.parse(localStorage.getItem(PREF_KEY) || '{}')); } catch (e) { prefCache = Object.assign({}, PREF_DEF); } }
+    return prefCache;
+  }
+  /** 0–100 for 'music' or 'sfx' (an old "off" switch counts as 0) */
+  const level = k => { const p = prefs(); return p[k] === false ? 0 : Math.max(0, Math.min(100, Number(p[k + 'Level']) >= 0 ? Number(p[k + 'Level']) : 100)); };
+  function setPrefs(p) {
+    const was = musicAllowed();
+    prefCache = Object.assign({}, prefs(), p);
+    try { localStorage.setItem(PREF_KEY, JSON.stringify(prefCache)); } catch (e) {}
+    levels();
+    if (musicAllowed()) { if (!was && want) start(want, true); } else stopMusic();
+  }
+  /** set the music or sound-effects volume, 0–100 */
+  const setLevel = (k, v) => { v = Math.max(0, Math.min(100, Math.round(Number(v) || 0))); setPrefs({ [k]: v > 0, [k + 'Level']: v }); };
+  const musicAllowed = () => cfg.musicOn && level('music') > 0;
+  const sfxAllowed = () => cfg.sfxOn && level('sfx') > 0;
+  function levels() { if (!ctx) return; musicBus.gain.value = cfg.musicVol * level('music') / 100; sfxBus.gain.value = cfg.sfxVol * level('sfx') / 100; master.gain.value = 1; }
 
   /** a single note with an envelope */
   function tone(bus, f, t, dur, o) {
@@ -330,7 +346,7 @@ window.PP = window.PP || {};
     return new Promise(res => {
       const a = new Audio(); let done = false;
       const end = ok => { if (done) return; done = true; clearTimeout(to); try { a.pause(); } catch (e) {} res(ok); };
-      a.preload = 'auto'; a.volume = Math.max(0, Math.min(1, cfg.cryVol * cfg.sfxVol * 1.2));
+      a.preload = 'auto'; a.volume = Math.max(0, Math.min(1, cfg.cryVol * cfg.sfxVol * level('sfx') / 100 * 1.2));
       a.playbackRate = rate; a.preservesPitch = false; a.mozPreservesPitch = false; a.webkitPreservesPitch = false;   // slower = deeper
       a.onended = () => end(true);
       a.onerror = () => { missing.add(url); end(false); };
@@ -421,6 +437,6 @@ window.PP = window.PP || {};
     /** the track playing now (or null) */
     current: () => cur && cur.id,
     sfx(name) { if (!sfxAllowed() || !ensure() || !SFX[name]) return; try { SFX[name](ctx.currentTime + .01); } catch (e) {} },
-    prefs, setPrefs,
+    prefs, setPrefs, level, setLevel,
   };
 })();

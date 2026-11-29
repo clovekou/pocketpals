@@ -197,3 +197,11 @@ html, body { height: 100%; }
 .battle .result.lost .result-icon { background: color-mix(in srgb, #e03b3b 14%, transparent); color: #c62828; }
 /* reduced motion: the labels still show (no movement), for as long as they would have */
 @media (prefers-reduced-motion: reduce) { .battle .float { animation: none !important; } .battle .hud.danger .hp-tag { animation: none !important; } }
+
+/* wide screens: the whole (tall) battle picture in the middle, a blurred copy beside it, nothing enlarged */
+.battle .arena-fill { display: none; }
+@media (orientation: landscape) and (max-height: 540px), (orientation: landscape) and (min-width: 900px) {
+  .battle .arena-fill { display: block; position: absolute; inset: -48px; background: url("../assets/backgrounds/sakura-meadow.jpg") center / cover no-repeat;
+    filter: blur(26px) saturate(1.1) brightness(.78); }
+  .battle .arena-bg { background-size: contain; background-position: center bottom; }
+}

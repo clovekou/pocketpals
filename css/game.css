@@ -769,14 +769,7 @@ body { background: #0e1630; -webkit-tap-highlight-color: transparent; overscroll
   background: rgba(15, 20, 32, .75); color: #fff; font-size: var(--fs-xs); font-weight: 700; }
 .region-map .ic { width: 13px; height: 13px; }
 
-/* the Professor standing above the text box */
-.story-figure { position: absolute; left: 50%; bottom: calc(150px + var(--sab, 0px)); height: min(54%, 470px); width: auto; transform: translateX(-50%);
-  filter: drop-shadow(0 10px 24px rgba(0, 0, 0, .35)); pointer-events: none; z-index: 0; }
-.story-figure[hidden] { display: none; }
-.story-figure.in { animation: fig-in .45s cubic-bezier(.2, .9, .3, 1.1) both; }
-@keyframes fig-in { from { opacity: 0; transform: translate(-50%, 30px); } to { opacity: 1; transform: translate(-50%, 0); } }
 .story .dialog { z-index: 1; }
-@media (prefers-reduced-motion: reduce) { .story-figure.in { animation: none; } }
 .reset-row { width: 100%; text-align: left; }
 .reset-box { padding: 14px; border-radius: var(--r); border: 1px solid color-mix(in srgb, var(--bad, #e5484d) 45%, transparent); background: color-mix(in srgb, var(--bad, #e5484d) 8%, var(--surface)); }
 .reset-box p { margin: 0 0 10px; font-size: var(--fs-sm); line-height: 1.5; }
@@ -1047,7 +1040,6 @@ img.shiny { filter: hue-rotate(150deg) saturate(1.25); }
   .tab-fab { width: 46px; height: 46px; }
   .tab.center { min-height: 60px; }
   .tabbar { gap: 2px; padding-left: calc(6px + env(safe-area-inset-left)); padding-right: 6px; }
-  .story-figure { display: none; }
   .quest-card { bottom: 6px; }
   .actions { flex-direction: row; }               /* care actions open in a row beside the button */
   .act-menu { flex-direction: row; }
@@ -1074,3 +1066,31 @@ img.shiny { filter: hue-rotate(150deg) saturate(1.25); }
 .bd-extra > div { flex-wrap: wrap; }
 
 .evo-togo { color: var(--text-3); font-weight: 600; }
+
+/* volume sliders (Profile & settings) */
+.vol-row .row-main { display: grid; gap: 8px; }
+.vol-row .row-title { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.vol-val { font-weight: 700; color: var(--text-3); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.vol { -webkit-appearance: none; appearance: none; width: 100%; height: 28px; margin: 0; background: transparent; cursor: pointer; touch-action: pan-y; }
+.vol::-webkit-slider-runnable-track { height: 6px; border-radius: var(--r-pill); background: linear-gradient(to right, var(--accent) var(--v, 0%), var(--border-strong) var(--v, 0%)); }
+.vol::-moz-range-track { height: 6px; border-radius: var(--r-pill); background: linear-gradient(to right, var(--accent) var(--v, 0%), var(--border-strong) var(--v, 0%)); }
+.vol::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -8px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+.vol::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+.vol:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+/* suggested players (Friends) */
+.sec-split { display: flex; justify-content: space-between; align-items: baseline; }
+.sec-split .link { text-transform: none; letter-spacing: 0; font-size: var(--fs-xs); }
+.f-sug .row-title .f-dot { width: 8px; height: 8px; margin-right: 6px; box-shadow: none; vertical-align: 1px; }
+
+/* Wide screens (computers, tablets and phones on their side): the backgrounds are tall phone pictures (788 × 1400).
+   Instead of enlarging them until they fill the width (which crops most of the picture), the whole picture is shown
+   at full height in the middle, a blurred copy fills the sides, and your Pokémon walks on the picture itself. */
+.scene-fill { display: none; }
+@media (orientation: landscape) and (max-height: 540px), (orientation: landscape) and (min-width: 900px) {
+  .has-bg .scene-fill { display: block; position: absolute; inset: -48px; z-index: 0; pointer-events: none;
+    background: var(--bg) center / cover no-repeat; filter: blur(26px) saturate(1.1) brightness(.78); }
+  .scene { left: var(--rail); background-size: contain; background-position: center bottom !important; }
+  .scene::after { background: linear-gradient(to bottom, rgba(10, 14, 30, .28), rgba(10, 14, 30, 0) 24%), rgba(0, 0, 0, var(--dim, 0)); }
+  .has-bg .stage { width: 100%; max-width: min(100%, calc(100dvh * 788 / 1400 - 24px)); justify-self: center; margin-inline: auto; }
+}

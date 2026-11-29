@@ -91,7 +91,7 @@
   const MARKUP = `
     <div class="battle">
       <section class="arena">
-        <div class="arena-bg"></div><canvas class="field" aria-label="Battle"></canvas>
+        <div class="arena-fill"></div><div class="arena-bg"></div><canvas class="field" aria-label="Battle"></canvas>
         <div class="hud foe gone"><div class="hud-top"><b class="hud-name" data-b="foeName"></b><span class="hud-lv" data-b="foeLv"></span></div>
           <div class="hud-hp"><span class="hp-tag">HP</span><div class="hp"><b class="hp-ghost" data-b="foeGhost"></b><i data-b="foeHp"></i></div></div><div class="hud-party" data-b="foeParty"></div></div>
         <div class="hud me gone"><div class="hud-top"><b class="hud-name" data-b="meName"></b><span class="hud-lv" data-b="meLv"></span></div>
@@ -123,12 +123,13 @@
       const $ = k => o.root.querySelector(`[data-b="${k}"]`);
       const box = o.root.querySelector('.battle');
       const bg = o.root.querySelector('.arena-bg');
+      const fillBg = o.root.querySelector('.arena-fill');   // wide screens: blurred copy beside the picture
       // backgrounds: try each in order, keep the first picture that exists (the stylesheet has a default)
       const bgs = (o.backgrounds || (o.background ? [o.background] : [])).filter(Boolean);
       (function tryBg(i) {
         if (i >= bgs.length) return;
         const im = new Image();
-        im.onload = () => { bg.style.backgroundImage = `url("${encodeURI(bgs[i])}")`; };
+        im.onload = () => { bg.style.backgroundImage = fillBg.style.backgroundImage = `url("${encodeURI(bgs[i])}")`; };
         im.onerror = () => tryBg(i + 1);
         im.src = encodeURI(bgs[i]);
       })(0);
@@ -286,9 +287,12 @@
 
       // ---- the field
       const cv = o.root.querySelector('.field'), g = cv.getContext('2d');
+      // wide screens show the whole tall picture in the middle (css/battle.css): the Pokémon stand on that picture
+      const wideMq = window.matchMedia('(orientation: landscape) and (max-height: 540px), (orientation: landscape) and (min-width: 900px)');
       const pos = side => {
         const r = cv.parentElement.getBoundingClientRect();
-        return side === 'me' ? { x: r.width * .28, y: r.height * .86, scale: 3.4, dir: 'upright' } : { x: r.width * .70, y: r.height * .47, scale: 2.6, dir: 'downleft' };
+        const pw = wideMq.matches ? Math.min(r.width, r.height * 788 / 1400) : r.width, x0 = (r.width - pw) / 2;
+        return side === 'me' ? { x: x0 + pw * .28, y: r.height * .86, scale: 3.4, dir: 'upright' } : { x: x0 + pw * .70, y: r.height * .47, scale: 2.6, dir: 'downleft' };
       };
       function frame(ms) {
         if (!B.alive) return;

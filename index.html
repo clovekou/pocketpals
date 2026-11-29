@@ -67,12 +67,13 @@
     if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
   </script>
   <title>Pocket Pals</title>
-  <link rel="stylesheet" href="css/base.css?v=105">
-  <link rel="stylesheet" href="css/game.css?v=105">
-  <link rel="stylesheet" href="css/battle.css?v=105">
+  <link rel="stylesheet" href="css/base.css?v=107">
+  <link rel="stylesheet" href="css/game.css?v=107">
+  <link rel="stylesheet" href="css/battle.css?v=107">
 </head>
 <body>
   <div class="app" id="app">
+    <div class="scene-fill" id="sceneFill" aria-hidden="true"></div>
     <div class="scene" id="scene" aria-hidden="true"></div>
     <header class="top">
       <button class="profile" data-do="sheet" data-kind="profile" aria-label="Your profile">
@@ -127,7 +128,6 @@
     <div class="story" id="story" hidden>
       <div class="story-dim"></div>
       <div class="spot" id="spot" hidden></div>
-      <img class="story-figure" id="storyFigure" alt="" hidden>
       <div class="dialog" role="dialog" aria-live="polite" aria-labelledby="dlgWho">
         <div class="dlg-face" id="dlgFace"></div>
         <div class="dlg-body">
@@ -143,24 +143,24 @@
     </div>
   </div>
 
-  <script src="js/icons.js?v=105"></script>
-  <script src="js/update.js?v=105"></script>
-  <script src="js/catalog-items.js?v=105"></script>
-  <script src="js/catalog-pokemon.js?v=105"></script>
-  <script src="js/catalog-evolution.js?v=105"></script>
-  <script src="js/content-lumera.js?v=105"></script>
-  <script src="js/content-gen1.js?v=105"></script>
-  <script src="js/schema.js?v=105"></script>
-  <script src="js/store.js?v=105"></script>
-  <script src="js/sprite.js?v=105"></script>
-  <script src="js/online/firebase-config.js?v=105"></script>
-  <script src="js/online/cloud.js?v=105"></script>
-  <script src="js/online/social.js?v=105"></script>
-  <script src="js/engine/progression.js?v=105"></script>
-  <script src="js/engine/encounters.js?v=105"></script>
-  <script src="js/audio.js?v=105"></script>
-  <script src="js/battle.js?v=105"></script>
-  <script src="js/engine/story.js?v=105"></script>
-  <script src="js/game.js?v=105"></script>
+  <script src="js/icons.js?v=107"></script>
+  <script src="js/update.js?v=107"></script>
+  <script src="js/catalog-items.js?v=107"></script>
+  <script src="js/catalog-pokemon.js?v=107"></script>
+  <script src="js/catalog-evolution.js?v=107"></script>
+  <script src="js/content-lumera.js?v=107"></script>
+  <script src="js/content-gen1.js?v=107"></script>
+  <script src="js/schema.js?v=107"></script>
+  <script src="js/store.js?v=107"></script>
+  <script src="js/sprite.js?v=107"></script>
+  <script src="js/online/firebase-config.js?v=107"></script>
+  <script src="js/online/cloud.js?v=107"></script>
+  <script src="js/online/social.js?v=107"></script>
+  <script src="js/engine/progression.js?v=107"></script>
+  <script src="js/engine/encounters.js?v=107"></script>
+  <script src="js/audio.js?v=107"></script>
+  <script src="js/battle.js?v=107"></script>
+  <script src="js/engine/story.js?v=107"></script>
+  <script src="js/game.js?v=107"></script>
 </body>
 </html>
