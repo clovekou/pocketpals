@@ -6,6 +6,8 @@
   'use strict';
   const SC = PP.SCHEMA;
   const KEYS = { data: 'pp2.data', save: 'pp2.save', log: 'pp2.log', names: 'pp2.names' };
+  const BAK = 'pp2.save.backup';             // a second copy of the save, refreshed every 10 minutes
+  let lastBak = 0;
   const clone = o => JSON.parse(JSON.stringify(o));
   let logLimit = 500;
   const externals = [];          // onExternal listeners, also called by emit()
@@ -310,9 +312,36 @@
     KEYS, LAYOUT, clone, options, expForLevel, levelForExp, coerce, defaults, defaultRow, normalizeData, normalizeSave, newSave, expNeed,
     loadData() { const d = normalizeData(read(KEYS.data), true); logLimit = d.settings.logLimit; return d; },
     writeData(d) { const n = normalizeData(d); logLimit = n.settings.logLimit; write(KEYS.data, n); return n; },
-    loadSave(d) { return normalizeSave(read(KEYS.save), d); },
+    /** the player's save. If it can't be read (damaged), the backup copy is used instead of starting over */
+    loadSave(d) {
+      let raw = read(KEYS.save);
+      if (!raw || typeof raw !== 'object') {
+        const bak = read(BAK);
+        if (bak && bak.save && typeof bak.save === 'object') {
+          console.warn('Pocket Pals: the save could not be read, so the backup from', new Date(bak.at).toLocaleString(), 'was used');
+          raw = bak.save; write(KEYS.save, raw);
+        }
+      }
+      return normalizeSave(raw, d);
+    },
     rawSave() { return read(KEYS.save); },
-    writeSave(s) { return write(KEYS.save, s); },
+    /** writes the save; every 10 minutes a second copy is kept as a backup (only from a save that was read back fine) */
+    writeSave(s) {
+      const ok = write(KEYS.save, s);
+      if (ok && Date.now() - lastBak > 10 * 60 * 1000 && s && s.box && s.box.length) {
+        lastBak = Date.now(); write(BAK, { at: lastBak, save: s });
+      }
+      return ok;
+    },
+    /** a backup file for the player to keep: the save plus a little metadata */
+    exportSave(s) { return JSON.stringify({ game: 'pocket-pals', kind: 'save', version: 1, exported: new Date().toISOString(), save: s }, null, 1); },
+    /** reads a backup file; returns the save object, or throws with a message the player can read */
+    parseBackup(text) {
+      let j; try { j = JSON.parse(text); } catch (e) { throw new Error('That file isn’t a Pocket Pals backup.'); }
+      const sv = j && j.game === 'pocket-pals' && j.save ? j.save : (j && j.box && j.name ? j : null);
+      if (!sv || !Array.isArray(sv.box)) throw new Error('That file isn’t a Pocket Pals backup.');
+      return sv;
+    },
     getLog() { const l = read(KEYS.log); return Array.isArray(l) ? l : []; },
     clearLog() { write(KEYS.log, []); },
     writeLog(l) { write(KEYS.log, Array.isArray(l) ? l.slice(0, logLimit) : []); },
@@ -355,6 +384,11 @@
       write(KEYS.names, l);
     },
     releaseName(name) { write(KEYS.names, this.takenNames().filter(x => x.name.toLowerCase() !== String(name).toLowerCase())); },
-    reset(what) { (what === 'all' ? Object.values(KEYS) : [KEYS[what]]).forEach(k => { try { localStorage.removeItem(k); } catch (e) {} }); },
+    reset(what) {
+      const keys = what === 'all' ? Object.values(KEYS) : [KEYS[what]];
+      if (what === 'all' || what === 'save') keys.push(BAK);
+      keys.forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+    },
+    clearBackup() { try { localStorage.removeItem(BAK); } catch (e) {} lastBak = 0; },
   };
 })();

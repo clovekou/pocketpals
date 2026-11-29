@@ -2,12 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="format-detection" content="telephone=no">
   <script>
     // iPhone/iPad Safari (not the Home Screen app): Safari's toolbar floats over the bottom of the page,
     // so the game keeps its buttons above it (see --sab in css/base.css)
     if (/iP(hone|od|ad)/.test(navigator.userAgent) && !navigator.standalone && !(window.matchMedia && matchMedia('(display-mode: standalone)').matches))
       document.documentElement.classList.add('ios-browser');
+    // installed from the home screen (any platform): .standalone on <html>
+    if (navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches))
+      document.documentElement.classList.add('standalone');
     // Home Screen app on iOS: the page draws under the clock but the screen is reported one status bar
     // shorter, which leaves an empty strip at the bottom. Measure it and stretch the game over it.
     (function () {
@@ -33,6 +37,23 @@
   <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/icon-32.png">
   <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg">
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+  <!-- iPhone / iPad launch screens for the installed app (assets/splash/, made from the app icon) -->
+  <link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/splash/splash-1320x2868.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/splash/splash-1206x2622.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/splash/splash-1290x2796.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/splash/splash-1179x2556.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/splash/splash-1284x2778.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/splash/splash-1170x2532.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/splash/splash-1125x2436.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/splash/splash-1242x2688.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="assets/splash/splash-828x1792.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/splash/splash-1242x2208.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="assets/splash/splash-750x1334.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="assets/splash/splash-640x1136.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="assets/splash/splash-1536x2048.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 820px) and (device-height: 1180px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="assets/splash/splash-1640x2360.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="assets/splash/splash-1668x2388.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="assets/splash/splash-2048x2732.png">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
   <link rel="preload" as="script" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js">
@@ -46,9 +67,9 @@
     if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
   </script>
   <title>Pocket Pals</title>
-  <link rel="stylesheet" href="css/base.css?v=80">
-  <link rel="stylesheet" href="css/game.css?v=80">
-  <link rel="stylesheet" href="css/battle.css?v=80">
+  <link rel="stylesheet" href="css/base.css?v=81">
+  <link rel="stylesheet" href="css/game.css?v=81">
+  <link rel="stylesheet" href="css/battle.css?v=81">
 </head>
 <body>
   <div class="app" id="app">
@@ -122,23 +143,23 @@
     </div>
   </div>
 
-  <script src="js/icons.js?v=80"></script>
-  <script src="js/update.js?v=80"></script>
-  <script src="js/catalog-items.js?v=80"></script>
-  <script src="js/catalog-pokemon.js?v=80"></script>
-  <script src="js/catalog-evolution.js?v=80"></script>
-  <script src="js/content-lumera.js?v=80"></script>
-  <script src="js/schema.js?v=80"></script>
-  <script src="js/store.js?v=80"></script>
-  <script src="js/sprite.js?v=80"></script>
-  <script src="js/online/firebase-config.js?v=80"></script>
-  <script src="js/online/cloud.js?v=80"></script>
-  <script src="js/online/social.js?v=80"></script>
-  <script src="js/engine/progression.js?v=80"></script>
-  <script src="js/engine/encounters.js?v=80"></script>
-  <script src="js/audio.js?v=80"></script>
-  <script src="js/battle.js?v=80"></script>
-  <script src="js/engine/story.js?v=80"></script>
-  <script src="js/game.js?v=80"></script>
+  <script src="js/icons.js?v=81"></script>
+  <script src="js/update.js?v=81"></script>
+  <script src="js/catalog-items.js?v=81"></script>
+  <script src="js/catalog-pokemon.js?v=81"></script>
+  <script src="js/catalog-evolution.js?v=81"></script>
+  <script src="js/content-lumera.js?v=81"></script>
+  <script src="js/schema.js?v=81"></script>
+  <script src="js/store.js?v=81"></script>
+  <script src="js/sprite.js?v=81"></script>
+  <script src="js/online/firebase-config.js?v=81"></script>
+  <script src="js/online/cloud.js?v=81"></script>
+  <script src="js/online/social.js?v=81"></script>
+  <script src="js/engine/progression.js?v=81"></script>
+  <script src="js/engine/encounters.js?v=81"></script>
+  <script src="js/audio.js?v=81"></script>
+  <script src="js/battle.js?v=81"></script>
+  <script src="js/engine/story.js?v=81"></script>
+  <script src="js/game.js?v=81"></script>
 </body>
 </html>

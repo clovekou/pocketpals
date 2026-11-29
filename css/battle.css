@@ -33,7 +33,7 @@ html, body { height: 100%; }
   box-shadow: 0 8px 22px rgba(16, 24, 40, .18); transition: opacity .25s, transform .25s;
 }
 .battle .hud.gone { opacity: 0; transform: translateY(-6px); }
-.battle .hud.foe { top: calc(14px + env(safe-area-inset-top)); left: 14px; }
+.battle .hud.foe { top: calc(14px + env(safe-area-inset-top)); left: calc(14px + var(--sal)); }
 .battle .hud.me { bottom: 14px; right: 14px; }
 .battle .hud-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
 .battle .hud-name { font-size: var(--fs-md); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -136,6 +136,7 @@ html, body { height: 100%; }
 @media (orientation: landscape) and (max-height: 540px), (orientation: landscape) and (min-width: 900px) {
   .battle { flex-direction: row; }
   .battle .arena { min-height: 0; }
+  .battle .hud.me { bottom: calc(14px + var(--sab)); }
   .battle .console { width: clamp(300px, 34%, 420px); height: auto; border-top: 0; border-left: 1px solid var(--border);
     padding: calc(14px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(14px + var(--sab)) 14px; justify-content: flex-end; }
   .battle .menu { flex: none; }

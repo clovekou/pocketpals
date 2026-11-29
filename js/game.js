@@ -417,6 +417,30 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     renderSheet();
   }
 
+  // ---------------- backups (Profile → Settings → Your save) ----------------
+  function backupSave() {
+    persist();
+    const blob = new Blob([S.exportSave(save)], { type: 'application/json' });
+    const a = document.createElement('a'), day = new Date().toISOString().slice(0, 10);
+    a.href = URL.createObjectURL(blob); a.download = `pocket-pals-${String(save.name).replace(/[^\w-]+/g, '') || 'save'}-${day}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    S.log('system', 'Downloaded a backup of the save'); toast('Backup downloaded!');
+  }
+  async function restoreSave(file) {
+    if (!file || PP.Cloud.on) return;
+    let sv;
+    try { sv = S.parseBackup(await file.text()); } catch (e) { return toast(e.message, 'warn'); }
+    const n = (sv.box || []).length;
+    if (!confirm(`Replace this game with the backup of ${sv.name || 'a trainer'} (Lv ${sv.level || 1}, ${n} Pokémon)? Your current progress will be replaced.`)) return;
+    persist();
+    try { localStorage.setItem('pp2.save.before-restore', JSON.stringify(save)); } catch (e) {}   // one step back, just in case
+    save = S.normalizeSave(sv, data);
+    persist(); S.log('system', `Restored a backup (${save.name}, Lv ${save.level})`);
+    location.reload();
+  }
+  document.addEventListener('change', e => { if (e.target && e.target.id === 'restoreFile') restoreSave(e.target.files[0]); });
+
   // ---------------- Pokémon Center ----------------
   // Explore → Wild battles / Dungeons: a card at the top when a team Pokémon is low or fainted. It heals the whole
   // team, then waits (Game settings → Battles) before it can heal again.
@@ -1898,6 +1922,12 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         <div class="row"><span class="row-ic" style="--c:var(--accent)">${I('user')}</span>
           <div class="row-main"><div class="row-title">${esc(PP.Cloud.user.name || 'Google account')}</div><div class="row-sub">${esc(PP.Cloud.user.email)} · progress saved online</div></div>
           <div class="row-side"><button class="btn btn-sm" data-do="sign-out">Sign out</button></div></div>` : ''}
+        <div class="sec-label">Your save</div>
+        <button class="row row-link" data-do="backup-save"><span class="row-ic" style="--c:var(--good)">${I('download')}</span>
+          <div class="row-main"><div class="row-title">Download a backup</div><div class="row-sub">${PP.Cloud.on ? 'Your progress is also saved to your Google account.' : 'Keep a copy of your progress in a file, just in case.'}</div></div>${I('chevron')}</button>
+        ${PP.Cloud.on ? '' : `<label class="row row-link" for="restoreFile"><span class="row-ic" style="--c:var(--accent)">${I('upload')}</span>
+          <div class="row-main"><div class="row-title">Restore a backup</div><div class="row-sub">Replace this game with one from a backup file.</div></div>${I('chevron')}
+          <input type="file" id="restoreFile" accept=".json,application/json" hidden></label>`}
         <div class="sec-label">Start over</div>
         ${resetOpen ? `<form class="reset-box" data-form="reset">
             <p><b>Reset your game?</b> Your Pokémon, items, coins, badges and story progress will be deleted, and your name <b>${esc(save.name)}</b> becomes free for anyone to use. This can’t be undone.</p>
@@ -2311,6 +2341,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     S.releaseName(name);
     if (PP.Cloud.on) await PP.Cloud.releaseName(name);
     save = S.newSave(data);                    // also what gets written when the page closes
+    S.clearBackup();                           // a reset is on purpose: don't bring the old game back
     persist();
     if (PP.Cloud.on && PP.Cloud.flush) await Promise.race([PP.Cloud.flush(), new Promise(r => setTimeout(r, 4000))]);
     location.reload();
@@ -2570,6 +2601,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'home': closeSheet(); break;
       case 'center-heal': centerHeal(); break;
       case 'install': installApp(); break;
+      case 'backup-save': backupSave(); break;
       case 'dun-go': startDungeon(dunOf(id)); break;
       case 'dun-next': if (dun && !dun.over) dunNextFloor(); break;
       case 'dun-home': if (dun && !dun.over) dunEnd('home'); break;
@@ -2707,6 +2739,17 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   requestAnimationFrame(petFrame);
   let ticks = 0;
   setInterval(() => { advance(); update(); idleReact(); if (++ticks % 5 === 0) { persist(); expShareCatchUp(); } }, 1000);
+  // ask the browser to keep the game's storage (the save) even when the device is short on space
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {}); } catch (e) {}
+  // home-screen shortcuts (manifest "shortcuts"): index.html?open=explore opens that screen once the game is ready
+  (function () {
+    const want = new URLSearchParams(location.search).get('open');
+    if (!want) return;
+    try { const u = new URL(location.href); u.searchParams.delete('open'); history.replaceState(null, '', u); } catch (e) {}
+    const OK = { explore: 'explore', pals: 'pals', bag: 'bag', quests: 'quests', profile: 'profile' };
+    if (!OK[want] || !save.tutorialDone || !petSpecies()) return;
+    setTimeout(() => { if (!storyOn() && !sheetKind) openSheet(OK[want]); }, 300);
+  })();
   window.addEventListener('pagehide', persist);
   document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
 });

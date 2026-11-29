@@ -84,6 +84,25 @@ The game fills the window on every screen; there is no phone frame. Layouts (end
 - Checked at 320×568, 360×800, 375×667, 390×844, 412×915, 440×956, 768×1024, 1024×1366, 1366×768 and 1920×1080, in
   portrait and landscape.
 
+## Installing (Add to Home Screen) and offline
+- `manifest.webmanifest`: standalone app, start URL and scope relative to the page (so it works under `/pocketpals/` on
+  GitHub Pages), any orientation, navy theme/background, icons (also used as Android maskable icons; the ball sits inside the
+  safe zone), and three long-press shortcuts (Explore, Pokémon, Bag → `index.html?open=…`). Reopening the app focuses the
+  window that's already open.
+- iPhone / iPad: `apple-touch-icon`, black-translucent status bar, and launch screens for 16 devices (`assets/splash/`).
+  Settings → App shows "Add to Home Screen" instructions in Safari; Android and desktop Chrome get an Install button.
+- Notches, home indicators and browser bars: every fixed bar, panel and overlay keeps clear of them (`--sat/--sab/--sal/--sar`
+  in `css/base.css`; Safari's floating toolbar is handled with `.ios-browser`, the iOS home-screen gap with `--gapfix`).
+  `<html>` gets `.standalone` when the game runs as an installed app.
+- `sw.js`: on install it keeps the page, `offline.html`, the icons and the game code, so the installed game opens offline.
+  Pictures and versioned code come from the device; the page is asked from the site first (3 s, then the saved copy); the
+  sign-in library is kept too. A page that was never saved shows `offline.html`. Old code versions are removed and pictures
+  are capped. Updates: the "new version" bar saves first, then reloads.
+- Save data never lives in the service worker's caches, so updating or clearing it can't touch progress. The save is in
+  localStorage (and online in Firestore), with a backup copy refreshed every 10 minutes that is used automatically if the
+  save is ever damaged. The game asks the browser to keep its storage (`navigator.storage.persist`). Profile → Settings →
+  Your save downloads a backup file and, when playing offline, restores one (the replaced save is kept as a safety copy).
+
 ## Admin dashboard
 - **Overview**: live player stats, needs, quick adjustments (+coins, +gems, fill needs, level up, clear cooldowns, fast time).
 - **Player**: edit the save directly (profile, needs, bag, quest progress) or start a new player.
