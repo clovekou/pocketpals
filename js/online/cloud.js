@@ -9,6 +9,8 @@
 //   saves/{uid}     { json, device, at }     a player's full save; only that player (and admins)
 //   players/{uid}   { name, level, … }       public profile that friends can see
 //   names/{name}    { uid, name }            unique in-game names
+//   edits/{uid}     { id, patch, full, … }   changes an admin made to a player's account; the player's game applies
+//                                            them to its save (even if it was closed at the time) and then deletes this
 window.PP = window.PP || {};
 (function () {
   'use strict';
@@ -203,7 +205,13 @@ window.PP = window.PP || {};
   function hookWrites() {
     const writeSave = S.writeSave, writeData = S.writeData;
     S.writeSave = function (s) { const r = writeSave.call(S, s); scheduleSave(); return r; };
-    S.writeData = function (d) { const n = writeData.call(S, d); if (Cloud.admin) pushData(n).catch(e => console.warn('Game data not uploaded', e)); return n; };
+    // every admin change to the game data goes up to everyone; Cloud.onDataSync(ok, error) tells the admin page how it went
+    S.writeData = function (d) {
+      const n = writeData.call(S, d);
+      if (Cloud.admin) pushData(n).then(() => Cloud.onDataSync && Cloud.onDataSync(true),
+        e => { console.warn('Game data not uploaded', e); if (Cloud.onDataSync) Cloud.onDataSync(false, e); });
+      return n;
+    };
     const flush = () => pushSave(true);
     window.addEventListener('pagehide', flush);
     document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
@@ -255,6 +263,24 @@ window.PP = window.PP || {};
       let theirs = 0; try { theirs = Number(JSON.parse(j).lastTick) || 0; } catch (e) {}
       if (j && j !== localStorage.getItem(KEYS.save) && theirs > (Number(here && here.lastTick) || 0)) { localStorage.setItem(KEYS.save, j); lastPushed = j; S.emit('save'); }   // never older over newer
     }, () => {});
+    if (PAGE === 'game') db.doc('edits/' + uid).onSnapshot(s => {
+      if (s.exists && !s.metadata.hasPendingWrites) applyEdit(s.data());
+    }, () => {});
+  }
+  /** an admin changed this player's account: apply it on top of the save on this device, upload it, then clear it */
+  function applyEdit(e) {
+    const ref = db.doc('edits/' + uid);
+    const clear = () => db.runTransaction(async t => { const d = await t.get(ref); if (d.exists && d.data().id === e.id) t.delete(ref); }).catch(() => {});
+    const here = S.rawSave() || {};
+    if (!e || !e.id || here.adminEdit === e.id) return clear();
+    let patch; try { patch = JSON.parse(e.patch); } catch (err) { return; }
+    if (!patch || typeof patch !== 'object') return;
+    const s = e.full ? patch : Object.assign({}, here, patch);
+    s.adminEdit = e.id;
+    s.lastTick = Number(here.lastTick) || Date.now();
+    localStorage.setItem(KEYS.save, JSON.stringify(s));
+    S.emit('save');
+    pushSave(true).then(clear);
   }
 
   // ---------------- names, account, admin helpers ----------------
@@ -277,6 +303,28 @@ window.PP = window.PP || {};
     try { const ref = db.doc('names/' + nameKey(name)), n = await ref.get(); if (n.exists && n.data().uid === uid) await ref.delete(); } catch (e) { console.warn('Name not released', e); }
   };
   Cloud.signOut = async () => { await pushSave(true); await auth.signOut(); location.reload(); };
+  // ---- an admin looking at and changing other players' accounts ----
+  /** a player's save as the admin should see it: the cloud copy with any edit the player hasn't picked up yet */
+  Cloud.readSave = async u => {
+    const [sv, ed] = await Promise.all([db.doc('saves/' + u).get(), db.doc('edits/' + u).get()]);
+    let save = sv.exists ? JSON.parse(sv.data().json || 'null') : null;
+    const e = ed.exists ? ed.data() : null;
+    if (e && e.id && (!save || save.adminEdit !== e.id)) {
+      try { const p = JSON.parse(e.patch); save = e.full ? p : Object.assign({}, save || {}, p); } catch (err) {}
+    }
+    return { save, pending: !!(e && e.id && (!sv.exists || JSON.parse(sv.data().json || '{}').adminEdit !== e.id)) };
+  };
+  /** send changed parts of a player's save (full = replace the whole save). Edits not yet picked up are combined. */
+  Cloud.sendEdit = (u, patch, full, note) => {
+    const ref = db.doc('edits/' + u);
+    return db.runTransaction(async t => {
+      const d = await t.get(ref), old = d.exists ? d.data() : null;
+      let merged = patch, isFull = !!full;
+      if (old && old.patch && !full) { try { merged = Object.assign(JSON.parse(old.patch), patch); isFull = !!old.full; } catch (e) {} }
+      t.set(ref, { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), patch: JSON.stringify(merged), full: isFull,
+        note: String(note || '').slice(0, 300), by: Cloud.user.email, at: firebase.firestore.FieldValue.serverTimestamp() });
+    });
+  };
   Cloud.getAccess = async () => { const s = await db.doc('config/access').get(); const d = s.exists ? s.data() : {}; return { players: d.players || [], admins: d.admins || [] }; };
   Cloud.setAccess = a => db.doc('config/access').set({ players: a.players, admins: a.admins, at: firebase.firestore.FieldValue.serverTimestamp() });
   Cloud.listPlayers = async () => {

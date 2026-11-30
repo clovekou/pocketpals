@@ -16,13 +16,20 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   const fresh = new WeakSet();        // rows added in this draft (their ID is still editable)
   let logFilter = 'all';
   let cfilter = '';                   // search text in a content list
+  // Admin → Player can edit another player's account (online): view 'player/<uid>'
+  let remote = null;                  // { uid, save, pending } or { uid, err } for the player being edited
+  let roster = null, rosterLoading = false, remoteLoading = '';
+  const C = PP.Cloud || {};
+  const editing = () => view.startsWith('player/') ? view.split('/')[1] : '';
+  // every content or settings change is uploaded to all players: say so, or say it didn't work
+  if (C.on) C.onDataSync = (ok, e) => toast(ok ? 'Live in the game for every player' : `Not sent to players (${(e && (e.code || e.message)) || 'error'}). Save again.`);
 
   document.getElementById('brandMark').innerHTML = I('grid');
 
   // ---------------- navigation ----------------
   function navHTML() {
     const link = (r, icon, label, count) =>
-      `<a href="#${r}" class="nav-link${view === r ? ' on' : ''}">${I(icon)}<span>${esc(label)}</span>${count != null ? `<span class="count">${count}</span>` : ''}</a>`;
+      `<a href="#${r}" class="nav-link${view === r || (r === 'player' && view.startsWith('player/')) ? ' on' : ''}">${I(icon)}<span>${esc(label)}</span>${count != null ? `<span class="count">${count}</span>` : ''}</a>`;
     return `
       <div class="nav-group"><div class="nav-title">Live</div>
         ${link('overview', 'grid', 'Overview')}${link('player', 'user', 'Player')}${link('activity', 'activity', 'Activity')}</div>
@@ -177,8 +184,11 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     },
 
     player() {
-      const sv = S.loadSave(data);
-      const profile = `<div class="form-grid">${SC.save.map(f => fieldHTML(f, sv[f.key])).join('')}</div>
+      const who = editing(), picker = playerPicker(who);
+      if (who && (!remote || remote.uid !== who)) { loadRemote(who); return page('Player', 'Loading this player’s account…', '', picker + '<div class="empty-note">Loading…</div>'); }
+      if (who && remote.err) return page('Player', '', '', picker + `<div class="empty-note">Couldn’t load this player (${esc(remote.err)}).</div>`);
+      const sv = who ? remote.save : S.loadSave(data);
+      const profile = `<div class="form-grid">${saveFields(who).map(f => fieldHTML(f, sv[f.key])).join('')}</div>
         <p class="fh" style="margin-top:12px">Level ${sv.level} needs ${fmt(S.expNeed(sv.level, data))} EXP to go up.</p>`;
       const needs = data.needs.map(n => `<div class="meter" style="--c:${n.color}"><span class="meter-label">${I(n.icon)}${esc(n.label)}</span>
         <input type="range" min="0" max="100" step="1" data-need="${esc(n.id)}" value="${Math.round(sv.needs[n.id])}">
@@ -200,7 +210,8 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
           <td class="r">${total != null ? `<span class="fh">${Math.min(total, q.target)}/${q.target} (total)</span>` : `<input class="inp tnum" type="number" min="0" max="${q.target}" data-qp="${esc(q.id)}" value="${st.progress}"> <span class="fh">/ ${q.target}</span>`}</td>
           <td class="r"><label class="switch" style="display:inline-block"><input type="checkbox" data-qc="${esc(q.id)}" ${st.claimed ? 'checked' : ''}><span></span></label></td></tr>`; }).join('')}</tbody></table>`
         : '<div class="empty-note">No quests exist yet.</div>';
-      return page('Player', 'Edit the save directly. Only the sections you change are written.', '', `
+      return page('Player', who ? `Editing ${playerName(who)}’s account. Only the sections you change are sent to their game.` : 'Edit the save directly. Only the sections you change are written.', '', `
+        ${picker}
         <form data-form="player" onsubmit="return false">
           ${panel('Profile', profile, { sec: 'profile' })}
           ${panel('Needs', needs, { sec: 'needs' })}
@@ -212,7 +223,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         ${panel('', `<div class="action-list">
           <div class="act-row"><div><b>Clear cooldowns</b><small>Every care button and exploring can be used straight away.</small></div>${btn('Clear', 'quick', { attrs: 'data-q="cool"' })}</div>
           <div class="act-row"><div><b>Start a new day of daily quests</b><small>Daily quest progress starts over and a new set is picked (as at the daily reset).</small></div>${btn('New day', 'quick', { attrs: 'data-q="daily"' })}</div>
-          <div class="act-row"><div><b>Start a new player</b><small>Replaces this save with a fresh one, using the current starting values.</small></div>${btn('Reset player', 'reset-player', { cls: 'btn-danger' })}</div>
+          <div class="act-row"><div><b>Start a new player</b><small>Replaces ${who ? 'this player’s' : 'this'} save with a fresh one, using the current starting values.</small></div>${btn('Reset player', 'reset-player', { cls: 'btn-danger' })}</div>
         </div>`, { cls: 'danger', flush: true })}`, true);
     },
 
@@ -396,9 +407,10 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         + panel('Recently joined', joined.length ? `<table class="tbl"><thead><tr><th>Player</th><th>Google account</th><th class="r">Joined</th></tr></thead><tbody>
           ${joined.map(p => `<tr><td>${dot(p)} ${name(p)}</td><td>${esc(p.email || '—')}</td><td class="r">${when(p.joined)}</td></tr>`).join('')}</tbody></table>`
           : '<div class="empty-note">Nobody has joined yet.</div>', { flush: true })
-        + panel(`Players (${players.length})`, players.length ? `<table class="tbl"><thead><tr><th>Player</th><th class="r">Trainer Lv</th><th class="r">Badges</th><th class="r">Caught</th><th class="r">Last played</th></tr></thead><tbody>
+        + panel(`Players (${players.length})`, players.length ? `<table class="tbl"><thead><tr><th>Player</th><th class="r">Trainer Lv</th><th class="r">Badges</th><th class="r">Caught</th><th class="r">Last played</th><th class="r">Account</th></tr></thead><tbody>
           ${played.map(p => `<tr><td>${dot(p)} ${name(p)}</td><td class="r tnum">${p.level || 1}</td><td class="r tnum">${p.badges || 0}</td><td class="r tnum">${p.caught || 0}</td>
-            <td class="r">${online(p) ? '<b style="color:#16a34a">Online now</b>' : when(p.lastActive || p.at)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty-note">Nobody has played online yet.</div>', { flush: true })
+            <td class="r">${online(p) ? '<b style="color:#16a34a">Online now</b>' : when(p.lastActive || p.at)}</td>
+            <td class="r"><a class="btn btn-sm" href="#player/${esc(p.uid)}">View / edit</a></td></tr>`).join('')}</tbody></table>` : '<div class="empty-note">Nobody has played online yet.</div>', { flush: true })
         + panel('Admins', `<div class="form-grid">
           <div class="f"><label class="fl" for="accAdmins">Admins (one email per line)</label>
             <textarea class="inp" id="accAdmins" rows="4" style="height:auto;padding:8px 11px" spellcheck="false">${esc(acc.admins.join('\n'))}</textarea>
@@ -423,6 +435,45 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   function rerenderCollectionParts(key) {
     document.getElementById('clist').innerHTML = listHTML(key);
     document.getElementById('ceditor').innerHTML = editorHTML(key);
+  }
+
+  // ---------------- other players' accounts (online) ----------------
+  /** the profile fields an admin can change; another player's name stays theirs (names are unique online) */
+  const saveFields = who => who ? SC.save.filter(f => f.key !== 'name') : SC.save;
+  const playerName = u => { const p = (roster || []).find(x => x.uid === u); return p && p.name ? p.name : 'this player'; };
+  function playerPicker(who) {
+    if (!C.on || !C.admin) return '';
+    if (!roster) loadRoster();
+    const me = (C.user || {}).uid;
+    const list = (roster || []).filter(p => p.uid !== me).sort((a, b) => String(a.name || '~').localeCompare(String(b.name || '~')));
+    const opt = (v, l) => `<option value="${esc(v)}"${v === who ? ' selected' : ''}>${esc(l)}</option>`;
+    const label = p => `${p.name || '(no name yet)'} · Lv ${p.level || 1}${p.email ? ' · ' + p.email : ''}`;
+    const note = who && remote && remote.uid === who && remote.pending
+      ? 'Changes are waiting for this player: they’re applied the moment their game is open.'
+      : 'Changes to another player reach their game straight away if it’s open, otherwise the next time they play.';
+    return panel('Whose account', `<div class="form-grid"><div class="f wide"><label class="fl" for="whoSel">Player</label>
+        <select class="inp" id="whoSel" data-who>${opt('', 'You (the game on this device)')}${who && !list.some(p => p.uid === who) ? opt(who, 'Player ' + who) : ''}${list.map(p => opt(p.uid, label(p))).join('')}</select>
+        <p class="fh">${roster ? esc(note) : 'Loading the players…'}</p></div></div>
+      <div style="margin-top:12px">${btn('Reload', 'who-reload')}</div>`);
+  }
+  async function loadRoster() {
+    if (rosterLoading) return; rosterLoading = true;
+    try { roster = await C.listPlayers(); } catch (e) { roster = []; toast('Couldn’t load the players (' + (e.code || e.message) + ')'); }
+    rosterLoading = false;
+    if (view.startsWith('player') && !dirty) render();
+  }
+  async function loadRemote(u) {
+    if (remoteLoading === u) return; remoteLoading = u;
+    try { const r = await C.readSave(u); remote = { uid: u, save: S.normalizeSave(r.save, data), pending: r.pending }; }
+    catch (e) { remote = { uid: u, err: e.code || e.message }; }
+    remoteLoading = '';
+    if (view === 'player/' + u && !dirty) render();
+  }
+  /** send parts of a player's save to their game ('full' = replace the whole save) */
+  async function sendTo(u, sv, keys, note) {
+    const patch = keys === 'full' ? sv : Object.fromEntries(keys.map(k => [k, sv[k]]));
+    await C.sendEdit(u, patch, keys === 'full', note);
+    remote = { uid: u, save: keys === 'full' ? sv : Object.assign({}, remote.save, patch), pending: true };
   }
 
   // ---------------- saving ----------------
@@ -467,20 +518,26 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     draft = null; render();
   }
 
-  function savePlayer() {
+  async function savePlayer() {
+    const who = editing(), fields = saveFields(who), keys = new Set();
+    if (who && (!remote || remote.uid !== who || !remote.save)) return;
     const form = main.querySelector('[data-form="player"]');
-    const sv = S.loadSave(data), before = S.clone(sv), notes = [];
+    const sv = who ? S.clone(remote.save) : S.loadSave(data), before = S.clone(sv), notes = [];
     if (touched.has('profile')) {
-      Object.assign(sv, readFields(form, SC.save));
-      SC.save.forEach(f => { if (String(before[f.key]) !== String(sv[f.key])) notes.push(`${f.label} ${short(before[f.key])} → ${short(sv[f.key])}`); });
-      sv.name = String(sv.name || '').trim();
-      if (sv.name && sv.name !== before.name) S.claimName(sv.name, before.name);
+      Object.assign(sv, readFields(form, fields));
+      fields.forEach(f => { keys.add(f.key); if (String(before[f.key]) !== String(sv[f.key])) notes.push(`${f.label} ${short(before[f.key])} → ${short(sv[f.key])}`); });
+      if (!who) {
+        sv.name = String(sv.name || '').trim();
+        if (sv.name && sv.name !== before.name) S.claimName(sv.name, before.name);
+      }
     }
     if (touched.has('needs')) {
+      keys.add('needs');
       form.querySelectorAll('[data-need]').forEach(el => { sv.needs[el.dataset.need] = Number(el.value); });
       notes.push('needs set to ' + data.needs.map(n => `${n.label} ${Math.round(sv.needs[n.id])}`).join(', '));
     }
     if (touched.has('inventory')) {
+      keys.add('inventory');
       form.querySelectorAll('[data-inv]').forEach(el => { sv.inventory[el.dataset.inv] = Math.max(0, Math.round(Number(el.value) || 0)); });
       const add = form.querySelector('[data-addinv]'), addQty = form.querySelector('[data-addqty]');
       if (add && add.value) sv.inventory[add.value] = Math.max(1, Math.round(Number(addQty.value) || 1));
@@ -488,6 +545,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       if (ch.length) notes.push('bag: ' + ch.join(', '));
     }
     if (touched.has('quests')) {
+      keys.add('quests');
       data.quests.forEach(q => {
         const p = form.querySelector(`[data-qp="${CSS.escape(q.id)}"]`), cl = form.querySelector(`[data-qc="${CSS.escape(q.id)}"]`);
         const st = sv.quests[q.id] || { progress: 0, claimed: false };
@@ -496,6 +554,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       notes.push('quest progress updated');
     }
     if (touched.has('story')) {
+      keys.add('story'); keys.add('badges');
       const steps = PP.Story.steps(data), idx = Number(form.querySelector('[data-storypos]').value), now = Date.now();
       sv.story.done = {};
       steps.slice(0, idx).forEach(st => { sv.story.done[st.id] = (before.story.done || {})[st.id] || now; });
@@ -505,6 +564,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       notes.push(`story set to “${idx < steps.length ? steps[idx].title : 'finished'}”, ${Object.keys(sv.badges).length} badge(s)`);
     }
     if (touched.has('box')) {
+      ['box', 'team', 'partner', 'avatar'].forEach(k => keys.add(k));
       const rows = [...form.querySelectorAll('[data-box]')];
       const kept = rows.filter(r => !r.querySelector('[data-bremove]').checked);
       sv.box = kept.map(r => {
@@ -524,14 +584,30 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       const nm = b => (data.pokemon.find(p => p.id === b.species) || {}).name || b.species;
       notes.push('PC box: ' + (sv.box.map(nm).join(', ') || 'empty'));
     }
-    S.writeSave(S.normalizeSave(sv, data));
-    if (notes.length) S.log('admin', 'Player edited: ' + notes.join('; '));
-    toast('Player saved');
+    const out = S.normalizeSave(sv, data);
+    if (who) {
+      if (!keys.size) { toast('Nothing changed'); return; }
+      try { await sendTo(who, out, [...keys], notes.join('; ')); }
+      catch (e) { toast('Couldn’t save: ' + (e.code || e.message)); return; }
+    } else S.writeSave(out);
+    if (notes.length) S.log('admin', `Player edited${who ? ` (${playerName(who)})` : ''}: ` + notes.join('; '));
+    toast(who ? `Sent to ${playerName(who)}’s game` : 'Player saved');
     render();
   }
+  async function resetPlayer() {
+    const who = editing();
+    if (!confirm(`Replace ${who ? playerName(who) + '’s' : 'the player'} save with a brand-new one?`)) return;
+    if (who) {
+      try { await sendTo(who, S.normalizeSave(S.newSave(data), data), 'full', 'reset to a new save'); }
+      catch (e) { return toast('Couldn’t reset: ' + (e.code || e.message)); }
+    } else S.writeSave(S.newSave(data));
+    S.log('admin', `${who ? playerName(who) : 'Player'} reset to a new save`); toast('Player reset'); render();
+  }
 
-  function quick(q) {
-    const sv = S.loadSave(data), s = data.settings;
+  async function quick(q) {
+    const who = q === 'fast' ? '' : editing();
+    if (who && (!remote || remote.uid !== who || !remote.save)) return;
+    const sv = who ? S.clone(remote.save) : S.loadSave(data), s = data.settings;
     let note = '';
     switch (q) {
       case 'coins': sv.coins += 100; note = `+100 ${s.coinName}`; break;
@@ -545,8 +621,11 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         S.log('admin', `Fast time ${data.settings.fastTime ? 'on' : 'off'}`);
         toast(`Fast time ${data.settings.fastTime ? 'on' : 'off'}`); render(); return;
     }
-    S.writeSave(sv);
-    S.log('admin', 'Quick adjustment: ' + note);
+    if (who) {
+      const QK = { coins: ['coins'], gems: ['gems'], fill: ['needs'], level: ['level', 'exp'], cool: ['cooldowns'], daily: ['daily'] };
+      try { await sendTo(who, sv, QK[q], note); } catch (e) { return toast('Couldn’t save: ' + (e.code || e.message)); }
+    } else S.writeSave(sv);
+    S.log('admin', `Quick adjustment${who ? ` (${playerName(who)})` : ''}: ` + note);
     toast(note.charAt(0).toUpperCase() + note.slice(1));
     if (!dirty) render();
   }
@@ -583,6 +662,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   });
   main.addEventListener('change', e => {
     if (e.target.id === 'cfilter') return;
+    if (e.target.matches('[data-who]')) { location.hash = e.target.value ? 'player/' + e.target.value : 'player'; return; }
     if (e.target.id === 'importFile' && e.target.files[0]) { importFile(e.target.files[0]); e.target.value = ''; return; }
     if (e.target.matches('[data-key="id"]') && view.startsWith('content/')) e.target.value = PP.slug(e.target.value);
     onEdit(e);
@@ -663,9 +743,10 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'release-name': if (confirm(`Release the name “${b.dataset.name}” so someone else can use it?`)) { S.releaseName(b.dataset.name); S.log('admin', `Released the name ${b.dataset.name}`); render(); } break;
       case 'export-log': download(`pocket-pals-activity-${stamp()}.json`, { log: S.getLog() }); break;
       case 'clear-log': if (confirm('Clear the whole activity log?')) { S.clearLog(); S.log('admin', 'Activity log cleared'); render(); } break;
-      case 'reset-data': if (confirm('Reset all settings and content to the defaults?')) { S.reset('data'); data = S.loadData(); S.log('admin', 'Content and settings reset to defaults'); toast('Content reset'); render(); } break;
-      case 'reset-player': if (confirm('Replace the player save with a brand-new one?')) { S.writeSave(S.newSave(data)); S.log('admin', 'Player reset to a new save'); toast('Player reset'); render(); } break;
-      case 'reset-all': if (confirm('Reset content, the player save and the activity log? This can’t be undone.')) { S.reset('all'); data = S.loadData(); S.writeSave(S.newSave(data)); S.log('admin', 'Everything reset'); toast('Everything reset'); render(); } break;
+      case 'who-reload': roster = null; remote = null; render(); break;
+      case 'reset-data': if (confirm('Reset all settings and content to the defaults?')) { S.reset('data'); data = S.writeData(S.loadData()); /* also sends it to every player */ S.log('admin', 'Content and settings reset to defaults'); toast('Content reset'); render(); } break;
+      case 'reset-player': resetPlayer(); break;
+      case 'reset-all': if (confirm('Reset content, the player save and the activity log? This can’t be undone.')) { S.reset('all'); data = S.writeData(S.loadData()); S.writeSave(S.newSave(data)); S.log('admin', 'Everything reset'); toast('Everything reset'); render(); } break;
     }
   });
 

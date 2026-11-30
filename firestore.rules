@@ -24,6 +24,8 @@ service cloud.firestore {
     match /config/access { allow read, write: if admin(); }
     // a player's full save: only them (admins can read it for support)
     match /saves/{uid} { allow read: if player() && (me(uid) || admin()); allow write: if player() && me(uid); }
+    // changes an admin made to a player's account: the player's game reads them, applies them to its save, then deletes them
+    match /edits/{uid} { allow read, delete: if admin() || (player() && me(uid)); allow create, update: if admin(); }
     // public profile friends can see
     match /players/{uid} { allow read: if player(); allow write: if player() && me(uid); }
     // private account details (email, when they joined): only that player writes it, only admins read it
