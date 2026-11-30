@@ -86,7 +86,7 @@ window.PP = window.PP || {};
   const DEVICE = Math.random().toString(36).slice(2, 10);   // tells this tab's writes from other devices'
   const SAVE_EVERY = 20000;                                   // at most one cloud save write per 20 s
   const nameKey = n => encodeURIComponent(String(n).trim().toLowerCase());
-  let db, auth, uid, saveTimer = null, lastPushed = '';
+  let db, auth, uid, saveTimer = null, lastPushed = '', wiping = false;   // wiping: an admin removed this player
 
   function signIn() {
     const p = new firebase.auth.GoogleAuthProvider();
@@ -204,7 +204,7 @@ window.PP = window.PP || {};
   // ---------------- keeping the cloud up to date ----------------
   function hookWrites() {
     const writeSave = S.writeSave, writeData = S.writeData;
-    S.writeSave = function (s) { const r = writeSave.call(S, s); scheduleSave(); return r; };
+    S.writeSave = function (s) { if (wiping) return true; const r = writeSave.call(S, s); scheduleSave(); return r; };
     // every admin change to the game data goes up to everyone; Cloud.onDataSync(ok, error) tells the admin page how it went
     S.writeData = function (d) {
       const n = writeData.call(S, d);
@@ -220,7 +220,7 @@ window.PP = window.PP || {};
   function pushSave(now) {
     clearTimeout(saveTimer); saveTimer = null;
     const json = localStorage.getItem(KEYS.save);
-    if (!json || json === lastPushed || !uid) return Promise.resolve();
+    if (wiping || !json || json === lastPushed || !uid) return Promise.resolve();
     lastPushed = json;
     const s = JSON.parse(json), box = Array.isArray(s.box) ? s.box : [];
     const partner = box.find(e => e.uid === s.partner) || box[0];
@@ -271,6 +271,7 @@ window.PP = window.PP || {};
   function applyEdit(e) {
     const ref = db.doc('edits/' + uid);
     const clear = () => db.runTransaction(async t => { const d = await t.get(ref); if (d.exists && d.data().id === e.id) t.delete(ref); }).catch(() => {});
+    if (e && e.wipe) return wipe(e, clear);
     const here = S.rawSave() || {};
     if (!e || !e.id || here.adminEdit === e.id) return clear();
     let patch; try { patch = JSON.parse(e.patch); } catch (err) { return; }
@@ -303,6 +304,31 @@ window.PP = window.PP || {};
     try { const ref = db.doc('names/' + nameKey(name)), n = await ref.get(); if (n.exists && n.data().uid === uid) await ref.delete(); } catch (e) { console.warn('Name not released', e); }
   };
   Cloud.signOut = async () => { await pushSave(true); await auth.signOut(); location.reload(); };
+  /** an admin removed this player: delete what's left of them online and on this device, then start over as a new player */
+  async function wipe(e, clear) {
+    if (wiping) return;
+    if (localStorage.getItem('pp2.wiped') === e.id) return clear();       // already done (only the note was left behind)
+    wiping = true; clearTimeout(saveTimer); saveTimer = null;
+    localStorage.setItem('pp2.wiped', e.id);
+    const s = S.rawSave();
+    await Promise.all([db.doc('saves/' + uid).delete(), db.doc('players/' + uid).delete(),
+      s && s.named && s.name ? Cloud.releaseName(s.name) : null].map(p => Promise.resolve(p).catch(() => {})));
+    [KEYS.save, 'pp2.save.backup'].forEach(k => { try { localStorage.removeItem(k); } catch (err) {} });
+    await clear();
+    location.reload();
+  }
+  /** Admin → Players → Remove: delete the player's save, profile, account and name. Their game (now, or the next
+   *  time it opens) is told to throw away its own copy too, so nothing comes back; signing in again starts over. */
+  Cloud.removePlayer = async u => {
+    const [sv, pl] = await Promise.all([db.doc('saves/' + u).get(), db.doc('players/' + u).get()]);
+    let name = pl.exists ? pl.data().name || '' : '';
+    if (!name && sv.exists) { try { const j = JSON.parse(sv.data().json || '{}'); if (j.named) name = j.name || ''; } catch (e) {} }
+    const batch = db.batch();
+    ['saves/', 'players/', 'accounts/'].forEach(p => batch.delete(db.doc(p + u)));
+    if (name) { const n = await db.doc('names/' + nameKey(name)).get(); if (n.exists && n.data().uid === u) batch.delete(n.ref); }
+    batch.set(db.doc('edits/' + u), { id: 'wipe-' + Date.now().toString(36), wipe: true, patch: '{}', by: Cloud.user.email, at: firebase.firestore.FieldValue.serverTimestamp() });
+    await batch.commit();
+  };
   // ---- an admin looking at and changing other players' accounts ----
   /** a player's save as the admin should see it: the cloud copy with any edit the player hasn't picked up yet */
   Cloud.readSave = async u => {

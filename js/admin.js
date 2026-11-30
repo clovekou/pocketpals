@@ -14,7 +14,6 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   let touched = new Set();            // which sections of the current form were edited
   let draft = null, sel = 0;          // collection editing
   const fresh = new WeakSet();        // rows added in this draft (their ID is still editable)
-  let logFilter = 'all';
   let cfilter = '';                   // search text in a content list
   // Admin → Player can edit another player's account (online): view 'player/<uid>'
   let remote = null;                  // { uid, save, pending } or { uid, err } for the player being edited
@@ -29,17 +28,17 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   // ---------------- navigation ----------------
   function navHTML() {
     const link = (r, icon, label, count) =>
-      `<a href="#${r}" class="nav-link${view === r || (r === 'player' && view.startsWith('player/')) ? ' on' : ''}">${I(icon)}<span>${esc(label)}</span>${count != null ? `<span class="count">${count}</span>` : ''}</a>`;
+      `<a href="#${r}" class="nav-link${view === r || (r === 'players' && view.startsWith('player/')) ? ' on' : ''}">${I(icon)}<span>${esc(label)}</span>${count != null ? `<span class="count">${count}</span>` : ''}</a>`;
     return `
       <div class="nav-group"><div class="nav-title">Live</div>
-        ${link('overview', 'grid', 'Overview')}${link('player', 'user', 'Player')}${link('activity', 'activity', 'Activity')}</div>
+        ${C.on ? link('players', 'users', 'Players', roster ? roster.length : null) : link('player', 'user', 'Player')}${link('overview', 'grid', C.on ? 'My game' : 'Overview')}</div>
       <div class="nav-group"><div class="nav-title">Game settings</div>
         ${SC.settings.map(g => link('settings/' + g.id, g.icon, g.label)).join('')}</div>
       <div class="nav-group"><div class="nav-title">Content</div>
         ${Object.entries(SC.collections).map(([k, c]) => link('content/' + k, c.icon, c.label, data[k].length)).join('')}</div>
-      <div class="nav-group"><div class="nav-title">System</div>${link('check', 'check', 'Content check', (() => { const n = PP.validate(data).filter(x => x.level === 'error').length; return n ? n + ' ✕' : null; })())}${link('data', 'database', 'Data & backup')}${link('online', 'user', 'Online')}</div>`;
+      <div class="nav-group"><div class="nav-title">System</div>${link('check', 'check', 'Content check', (() => { const n = PP.validate(data).filter(x => x.level === 'error').length; return n ? n + ' ✕' : null; })())}${link('online', 'lock', C.on ? 'Admins' : 'Online')}</div>`;
   }
-  function route() { return decodeURIComponent(location.hash.slice(1)) || 'overview'; }
+  function route() { return decodeURIComponent(location.hash.slice(1)) || (C.on ? 'players' : 'overview'); }
   function go() {
     const r = route();
     if (r === view) return;
@@ -141,7 +140,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
           <li>Reload. The game and the admin will ask you to sign in with Google.</li>
         </ol>`));
       setTimeout(loadOnline, 0);
-      return page('Online', `Signed in as ${C.user.email}. Anyone with a Google account can play.`, '', `
+      return page('Admins', `Signed in as ${C.user.email}. Anyone with a Google account can play; the people listed here can also open this dashboard.`, '', `
         <div id="onlineBody"><div class="empty-note">Loading…</div></div>`);
     },
     overview() {
@@ -152,8 +151,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       const bag = Object.values(sv.inventory).reduce((a, b) => a + b, 0);
       const tile = (icon, c, label, value, sub) => `<div class="tile" style="--c:${c}"><div class="tile-label">${I(icon)}${esc(label)}</div>
         <div class="tile-value">${value}</div>${sub ? `<div class="tile-sub">${sub}</div>` : ''}</div>`;
-      const log = S.getLog().slice(0, 8);
-      return page('Overview', `Live view of ${sv.name}'s game. Changes made here reach an open game tab straight away.`, btn('Open game', 'open-game', { icon: 'external' }), `
+      return page(C.on ? 'My game' : 'Overview', `Live view of ${C.on ? 'your own' : sv.name + '’s'} game on this computer. Changes made here reach an open game tab straight away.`, btn('Open game', 'open-game', { icon: 'external' }), `
         <div class="tiles">
           ${(() => { const e = sv.box.find(b => b.uid === sv.partner), p = e && data.pokemon.find(x => x.id === e.species);
             return tile('pokeball', 'var(--bad)', 'Partner', p ? esc(e.nickname || p.name) : '—', p ? `${sv.box.length} in PC box` : 'Not chosen yet'); })()}
@@ -177,67 +175,95 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
             ${btn('Clear cooldowns', 'quick', { attrs: 'data-q="cool"', icon: 'clock' })}
             ${btn(s.fastTime ? 'Turn fast time off' : 'Turn fast time on', 'quick', { attrs: 'data-q="fast"', icon: 'bolt' })}
           </div>`)}
-        </div>
-        <div style="height:18px"></div>
-        ${panel('Recent activity', log.length ? logTable(log) : '<div class="empty-note">Nothing yet. Play the game and everything it does shows up here.</div>',
-          { flush: true, right: '<a class="btn btn-sm" href="#activity">See all</a>' })}`);
+        </div>`);
     },
 
+    // every online player: search, then open one to see and change their account
+    players() {
+      if (!C.on) return VIEWS.player();
+      if (!roster) loadRoster();
+      const all = roster || [], me = (C.user || {}).uid;
+      const live = all.filter(onlineNow).length, week = all.filter(p => Date.now() - ms(p.joined) < 7 * 864e5).length;
+      return page('Players', 'Everyone who plays online. Pick a player to see and change their Pokémon, items and money, or to remove them.',
+        btn('Refresh', 'who-reload', { icon: 'reset' }), `
+        <div class="tiles">
+          <div class="tile" style="--c:var(--accent)"><div class="tile-label">${I('users')}Players</div><div class="tile-value">${roster ? all.length : '…'}</div></div>
+          <div class="tile" style="--c:var(--good)"><div class="tile-label">${I('activity')}Online now</div><div class="tile-value">${roster ? live : '…'}</div></div>
+          <div class="tile" style="--c:var(--gold)"><div class="tile-label">${I('plus')}Joined this week</div><div class="tile-value">${roster ? week : '…'}</div></div>
+        </div>
+        ${panel('', `<div class="psearch"><input class="inp" id="pfilter" type="search" placeholder="Search by name or email…" value="${esc(pfilter)}" autocomplete="off"></div>
+          <table class="tbl ptbl"><thead><tr><th>Player</th><th class="r">Trainer Lv</th><th class="r">Badges</th><th class="r">Caught</th><th class="r">Last played</th><th class="r">Joined</th></tr></thead>
+          <tbody id="ptbody">${roster ? playerRows(all, me) : '<tr><td colspan="6" class="empty-note">Loading the players…</td></tr>'}</tbody></table>`, { flush: true })}`);
+    },
+    // one player's account (online: 'player/<uid>'; offline: the game on this computer)
     player() {
-      const who = editing(), picker = playerPicker(who);
-      if (who && (!remote || remote.uid !== who)) { loadRemote(who); return page('Player', 'Loading this player’s account…', '', picker + '<div class="empty-note">Loading…</div>'); }
-      if (who && remote.err) return page('Player', '', '', picker + `<div class="empty-note">Couldn’t load this player (${esc(remote.err)}).</div>`);
-      const sv = who ? remote.save : S.loadSave(data);
+      const who = editing();
+      if (C.on && C.admin && !who) return VIEWS.players();
+      if (who && !roster) loadRoster();
+      if (who && (!remote || remote.uid !== who)) { loadRemote(who); return page('Loading…', '', backBtn(), '<div class="empty-note">Loading this player’s account…</div>'); }
+      if (who && remote.err) return page('Player', '', backBtn(), `<div class="empty-note">Couldn’t load this player (${esc(remote.err)}).</div>`);
+      const sv = who ? remote.save : S.loadSave(data), s = data.settings;
+      if (!boxDraft) startBox(sv);
+      const info = who ? (roster || []).find(p => p.uid === who) || {} : {};
+      const name = who ? (info.name || (sv.named ? sv.name : '') || 'New player') : sv.name;
+      const head = `<div class="phead">
+          <span class="ppic">${avatarImg(sv)}</span>
+          <div class="phead-main"><h1>${esc(name)}</h1>
+            <p>${[who && info.email ? esc(info.email) : '', `Trainer Lv ${sv.level}`, who ? (onlineNow(info) ? '<b class="ok">Online now</b>' : 'Last played ' + when(info.lastActive || info.at)) : 'The game on this computer'].filter(Boolean).join(' · ')}</p></div>
+          <div class="page-actions">${who ? backBtn() + btn('Reload', 'who-reload', { icon: 'reset' }) : ''}</div></div>
+        ${who && remote.pending ? `<div class="note">${I('clock')}<span>Some changes haven’t reached ${esc(name)}’s game yet. They’re applied the moment the game is open.</span></div>` : ''}
+        <div class="tiles">
+          <div class="tile" style="--c:var(--gold)"><div class="tile-label">${I('coin')}${esc(s.coinName)}</div><div class="tile-value">${fmt(sv.coins)}</div></div>
+          <div class="tile" style="--c:var(--gem)"><div class="tile-label">${I('gem')}${esc(s.gemName)}</div><div class="tile-value">${fmt(sv.gems)}</div></div>
+          <div class="tile" style="--c:var(--bad)"><div class="tile-label">${I('pokeball')}Pokémon</div><div class="tile-value">${sv.box.length}</div><div class="tile-sub">${sv.team.length} in the party</div></div>
+          <div class="tile" style="--c:var(--good)"><div class="tile-label">${I('list')}Pokédex</div><div class="tile-value">${Object.keys(sv.dex.caught).length}</div><div class="tile-sub">caught · ${Object.keys(sv.dex.seen).length} seen</div></div>
+          <div class="tile" style="--c:var(--accent)"><div class="tile-label">${I('star')}Badges</div><div class="tile-value">${Object.keys(sv.badges).length}</div></div>
+        </div>`;
       const profile = `<div class="form-grid">${saveFields(who).map(f => fieldHTML(f, sv[f.key])).join('')}</div>
-        <p class="fh" style="margin-top:12px">Level ${sv.level} needs ${fmt(S.expNeed(sv.level, data))} EXP to go up.</p>`;
+        <p class="fh" style="margin-top:12px">Level ${sv.level} needs ${fmt(S.expNeed(sv.level, data))} EXP to go up.</p>
+        <div class="quick" style="margin-top:14px">
+          ${btn(`+100 ${s.coinName}`, 'quick', { attrs: 'data-q="coins"', icon: 'coin' })}
+          ${btn(`+10 ${s.gemName}`, 'quick', { attrs: 'data-q="gems"', icon: 'gem' })}
+          ${btn('Level up', 'quick', { attrs: 'data-q="level"', icon: 'up' })}
+          ${btn('Fill all needs', 'quick', { attrs: 'data-q="fill"', icon: 'heart' })}</div>`;
       const needs = data.needs.map(n => `<div class="meter" style="--c:${n.color}"><span class="meter-label">${I(n.icon)}${esc(n.label)}</span>
         <input type="range" min="0" max="100" step="1" data-need="${esc(n.id)}" value="${Math.round(sv.needs[n.id])}">
         <span class="meter-val" data-out="${esc(n.id)}">${Math.round(sv.needs[n.id])}</span></div>`).join('');
       const owned = data.items.filter(it => sv.inventory[it.id] > 0);
-      const inv = data.items.length ? `<table class="tbl"><thead><tr><th>Item</th><th>Effect</th><th class="r">Quantity</th></tr></thead><tbody>
-        ${owned.map(it => `<tr><td><b>${esc(it.name)}</b></td><td>${it.effectNeed === 'none' ? '<span class="fh">—</span>' : `${it.effectAmount >= 0 ? '+' : ''}${it.effectAmount} ${esc(it.effectNeed)}`}</td>
-          <td class="r"><input class="inp tnum" type="number" min="0" data-inv="${esc(it.id)}" value="${sv.inventory[it.id]}"></td></tr>`).join('')}
-        ${owned.length ? '' : '<tr><td colspan="3" class="fh">The bag is empty.</td></tr>'}
-        <tr><td colspan="2"><select class="inp" data-addinv style="max-width:320px"><option value="">Add an item…</option>
+      const inv = data.items.length ? `<table class="tbl"><thead><tr><th>Item</th><th class="r">Quantity</th></tr></thead><tbody>
+        ${owned.map(it => `<tr><td><b>${esc(it.name)}</b></td>
+          <td class="r"><input class="inp tnum qty" type="number" min="0" data-inv="${esc(it.id)}" value="${sv.inventory[it.id]}"></td></tr>`).join('')}
+        ${owned.length ? '' : '<tr><td colspan="2" class="fh">The bag is empty.</td></tr>'}
+        <tr class="addrow"><td><select class="inp" data-addinv><option value="">Add an item…</option>
           ${data.items.filter(it => !(sv.inventory[it.id] > 0)).map(it => `<option value="${esc(it.id)}">${esc(it.name)}</option>`).join('')}</select></td>
-          <td class="r"><input class="inp tnum" type="number" min="1" value="1" data-addqty></td></tr>
-        </tbody></table>`
+          <td class="r"><input class="inp tnum qty" type="number" min="1" value="1" data-addqty></td></tr>
+        </tbody></table><p class="fh" style="padding:10px 18px">Set a quantity to 0 to take the item away.</p>`
         : '<div class="empty-note">No items exist yet.</div>';
       const quests = data.quests.length ? `<table class="tbl"><thead><tr><th>Quest</th><th>Goal</th><th class="r">Progress</th><th class="r">Claimed</th></tr></thead><tbody>
         ${data.quests.map(q => { const st = sv.quests[q.id] || { progress: 0, claimed: false }; const total = stateValue(sv, q.goal);
           const today = q.kind !== 'daily' || data.settings.dailyPick === 0 || sv.daily.ids.includes(q.id);
           return `<tr><td><b>${esc(q.title)}</b> <span class="tag">${esc(({ story: 'Story', daily: 'Daily', explore: 'Exploration', achievement: 'Achievement' })[q.kind] || q.kind)}</span>${q.active ? '' : ' <span class="tag">Off</span>'}${q.active && !today ? ' <span class="tag">Not today</span>' : ''}</td><td>${esc(goalLabel(q.goal))}</td>
-          <td class="r">${total != null ? `<span class="fh">${Math.min(total, q.target)}/${q.target} (total)</span>` : `<input class="inp tnum" type="number" min="0" max="${q.target}" data-qp="${esc(q.id)}" value="${st.progress}"> <span class="fh">/ ${q.target}</span>`}</td>
+          <td class="r">${total != null ? `<span class="fh">${Math.min(total, q.target)}/${q.target} (total)</span>` : `<input class="inp tnum qty" type="number" min="0" max="${q.target}" data-qp="${esc(q.id)}" value="${st.progress}"> <span class="fh">/ ${q.target}</span>`}</td>
           <td class="r"><label class="switch" style="display:inline-block"><input type="checkbox" data-qc="${esc(q.id)}" ${st.claimed ? 'checked' : ''}><span></span></label></td></tr>`; }).join('')}</tbody></table>`
         : '<div class="empty-note">No quests exist yet.</div>';
-      return page('Player', who ? `Editing ${playerName(who)}’s account. Only the sections you change are sent to their game.` : 'Edit the save directly. Only the sections you change are written.', '', `
-        ${picker}
+      const who2 = who ? esc(name) + '’s' : 'this';
+      return head + `
         <form data-form="player" onsubmit="return false">
-          ${panel('Profile', profile, { sec: 'profile' })}
-          ${panel('Needs', needs, { sec: 'needs' })}
+          ${panel('Party & PC box', `<div id="boxEd">${boxHTML()}</div>`, { sec: 'box', flush: true, right: `<small>Party: up to ${s.teamMax || 6} · Partner = on the home screen</small>` })}
+          ${panel('Money & trainer', profile, { sec: 'profile' })}
           ${panel('Bag', inv, { sec: 'inventory', flush: true })}
-          ${panel('Story', storyEditHTML(sv), { sec: 'story' })}
-          ${panel('Pokémon (PC box)', boxHTML(sv), { sec: 'box', flush: true, right: '<small>Partner = on the home screen</small>' })}
-          ${panel('Quest progress', quests, { sec: 'quests', flush: true })}
+          ${panel('Story & badges', storyEditHTML(sv), { sec: 'story' })}
+          ${panel('Quests', quests, { sec: 'quests', flush: true })}
+          ${panel('Needs', needs, { sec: 'needs' })}
         </form>
-        ${panel('', `<div class="action-list">
+        ${panel('Danger zone', `<div class="action-list">
           <div class="act-row"><div><b>Clear cooldowns</b><small>Every care button and exploring can be used straight away.</small></div>${btn('Clear', 'quick', { attrs: 'data-q="cool"' })}</div>
-          <div class="act-row"><div><b>Start a new day of daily quests</b><small>Daily quest progress starts over and a new set is picked (as at the daily reset).</small></div>${btn('New day', 'quick', { attrs: 'data-q="daily"' })}</div>
-          <div class="act-row"><div><b>Start a new player</b><small>Replaces ${who ? 'this player’s' : 'this'} save with a fresh one, using the current starting values.</small></div>${btn('Reset player', 'reset-player', { cls: 'btn-danger' })}</div>
-        </div>`, { cls: 'danger', flush: true })}`, true);
-    },
-
-    activity() {
-      const all = S.getLog();
-      const list = logFilter === 'all' ? all : all.filter(e => e.kind === logFilter);
-      const kinds = Object.entries(SC.logKinds).filter(([k]) => all.some(e => e.kind === k));
-      return page('Activity', `Everything the game generated or changed, newest first (keeps up to ${data.settings.logLimit}).`,
-        btn('Export', 'export-log', { icon: 'download' }) + btn('Clear', 'clear-log', { icon: 'trash', cls: 'btn-danger' }), `
-        <div class="chips" style="margin-bottom:14px">
-          <button class="chip${logFilter === 'all' ? ' on' : ''}" data-do="filter" data-k="all">All · ${all.length}</button>
-          ${kinds.map(([k, v]) => `<button class="chip${logFilter === k ? ' on' : ''}" data-do="filter" data-k="${k}">${esc(v.label)} · ${all.filter(e => e.kind === k).length}</button>`).join('')}
-        </div>
-        ${panel('', list.length ? logTable(list.slice(0, 500)) : '<div class="empty-note">No activity yet.</div>', { flush: true })}`);
+          <div class="act-row"><div><b>Start a new day of daily quests</b><small>Daily quest progress starts over and a new set is picked.</small></div>${btn('New day', 'quick', { attrs: 'data-q="daily"' })}</div>
+          <div class="act-row"><div><b>Start over</b><small>Replaces ${who2} save with a fresh one, using the current starting values.</small></div>${btn('Reset player', 'reset-player', { cls: 'btn-danger' })}</div>
+          ${who ? `<div class="act-row"><div><b>Remove from the game</b><small>Deletes ${who2} account, save and name. If they sign in again they start over as a new player.</small></div>${btn('Remove player', 'remove-player', { cls: 'btn-danger', icon: 'trash' })}</div>` : ''}
+        </div>`, { cls: 'danger', flush: true })}
+        <div class="savebar" id="savebar"><span>Unsaved changes</span>
+          <button class="btn" data-do="discard">Discard</button><button class="btn btn-primary" data-do="save">${who ? 'Save to ' + esc(name) + '’s game' : 'Save changes'}</button></div>`;
     },
 
     check() {
@@ -258,24 +284,6 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         ${panel('Encounter table totals', totals ? `<table class="tbl"><thead><tr><th>Table</th><th>Method</th><th class="r">Pokémon</th><th class="r">Total</th></tr></thead><tbody>${totals}</tbody></table>` : '<div class="empty-note">No encounter tables yet.</div>', { flush: true })}`);
     },
 
-    data() {
-      const size = k => { try { return ((localStorage.getItem(S.KEYS[k]) || '').length / 1024).toFixed(1) + ' KB'; } catch (e) { return '—'; } };
-      return page('Data & backup', 'Everything lives in this browser’s local storage. Export a backup before big changes.', '', `
-        ${panel('Backup', `<div class="action-list">
-          <div class="act-row"><div><b>Export everything</b><small>Game data (${size('data')}), player save (${size('save')}) and activity (${size('log')}) as one JSON file.</small></div>${btn('Export', 'export-all', { icon: 'download' })}</div>
-          <div class="act-row"><div><b>Import a backup</b><small>Replaces whatever the file contains: game data, save and/or activity.</small></div>
-            <label class="btn">${I('upload')}Import<input type="file" accept="application/json,.json" id="importFile" hidden></label></div>
-        </div>`, { flush: true })}
-        ${panel('Taken names', (() => { const l = S.takenNames(); return l.length ? `<table class="tbl"><tbody>${l.map(x => `<tr><td><b>${esc(x.name)}</b></td>
-            <td class="time">${esc(new Date(x.at).toLocaleDateString())}</td>
-            <td class="r"><button class="btn btn-sm" data-do="release-name" data-name="${esc(x.name)}">Release</button></td></tr>`).join('')}</tbody></table>`
-          : '<div class="empty-note">No names taken yet.</div>'; })(), { flush: true, right: '<small>In-game names are unique on this device</small>' })}
-        ${panel('Reset', `<div class="action-list">
-          <div class="act-row"><div><b>Reset game content and settings</b><small>Puts every setting and content list back to the built-in defaults. The player save stays.</small></div>${btn('Reset content', 'reset-data', { cls: 'btn-danger' })}</div>
-          <div class="act-row"><div><b>Reset player</b><small>Starts a fresh save.</small></div>${btn('Reset player', 'reset-player', { cls: 'btn-danger' })}</div>
-          <div class="act-row"><div><b>Reset everything</b><small>Content, save and activity log.</small></div>${btn('Reset all', 'reset-all', { cls: 'btn-danger' })}</div>
-        </div>`, { cls: 'danger', flush: true })}`);
-    },
   };
 
   function settingsView(id) {
@@ -343,25 +351,137 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       <div class="f wide"><span class="fl">Badges</span><div class="multi">${data.badges.map(b => `<label class="multi-opt${sv.badges[b.id] ? ' on' : ''}"><input type="checkbox" data-badge="${PP.esc(b.id)}" ${sv.badges[b.id] ? 'checked' : ''}><span>${PP.esc(b.name)}</span></label>`).join('')}</div></div>
     </div>`;
   }
-  // PC box editor on Admin → Player: species, nickname, partner, remove; plus "add" and the profile icon
-  function boxHTML(sv) {
-    const opts = sel => data.pokemon.map(p => `<option value="${esc(p.id)}"${p.id === sel ? ' selected' : ''}>#${String(p.dex).padStart(3, '0')} ${esc(p.name)}</option>`).join('');
-    const owned = [...new Set(sv.box.map(b => b.species))];
-    return `<table class="tbl"><thead><tr><th>Pokémon</th><th>Nickname</th><th class="r">Level</th><th class="r">Team</th><th class="r">Partner</th><th class="r">Remove</th></tr></thead><tbody>
-      ${sv.box.map(b => `<tr data-box="${esc(b.uid)}">
-        <td><select class="inp" data-bspecies style="max-width:220px">${opts(b.species)}</select></td>
-        <td><input class="inp" data-bnick maxlength="16" value="${esc(b.nickname)}" placeholder="—"></td>
-        <td class="r"><input class="inp tnum" type="number" min="1" max="100" data-blevel value="${b.level}" style="max-width:70px"></td>
-        <td class="r"><input type="checkbox" data-bteam ${sv.team.includes(b.uid) ? 'checked' : ''}></td>
-        <td class="r"><input type="radio" name="bpartner" value="${esc(b.uid)}" ${b.uid === sv.partner ? 'checked' : ''}></td>
-        <td class="r"><input type="checkbox" data-bremove></td></tr>`).join('')}
-      ${sv.box.length ? '' : '<tr><td colspan="6" class="fh">Empty: the player will be asked to choose a starter.</td></tr>'}
-      <tr><td colspan="6"><select class="inp" data-badd style="max-width:320px"><option value="">Add a Pokémon to the box…</option>${opts('')}</select></td></tr>
-      <tr><td colspan="4"><b>Profile icon</b></td><td colspan="2" class="r"><select class="inp" data-bavatar style="max-width:220px">
-        <option value="">Same as the partner</option>
-        ${owned.map(id => { const p = data.pokemon.find(x => x.id === id); return p ? `<option value="${esc(id)}"${id === sv.avatar ? ' selected' : ''}>${esc(p.name)}</option>` : ''; }).join('')}
-      </select></td></tr></tbody></table>`;
+  // ---------------- Party & PC box editor ----------------
+  // Works on a copy (boxDraft) until "Save"; every click marks the section changed.
+  let boxDraft = null, boxSel = '';
+  const speciesOf = id => data.pokemon.find(p => p.id === id) || {};
+  const portraitOf = id => { const p = speciesOf(id); try { return p.folder && PP.Sprite && PP.Sprite.portrait(p.folder) || ''; } catch (e) { return ''; } };
+  const monImg = (id, shiny) => { const src = portraitOf(id); return src ? `<img src="${esc(src)}" alt="" loading="lazy"${shiny ? ' class="shiny"' : ''}>` : I('pokeball'); };
+  function avatarImg(sv) { const e = sv.box.find(b => b.uid === sv.partner); const id = sv.avatar || (e && e.species); return id ? monImg(id) : I('user'); }
+  function startBox(sv) {
+    boxDraft = { box: S.clone(sv.box), team: sv.team.slice(), partner: sv.partner, avatar: sv.avatar };
+    if (!boxDraft.box.some(b => b.uid === boxSel)) boxSel = boxDraft.team[0] || (boxDraft.box[0] || {}).uid || '';
   }
+  function monCard(e) {
+    const p = speciesOf(e.species);
+    return `<button type="button" class="mon${e.uid === boxSel ? ' on' : ''}" data-do="mon-pick" data-id="${esc(e.uid)}">
+      <span class="mon-pic">${monImg(e.species, e.shiny)}</span>
+      <b>${esc(e.nickname || p.name || e.species)}</b><small>Lv ${e.level}${e.nickname ? ' · ' + esc(p.name || '') : ''}</small>
+      ${e.uid === boxDraft.partner ? '<span class="mon-tag">Partner</span>' : ''}${e.shiny ? '<span class="mon-shiny" title="Shiny">✦</span>' : ''}</button>`;
+  }
+  function boxHTML() {
+    const d = boxDraft, max = data.settings.teamMax || 6;
+    const team = d.team.map(u => d.box.find(b => b.uid === u)).filter(Boolean), pc = d.box.filter(b => !d.team.includes(b.uid));
+    const sel = d.box.find(b => b.uid === boxSel);
+    const spOpts = cur => data.pokemon.map(p => `<option value="${esc(p.id)}"${p.id === cur ? ' selected' : ''}>#${String(p.dex).padStart(3, '0')} ${esc(p.name)}</option>`).join('');
+    const empty = n => Array.from({ length: n }, () => '<span class="mon slot"></span>').join('');
+    let editor = '<div class="mon-edit empty-note">Pick a Pokémon to change it.</div>';
+    if (sel) {
+      const p = speciesOf(sel.species), inTeam = d.team.includes(sel.uid), ti = d.team.indexOf(sel.uid);
+      editor = `<div class="mon-edit">
+        <div class="mon-edit-head"><span class="mon-pic lg">${monImg(sel.species, sel.shiny)}</span>
+          <div><h3>${esc(sel.nickname || p.name || sel.species)}</h3><p class="fh">${inTeam ? `Party · slot ${ti + 1}` : 'PC box'}${sel.uid === d.partner ? ' · partner on the home screen' : ''}</p></div></div>
+        <div class="form-grid mon-form">
+          <div class="f"><label class="fl" for="mSpecies">Pokémon</label><select class="inp" id="mSpecies" data-mf="species">${spOpts(sel.species)}</select></div>
+          <div class="f"><label class="fl" for="mNick">Nickname</label><input class="inp" id="mNick" data-mf="nickname" maxlength="16" value="${esc(sel.nickname)}" placeholder="${esc(p.name || '')}"></div>
+          <div class="f"><label class="fl" for="mLevel">Level</label><input class="inp tnum" id="mLevel" type="number" min="1" max="100" data-mf="level" value="${sel.level}"></div>
+          <div class="f"><label class="fl" for="mHeld">Held item</label><select class="inp" id="mHeld" data-mf="held"><option value="">Nothing</option>${data.items.map(it => `<option value="${esc(it.id)}"${it.id === sel.held ? ' selected' : ''}>${esc(it.name)}</option>`).join('')}</select></div>
+          <div class="f"><div class="f-row"><label class="fl" for="mShiny">Shiny</label><label class="switch"><input type="checkbox" id="mShiny" data-mf="shiny" ${sel.shiny ? 'checked' : ''}><span></span></label></div></div>
+        </div>
+        <div class="mon-actions">
+          ${inTeam ? btn('Move to PC box', 'mon-move', { icon: 'box' }) : btn('Add to party', 'mon-move', { icon: 'users', attrs: d.team.length >= max ? 'disabled title="The party is full"' : '' })}
+          ${inTeam ? btn('', 'mon-order', { cls: 'icon-only', icon: 'up', attrs: `data-dir="-1"${ti === 0 ? ' disabled' : ''}`, title: 'Earlier in the party' }) + btn('', 'mon-order', { cls: 'icon-only', icon: 'down', attrs: `data-dir="1"${ti === d.team.length - 1 ? ' disabled' : ''}`, title: 'Later in the party' }) : ''}
+          ${sel.uid === d.partner ? '' : btn('Make partner', 'mon-partner', { icon: 'heart' })}
+          ${btn('Remove', 'mon-remove', { cls: 'btn-danger', icon: 'trash' })}
+        </div></div>`;
+    }
+    const owned = [...new Set(d.box.map(b => b.species))];
+    return `<div class="pc">
+        <div class="pc-main">
+          <div class="pc-label">Party <span>${team.length}/${max}</span></div>
+          <div class="mon-grid">${team.map(monCard).join('')}${empty(Math.max(0, max - team.length))}</div>
+          <div class="pc-label">PC box <span>${pc.length}</span></div>
+          <div class="mon-grid">${pc.length ? pc.map(monCard).join('') : '<p class="fh">Nothing in the PC box.</p>'}</div>
+          <div class="pc-label">Add a Pokémon</div>
+          <div class="mon-add">
+            <select class="inp" id="mAddSp"><option value="">Choose a Pokémon…</option>${spOpts('')}</select>
+            <input class="inp tnum" id="mAddLv" type="number" min="1" max="100" value="${data.settings.starterLevel || 5}" title="Level" aria-label="Level">
+            ${btn('Add', 'mon-add', { cls: 'btn-primary', icon: 'plus' })}
+          </div>
+          <p class="fh" style="margin-top:6px">Goes into the party if there’s room, otherwise the PC box.</p>
+          <div class="pc-label">Profile icon</div>
+          <select class="inp" data-bavatar style="max-width:280px"><option value="">Same as the partner</option>
+            ${owned.map(id => { const p = speciesOf(id); return p.id ? `<option value="${esc(id)}"${id === d.avatar ? ' selected' : ''}>${esc(p.name)}</option>` : ''; }).join('')}</select>
+        </div>
+        ${editor}
+      </div>`;
+  }
+  function rerenderBox() { const el = document.getElementById('boxEd'); if (el) el.innerHTML = boxHTML(); }
+  function boxChanged() { touched.add('box'); setDirty(true); rerenderBox(); }
+  function boxAction(act, b) {
+    const d = boxDraft; if (!d) return;
+    const max = data.settings.teamMax || 6, sel = d.box.find(x => x.uid === boxSel);
+    if (act === 'mon-pick') { boxSel = b.dataset.id; return rerenderBox(); }
+    if (act === 'mon-add') {
+      const sp = document.getElementById('mAddSp').value; if (!sp) return toast('Choose a Pokémon first');
+      const level = Math.max(1, Math.min(100, Math.round(Number(document.getElementById('mAddLv').value) || 5)));
+      const e = { uid: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), species: sp, nickname: '', since: Date.now(), level,
+        exp: S.expForLevel(speciesOf(sp).growth, level), caughtAt: 'Admin', friendship: 70, held: '', hp: null };
+      d.box.push(e); if (d.team.length < max) d.team.push(e.uid);
+      if (!d.partner) d.partner = e.uid;
+      boxSel = e.uid; toast(`${speciesOf(sp).name || sp} added to the ${d.team.includes(e.uid) ? 'party' : 'PC box'}`);
+      return boxChanged();
+    }
+    if (!sel) return;
+    if (act === 'mon-move') {
+      if (d.team.includes(sel.uid)) d.team = d.team.filter(u => u !== sel.uid);
+      else if (d.team.length < max) d.team.push(sel.uid);
+    }
+    if (act === 'mon-order') {
+      const i = d.team.indexOf(sel.uid), j = i + Number(b.dataset.dir);
+      if (i < 0 || j < 0 || j >= d.team.length) return;
+      [d.team[i], d.team[j]] = [d.team[j], d.team[i]];
+    }
+    if (act === 'mon-partner') d.partner = sel.uid;
+    if (act === 'mon-remove') {
+      if (!confirm(`Remove ${sel.nickname || speciesOf(sel.species).name || 'this Pokémon'}? It will be gone from the player’s game.`)) return;
+      d.box = d.box.filter(x => x.uid !== sel.uid); d.team = d.team.filter(u => u !== sel.uid);
+      if (d.partner === sel.uid) d.partner = d.team[0] || (d.box[0] || {}).uid || '';
+      if (d.avatar === sel.species && !d.box.some(x => x.species === sel.species)) d.avatar = '';
+      boxSel = d.team[0] || (d.box[0] || {}).uid || '';
+    }
+    boxChanged();
+  }
+  /** a field of the picked Pokémon changed */
+  function monField(t) {
+    const sel = boxDraft && boxDraft.box.find(x => x.uid === boxSel); if (!sel) return;
+    const k = t.dataset.mf;
+    if (k === 'shiny') { if (t.checked) sel.shiny = true; else delete sel.shiny; }
+    else if (k === 'level') { sel.level = Math.max(1, Math.min(100, Math.round(Number(t.value) || 1))); sel.exp = S.expForLevel(speciesOf(sel.species).growth, sel.level); sel.hp = null; }
+    else if (k === 'species') { sel.species = t.value; sel.exp = S.expForLevel(speciesOf(sel.species).growth, sel.level); sel.hp = null; delete sel.stopEvo; }
+    else if (k === 'nickname') sel.nickname = t.value.trim().slice(0, 16);
+    else if (k === 'held') sel.held = t.value;
+    rerenderBox();
+  }
+
+  // ---------------- players list ----------------
+  let pfilter = '';
+  const ms = v => v && typeof v.toMillis === 'function' ? v.toMillis() : v && v.seconds ? v.seconds * 1000 : Number(v) || 0;
+  const onlineNow = p => !!(p && p.online && Date.now() - ms(p.lastActive) < 3 * 60 * 1000);
+  const when = v => ms(v) ? esc(ago(ms(v))) : '—';
+  const backBtn = () => '<a class="btn" href="#players">← All players</a>';
+  function playerRows(all, me) {
+    const q = pfilter.trim().toLowerCase();
+    const list = all.filter(p => !q || String(p.name || '').toLowerCase().includes(q) || String(p.email || '').toLowerCase().includes(q))
+      .sort((a, b) => (onlineNow(b) - onlineNow(a)) || ms(b.lastActive || b.at) - ms(a.lastActive || a.at));
+    if (!list.length) return `<tr><td colspan="6" class="empty-note">${all.length ? 'Nobody matches “' + esc(pfilter) + '”.' : 'Nobody has played online yet.'}</td></tr>`;
+    return list.map(p => `<tr class="prow" data-href="#player/${esc(p.uid)}">
+      <td><a class="plink" href="#player/${esc(p.uid)}"><span class="ppic sm">${p.avatar ? monImg(p.avatar) : I('user')}<i class="odot${onlineNow(p) ? ' on' : ''}"></i></span>
+        <span><b>${esc(p.name || '(choosing a name)')}${p.uid === me ? ' <span class="tag">You</span>' : ''}</b><small>${esc(p.email || '')}</small></span></a></td>
+      <td class="r tnum">${p.level || 1}</td><td class="r tnum">${p.badges || 0}</td><td class="r tnum">${p.caught || 0}</td>
+      <td class="r">${onlineNow(p) ? '<b class="ok">Online now</b>' : when(p.lastActive || p.at)}</td><td class="r">${when(p.joined)}</td></tr>`).join('');
+  }
+
   // same as the game's "total" quest goals (js/game.js STATE_GOALS)
   function stateValue(sv, g) {
     const n = o => Object.keys(o || {}).length;
@@ -372,13 +492,6 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     return null;
   }
   function goalLabel(g) { const o = S.options('goals', data).find(x => x[0] === g); return o ? o[1] : g; }
-  function logTable(list) {
-    return `<table class="tbl"><tbody>${list.map(e => {
-      const k = SC.logKinds[e.kind] || SC.logKinds.system;
-      return `<tr><td class="time" title="${esc(new Date(e.t).toLocaleString())}">${esc(ago(e.t))}</td>
-        <td style="width:1%"><span class="tag" style="--c:${k.color}">${esc(k.label)}</span></td><td>${esc(e.text)}</td></tr>`;
-    }).join('')}</tbody></table>`;
-  }
   function ago(t) {
     const s = Math.round((Date.now() - t) / 1000);
     if (s < 45) return 'just now';
@@ -391,26 +504,8 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   async function loadOnline() {
     const el = document.getElementById('onlineBody'); if (!el) return;
     try {
-      const [acc, players] = await Promise.all([PP.Cloud.getAccess(), PP.Cloud.listPlayers()]);
-      const t = v => v && typeof v.toMillis === 'function' ? v.toMillis() : v && v.seconds ? v.seconds * 1000 : 0;
-      const online = p => p.online && Date.now() - t(p.lastActive) < 3 * 60 * 1000;
-      const when = v => t(v) ? esc(ago(t(v))) : '—';
-      const dot = p => `<span class="odot${online(p) ? ' on' : ''}" title="${online(p) ? 'Online' : 'Offline'}"></span>`;
-      const joined = players.slice().sort((a, b) => t(b.joined) - t(a.joined)).slice(0, 10);
-      const played = players.slice().sort((a, b) => (online(b) - online(a)) || t(b.lastActive) - t(a.lastActive));
-      const name = p => `<b>${esc(p.name || '(choosing a name)')}</b>`;
-      el.innerHTML = `<div class="tiles" style="margin-bottom:18px">
-          <div class="tile"><small>Players</small><b>${players.length}</b></div>
-          <div class="tile"><small>Online now</small><b>${players.filter(online).length}</b></div>
-          <div class="tile"><small>Joined this week</small><b>${players.filter(p => Date.now() - t(p.joined) < 7 * 864e5).length}</b></div>
-        </div>`
-        + panel('Recently joined', joined.length ? `<table class="tbl"><thead><tr><th>Player</th><th>Google account</th><th class="r">Joined</th></tr></thead><tbody>
-          ${joined.map(p => `<tr><td>${dot(p)} ${name(p)}</td><td>${esc(p.email || '—')}</td><td class="r">${when(p.joined)}</td></tr>`).join('')}</tbody></table>`
-          : '<div class="empty-note">Nobody has joined yet.</div>', { flush: true })
-        + panel(`Players (${players.length})`, players.length ? `<table class="tbl"><thead><tr><th>Player</th><th class="r">Trainer Lv</th><th class="r">Badges</th><th class="r">Caught</th><th class="r">Last played</th><th class="r">Account</th></tr></thead><tbody>
-          ${played.map(p => `<tr><td>${dot(p)} ${name(p)}</td><td class="r tnum">${p.level || 1}</td><td class="r tnum">${p.badges || 0}</td><td class="r tnum">${p.caught || 0}</td>
-            <td class="r">${online(p) ? '<b style="color:#16a34a">Online now</b>' : when(p.lastActive || p.at)}</td>
-            <td class="r"><a class="btn btn-sm" href="#player/${esc(p.uid)}">View / edit</a></td></tr>`).join('')}</tbody></table>` : '<div class="empty-note">Nobody has played online yet.</div>', { flush: true })
+      const acc = await PP.Cloud.getAccess();
+      el.innerHTML = ''
         + panel('Admins', `<div class="form-grid">
           <div class="f"><label class="fl" for="accAdmins">Admins (one email per line)</label>
             <textarea class="inp" id="accAdmins" rows="4" style="height:auto;padding:8px 11px" spellcheck="false">${esc(acc.admins.join('\n'))}</textarea>
@@ -425,6 +520,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     catch (e) { toast('Couldn’t save: ' + (e.code || e.message)); }
   }
   function render() {
+    boxDraft = null;
     document.getElementById('sideNav').innerHTML = navHTML();
     const [kind, arg] = view.split('/');
     main.innerHTML = kind === 'settings' ? settingsView(arg) : kind === 'content' ? collectionView(arg) : (VIEWS[kind] || notFound)();
@@ -441,26 +537,23 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   /** the profile fields an admin can change; another player's name stays theirs (names are unique online) */
   const saveFields = who => who ? SC.save.filter(f => f.key !== 'name') : SC.save;
   const playerName = u => { const p = (roster || []).find(x => x.uid === u); return p && p.name ? p.name : 'this player'; };
-  function playerPicker(who) {
-    if (!C.on || !C.admin) return '';
-    if (!roster) loadRoster();
-    const me = (C.user || {}).uid;
-    const list = (roster || []).filter(p => p.uid !== me).sort((a, b) => String(a.name || '~').localeCompare(String(b.name || '~')));
-    const opt = (v, l) => `<option value="${esc(v)}"${v === who ? ' selected' : ''}>${esc(l)}</option>`;
-    const label = p => `${p.name || '(no name yet)'} · Lv ${p.level || 1}${p.email ? ' · ' + p.email : ''}`;
-    const note = who && remote && remote.uid === who && remote.pending
-      ? 'Changes are waiting for this player: they’re applied the moment their game is open.'
-      : 'Changes to another player reach their game straight away if it’s open, otherwise the next time they play.';
-    return panel('Whose account', `<div class="form-grid"><div class="f wide"><label class="fl" for="whoSel">Player</label>
-        <select class="inp" id="whoSel" data-who>${opt('', 'You (the game on this device)')}${who && !list.some(p => p.uid === who) ? opt(who, 'Player ' + who) : ''}${list.map(p => opt(p.uid, label(p))).join('')}</select>
-        <p class="fh">${roster ? esc(note) : 'Loading the players…'}</p></div></div>
-      <div style="margin-top:12px">${btn('Reload', 'who-reload')}</div>`);
-  }
   async function loadRoster() {
     if (rosterLoading) return; rosterLoading = true;
     try { roster = await C.listPlayers(); } catch (e) { roster = []; toast('Couldn’t load the players (' + (e.code || e.message) + ')'); }
     rosterLoading = false;
-    if (view.startsWith('player') && !dirty) render();
+    if ((view === 'players' || view.startsWith('player/')) && !dirty) render();
+    else document.getElementById('sideNav').innerHTML = navHTML();
+  }
+  async function removePlayer() {
+    const who = editing(), name = playerName(who);
+    if (!who || !confirm(`Remove ${name} from the game?
+
+Their Pokémon, items, money and progress are deleted. If they sign in again they start over as a new player. This can’t be undone.`)) return;
+    try { await C.removePlayer(who); }
+    catch (e) { return toast('Couldn’t remove: ' + (e.code || e.message)); }
+    toast(`${name} was removed`);
+    roster = (roster || []).filter(p => p.uid !== who); remote = null; setDirty(false);
+    location.hash = 'players';
   }
   async function loadRemote(u) {
     if (remoteLoading === u) return; remoteLoading = u;
@@ -563,26 +656,16 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       form.querySelectorAll('[data-badge]').forEach(el => { if (el.checked) sv.badges[el.dataset.badge] = (before.badges || {})[el.dataset.badge] || now; });
       notes.push(`story set to “${idx < steps.length ? steps[idx].title : 'finished'}”, ${Object.keys(sv.badges).length} badge(s)`);
     }
-    if (touched.has('box')) {
+    if (touched.has('box') && boxDraft) {
       ['box', 'team', 'partner', 'avatar'].forEach(k => keys.add(k));
-      const rows = [...form.querySelectorAll('[data-box]')];
-      const kept = rows.filter(r => !r.querySelector('[data-bremove]').checked);
-      sv.box = kept.map(r => {
-        const old = before.box.find(b => b.uid === r.dataset.box) || {};
-        const species = r.querySelector('[data-bspecies]').value, sp = data.pokemon.find(p => p.id === species) || {};
-        const level = Math.max(1, Math.min(100, Math.round(Number(r.querySelector('[data-blevel]').value) || 1)));
-        const exp = old.species === species && old.level === level ? old.exp : S.expForLevel(sp.growth, level);
-        return { uid: r.dataset.box, species, nickname: r.querySelector('[data-bnick]').value.trim(), since: old.since || Date.now(), level, exp, caughtAt: old.caughtAt || 'Admin' };
-      });
-      const add = form.querySelector('[data-badd]');
-      if (add && add.value) sv.box.push({ uid: 'p' + Date.now().toString(36), species: add.value, nickname: '', since: Date.now(), level: 5, exp: S.expForLevel((data.pokemon.find(p => p.id === add.value) || {}).growth, 5), caughtAt: 'Admin' });
-      sv.team = kept.filter(r => r.querySelector('[data-bteam]').checked).map(r => r.dataset.box).slice(0, data.settings.teamMax);
-      if (add && add.value && sv.team.length < data.settings.teamMax) sv.team.push(sv.box[sv.box.length - 1].uid);
-      const pr = form.querySelector('input[name="bpartner"]:checked');
-      sv.partner = pr && sv.box.some(b => b.uid === pr.value) ? pr.value : (sv.box[0] || {}).uid || '';
-      sv.avatar = (form.querySelector('[data-bavatar]') || {}).value || '';
+      const d = boxDraft;
+      sv.box = d.box.map(e => Object.assign({}, e, { nickname: String(e.nickname || '').trim() }));
+      sv.team = d.team.filter(u => sv.box.some(b => b.uid === u)).slice(0, data.settings.teamMax || 6);
+      sv.partner = sv.box.some(b => b.uid === d.partner) ? d.partner : sv.team[0] || (sv.box[0] || {}).uid || '';
+      const av = form.querySelector('[data-bavatar]');
+      sv.avatar = av ? av.value : d.avatar;
       const nm = b => (data.pokemon.find(p => p.id === b.species) || {}).name || b.species;
-      notes.push('PC box: ' + (sv.box.map(nm).join(', ') || 'empty'));
+      notes.push('party: ' + (sv.team.map(u => nm(sv.box.find(b => b.uid === u))).join(', ') || 'empty') + `; ${sv.box.length} Pokémon in total`);
     }
     const out = S.normalizeSave(sv, data);
     if (who) {
@@ -630,46 +713,22 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (!dirty) render();
   }
 
-  // ---------------- file helpers ----------------
-  function download(name, obj) {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' }));
-    const a = Object.assign(document.createElement('a'), { href: url, download: name });
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-  const stamp = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
-  function importFile(file) {
-    const rd = new FileReader();
-    rd.onload = () => {
-      let j;
-      try { j = JSON.parse(rd.result); } catch (e) { return alert('That file isn’t valid JSON.'); }
-      const has = ['data', 'save', 'log'].filter(k => j && j[k] != null);
-      if (!has.length) return alert('No Pocket Pals data found in that file (expected "data", "save" and/or "log").');
-      if (!confirm(`Replace ${has.join(', ')} with the contents of “${file.name}”?`)) return;
-      if (j.data) data = S.writeData(j.data);
-      if (j.save) S.writeSave(S.normalizeSave(j.save, data));
-      if (j.log) S.writeLog(j.log);
-      S.log('admin', `Imported ${has.join(', ')} from ${file.name}`);
-      toast('Imported'); render();
-    };
-    rd.readAsText(file);
-  }
-
   // ---------------- events ----------------
   main.addEventListener('input', e => {
     if (e.target.id === 'cfilter') { cfilter = e.target.value; document.getElementById('clist').innerHTML = listHTML(view.split('/')[1]); return; }
+    if (e.target.id === 'pfilter') { pfilter = e.target.value; document.getElementById('ptbody').innerHTML = playerRows(roster || [], (C.user || {}).uid); return; }
+    if (e.target.id === 'mAddSp' || e.target.id === 'mAddLv') return;
     onEdit(e);
   });
   main.addEventListener('change', e => {
     if (e.target.id === 'cfilter') return;
-    if (e.target.matches('[data-who]')) { location.hash = e.target.value ? 'player/' + e.target.value : 'player'; return; }
-    if (e.target.id === 'importFile' && e.target.files[0]) { importFile(e.target.files[0]); e.target.value = ''; return; }
+    if (e.target.id === 'pfilter' || e.target.id === 'mAddSp' || e.target.id === 'mAddLv') return;
+    if (e.target.dataset.mf) { monField(e.target); touched.add('box'); setDirty(true); return; }
     if (e.target.matches('[data-key="id"]') && view.startsWith('content/')) e.target.value = PP.slug(e.target.value);
     onEdit(e);
   });
   function onEdit(e) {
     const t = e.target;
-    if (t.id === 'importFile') return;
     const sec = t.closest('[data-sec]');
     if (!sec && !t.closest('[data-form="settings"]')) return;
     if (sec) touched.add(sec.dataset.sec);
@@ -692,7 +751,10 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   }
 
   main.addEventListener('click', e => {
+    const row = e.target.closest('.prow');
+    if (row && !e.target.closest('a, button')) { location.hash = row.dataset.href.slice(1); return; }
     const b = e.target.closest('[data-do]'); if (!b) return;
+    if (b.dataset.do.startsWith('mon-')) { e.preventDefault(); return boxAction(b.dataset.do, b); }
     const key = view.split('/')[1], c = SC.collections[key];
     switch (b.dataset.do) {
       case 'save': saveCurrent(); break;
@@ -701,7 +763,6 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'recheck': render(); toast('Checked'); break;
       case 'quick': quick(b.dataset.q); break;
       case 'access-save': saveAccess(); break;
-      case 'filter': logFilter = b.dataset.k; render(); break;
       case 'defaults': {
         const g = SC.settings.find(x => x.id === key);
         g.fields.forEach(f => {
@@ -739,14 +800,9 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         if (!confirm(`Replace the ${c.label.toLowerCase()} list with the built-in defaults? (Nothing is saved until you press Save.)`)) break;
         draft = S.clone(c.rows); sel = 0; rerenderCollectionParts(key); setDirty(true); break;
       // data
-      case 'export-all': download(`pocket-pals-backup-${stamp()}.json`, { app: 'pocket-pals', version: SC.version, exportedAt: new Date().toISOString(), data, save: S.loadSave(data), log: S.getLog() }); break;
-      case 'release-name': if (confirm(`Release the name “${b.dataset.name}” so someone else can use it?`)) { S.releaseName(b.dataset.name); S.log('admin', `Released the name ${b.dataset.name}`); render(); } break;
-      case 'export-log': download(`pocket-pals-activity-${stamp()}.json`, { log: S.getLog() }); break;
-      case 'clear-log': if (confirm('Clear the whole activity log?')) { S.clearLog(); S.log('admin', 'Activity log cleared'); render(); } break;
       case 'who-reload': roster = null; remote = null; render(); break;
-      case 'reset-data': if (confirm('Reset all settings and content to the defaults?')) { S.reset('data'); data = S.writeData(S.loadData()); /* also sends it to every player */ S.log('admin', 'Content and settings reset to defaults'); toast('Content reset'); render(); } break;
       case 'reset-player': resetPlayer(); break;
-      case 'reset-all': if (confirm('Reset content, the player save and the activity log? This can’t be undone.')) { S.reset('all'); data = S.writeData(S.loadData()); S.writeSave(S.newSave(data)); S.log('admin', 'Everything reset'); toast('Everything reset'); render(); } break;
+      case 'remove-player': removePlayer(); break;
     }
   });
 
@@ -757,7 +813,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (dirty) return;                                                // never throw away edits
     const a = document.activeElement;
     if (a && main.contains(a) && a.matches('input, select, textarea')) return;   // don't steal focus
-    if (view === 'overview' || view === 'activity' || view === 'player' || k === 'data' || k === 'all') { draft = null; render(); }
+    if (view === 'overview' || view === 'player' || k === 'data' || k === 'all') { draft = null; render(); }
   });
   function updateStatus() {
     const raw = S.rawSave(), live = raw && Date.now() - Number(raw.lastTick) < 12000;
