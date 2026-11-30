@@ -478,7 +478,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (!list.length) return `<tr><td colspan="6" class="empty-note">${all.length ? 'Nobody matches “' + esc(pfilter) + '”.' : 'Nobody has played online yet.'}</td></tr>`;
     return list.map(p => `<tr class="prow" data-href="#player/${esc(p.uid)}">
       <td><a class="plink" href="#player/${esc(p.uid)}"><span class="ppic sm">${p.avatar ? monImg(p.avatar) : I('user')}<i class="odot${onlineNow(p) ? ' on' : ''}"></i></span>
-        <span><b>${esc(p.name || '(choosing a name)')}${p.uid === me ? ' <span class="tag">You</span>' : ''}</b><small>${esc(p.email || '')}</small></span></a></td>
+        <span><b>${esc(p.name || (p.resetPending ? '(reset, waiting for their game)' : '(choosing a name)'))}${p.uid === me ? ' <span class="tag">You</span>' : ''}</b><small>${esc(p.email || '')}</small></span></a></td>
       <td class="r tnum">${p.level || 1}</td><td class="r tnum">${p.badges || 0}</td><td class="r tnum">${p.caught || 0}</td>
       <td class="r">${onlineNow(p) ? '<b class="ok">Online now</b>' : when(p.lastActive || p.at)}</td><td class="r">${when(p.joined)}</td></tr>`).join('');
   }
@@ -700,7 +700,7 @@ This can’t be undone. Type RESET to confirm.`);
       toast(`Resetting… ${done + failed.length}/${list.length}`);
     }
     S.log('admin', `All players reset to a new save (${done} of ${list.length})`);
-    remote = null;
+    remote = null; roster = null;
     toast(failed.length ? `Reset ${done} players; couldn’t reset: ${failed.join(', ')}` : `All ${done} players reset`);
     render();
   }
@@ -722,7 +722,7 @@ This can’t be undone. Type RESET to confirm.`);
       try { await sendTo(who, S.normalizeSave(S.newSave(data), data), 'full', 'reset to a new save'); }
       catch (e) { return toast('Couldn’t reset: ' + (e.code || e.message)); }
     } else S.writeSave(S.newSave(data));
-    S.log('admin', `${who ? playerName(who) : 'Player'} reset to a new save`); toast('Player reset'); render();
+    S.log('admin', `${who ? playerName(who) : 'Player'} reset to a new save`); toast('Player reset'); if (who) roster = null; render();
   }
 
   async function quick(q) {

@@ -359,8 +359,12 @@ window.PP = window.PP || {};
   Cloud.getAccess = async () => { const s = await db.doc('config/access').get(); const d = s.exists ? s.data() : {}; return { players: d.players || [], admins: d.admins || [] }; };
   Cloud.setAccess = a => db.doc('config/access').set({ players: a.players, admins: a.admins, at: firebase.firestore.FieldValue.serverTimestamp() });
   Cloud.listPlayers = async () => {
-    const [players, accounts] = await Promise.all([db.collection('players').get(), db.collection('accounts').get()]);
+    const [players, accounts, edits] = await Promise.all([db.collection('players').get(), db.collection('accounts').get(),
+      db.collection('edits').get().catch(() => ({ docs: [] }))]);
     const acc = Object.fromEntries(accounts.docs.map(d => [d.id, d.data()]));
-    return players.docs.map(d => Object.assign({ uid: d.id }, d.data(), { email: (acc[d.id] || {}).email || '', joined: d.data().joined || (acc[d.id] || {}).joined }));
+    // a reset the player's game hasn't picked up yet: their profile still shows the old game until then
+    const reset = new Set(edits.docs.filter(d => d.data().full).map(d => d.id));
+    return players.docs.map(d => Object.assign({ uid: d.id }, d.data(), { email: (acc[d.id] || {}).email || '', joined: d.data().joined || (acc[d.id] || {}).joined },
+      reset.has(d.id) ? { name: '', level: 1, badges: 0, caught: 0, avatar: '', resetPending: true } : {}));
   };
 })();
