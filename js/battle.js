@@ -259,8 +259,8 @@
       }
       function partyMenu(forced) {
         menu(`<div class="list">${party.map((m, i) => {
-            const pic = PP.Sprite.portrait(m.folder), out = m.hp <= 0, now = i === B.me && !forced;
-            return `<button class="li${i === B.me ? ' on' : ''}" data-switch="${i}" ${out || i === B.me ? 'disabled' : ''}>${pic ? `<img src="${pic}" alt="">` : ''}
+            const out = m.hp <= 0, now = i === B.me && !forced;
+            return `<button class="li${i === B.me ? ' on' : ''}" data-switch="${i}" ${out || i === B.me ? 'disabled' : ''}>${PP.Sprite.portraitImg(m.folder, m.shiny)}
               <span class="li-main"><b>${PP.esc(m.name)}</b> <small style="display:inline">Lv ${m.lv}${now ? ' · in battle' : out ? ' · fainted' : ''}</small>
                 <div class="hp"><i class="${m.hp / m.maxhp <= .2 ? 'low' : m.hp / m.maxhp <= .5 ? 'mid' : ''}" style="width:${m.hp / m.maxhp * 100}%"></i></div></span>
               <span class="qty tnum">${m.hp}/${m.maxhp}</span></button>`;
@@ -616,7 +616,7 @@
         const R = {
           won: [I('star'), 'You won!', `You beat ${tName}${prize ? ` and got ${prize.toLocaleString()} ${set.coinName}` : ''}.`],
           beat: [I('swords'), 'Victory', `The wild ${f.name} fainted.`],
-          caught: [`<img src="${PP.Sprite.portrait(f.folder) || ''}" alt="">`, `${f.name} caught!`, 'It’s been added to your Pokédex.'],
+          caught: [PP.Sprite.portraitImg(f.folder, f.shiny), `${f.name} caught!`, 'It’s been added to your Pokédex.'],
           ran: [I('flee'), 'Got away', 'You escaped safely.'],
           lost: [I('heart'), 'Out of usable Pokémon', o.loseText || 'You hurry back to safety. Your Pokémon will be healed.'],
           draw: [I('swords'), 'It’s a draw!', `You and ${tName} were evenly matched.`],
@@ -629,7 +629,7 @@
         // the summary: what each Pokémon gained, then what the game gives (worked out once, by the game)
         let more = '';
         const grew = !PVP ? party.filter(m => gained.get(m) > 0 || m.lv > m.lv0) : [];
-        if (grew.length) more += `<div class="rs-sec">Your Pokémon</div>` + grew.map(m => `<div class="rs-mon"><span class="rs-pic">${PP.Sprite.portrait(m.folder) ? `<img src="${PP.Sprite.portrait(m.folder)}" alt=""${m.shiny ? ' class="shiny"' : ''}>` : ''}</span>
+        if (grew.length) more += `<div class="rs-sec">Your Pokémon</div>` + grew.map(m => `<div class="rs-mon"><span class="rs-pic">${PP.Sprite.portraitImg(m.folder, m.shiny)}</span>
           <span class="rs-main"><b>${PP.esc(m.name)}</b>${m.lv > m.lv0 ? `<span class="rs-up">Lv ${m.lv0} → ${m.lv}</span>` : `<small>Lv ${m.lv}</small>`}<span class="rs-bar"><i style="width:${expPct(m)}%"></i></span></span>
           <span class="rs-exp tnum">${gained.get(m) ? '+' + gained.get(m).toLocaleString() + ' EXP' : m.lv >= CAP ? 'At cap' : ''}</span></div>`).join('');
         let extra = null; try { extra = o.summary ? o.summary(result) : null; } catch (e) { console.warn(e); }

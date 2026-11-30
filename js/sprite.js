@@ -9,12 +9,12 @@
     Hop: ['Hop', 'Nod', 'Idle'], Nod: ['Nod', 'Idle'], Pose: ['Pose', 'Nod', 'Idle'],
     Attack: ['Attack', 'Idle'], Hurt: ['Hurt', 'Idle'],
   };
-  const meta = {}, imgs = {};
+  const meta = {}, imgs = {}, bad = {};    // bad: images that failed to load (e.g. a Pokémon without shiny sprites)
   const base = folder => `assets/Pokemon Sprites/${folder}/`;
 
   function img(src) {
     let i = imgs[src];
-    if (!i) { i = new Image(); i.decoding = 'async'; i.src = src; imgs[src] = i; }
+    if (!i) { i = new Image(); i.decoding = 'async'; i.onerror = () => { bad[src] = true; }; i.src = src; imgs[src] = i; }
     return i;
   }
   /** animation info for a folder, following the fallback chain when a sheet is missing */
@@ -28,7 +28,7 @@
       if (!meta[key]) {
         const [fw, fh, frames, rows, dur, file] = e;
         meta[key] = { name: n, fw, fh, frames, rows, dur, total: dur.reduce((a, b) => a + b, 0) || 1,
-          src: encodeURI(base(folder) + `sprite/${file || n}-Anim.png`), feet: null };
+          src: encodeURI(base(folder) + `sprite/${file || n}-Anim.png`), shinySrc: encodeURI(base(folder) + `sprite/0000/Shiny/${file || n}-Anim.png`), feet: null };
       }
       return meta[key];
     }
@@ -64,18 +64,40 @@
     return { f, done: false };
   }
 
+  /** little gold stars twinkling around a shiny Pokémon (canvas): x, top/bottom of the sprite in screen px */
+  function sparkle(ctx, x, top, bottom, w, t) {
+    ctx.save();
+    for (let i = 0; i < 3; i++) {
+      const ph = (t * 0.55 + i / 3) % 1, a = Math.sin(ph * Math.PI);              // each star fades in and out in turn
+      const ang = i * 2.1 + Math.floor(t * 0.55 + i / 3) * 1.7;                    // and shows up somewhere new each time
+      const sx = x + Math.cos(ang) * w * 0.42, sy = top + (bottom - top) * (0.25 + 0.5 * ((Math.sin(ang * 1.3) + 1) / 2));
+      const r = Math.max(3, w * 0.07) * (0.6 + 0.4 * a);
+      ctx.globalAlpha = a * 0.95; ctx.fillStyle = '#fff6c2'; ctx.shadowColor = '#ffd43b'; ctx.shadowBlur = r * 1.5;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - r); ctx.quadraticCurveTo(sx, sy, sx + r, sy); ctx.quadraticCurveTo(sx, sy, sx, sy + r);
+      ctx.quadraticCurveTo(sx, sy, sx - r, sy); ctx.quadraticCurveTo(sx, sy, sx, sy - r); ctx.fill();
+    }
+    ctx.restore();
+  }
+
   PP.Sprite = {
     anim,
     /** how shiny Pokémon are coloured (sprites and portraits; the CSS class .shiny uses the same filter) */
     SHINY: 'hue-rotate(150deg) saturate(1.25)',
     has: folder => !!(PP.SPRITES && PP.SPRITES[folder]),
-    /** portrait for an emotion (falls back to Normal, then to any portrait it has), or null */
-    portrait(folder, emotion) {
+    /** portrait for an emotion (falls back to Normal, then to any portrait it has), or null. shiny: the shiny portrait's path */
+    portrait(folder, emotion, shiny) {
       const s = PP.SPRITES && PP.SPRITES[folder], mask = s ? s.p : 0, E = PP.EMOTIONS || ['Normal'];
       if (!mask) return null;
       let i = E.indexOf(emotion || 'Normal');
       if (i < 0 || !(mask & (1 << i))) i = mask & 1 ? 0 : Math.log2(mask & -mask);
-      return encodeURI(base(folder) + `portrait/${E[i]}.png`);
+      return encodeURI(base(folder) + `portrait/${shiny ? '0000/Shiny/' : ''}${E[i]}.png`);
+    },
+    /** an <img> of a portrait; a shiny one uses the shiny portrait (or, if it has none, the normal one recoloured) and shimmers */
+    portraitImg(folder, shiny, cls, attrs) {
+      const src = this.portrait(folder); if (!src) return '';
+      if (!shiny) return `<img class="${cls || ''}" src="${src}" alt="" ${attrs || ''}>`;
+      return `<img class="${cls || ''} shiny" src="${this.portrait(folder, null, true)}" alt="" ${attrs || ''} onerror="this.onerror=null;this.src='${src}';this.classList.add('shiny-fb')">`;
     },
     /** seconds a one-shot animation lasts */
     length(folder, name) { const a = anim(folder, name); return a ? a.total / 60 : 0; },
@@ -92,13 +114,23 @@
       const im = img(a.src);
       if (!im.complete || !im.naturalWidth) return false;
       if (!a.feet) measure(a, im);
+      // shiny (o.shiny, or the shiny filter from older callers): the real shiny sheet, or the recoloured normal one without it
+      const shiny = o.shiny || o.filter === PP.Sprite.SHINY;
+      let sheet = im, filter = o.filter;
+      if (shiny) {
+        const si = bad[a.shinySrc] ? null : img(a.shinySrc);
+        if (si && si.complete && si.naturalWidth) { sheet = si; filter = ''; }
+        else if (si && !bad[a.shinySrc]) filter = '';                 // still loading: show it plain for a moment
+        else filter = PP.Sprite.SHINY;
+      }
       const { f, done } = frameAt(a, o.t || 0, o.once);
       const r = a.rows === 1 ? 0 : Math.min(a.rows - 1, DIR[o.dir] != null ? DIR[o.dir] : 0);
       const s = o.scale, w = a.fw * s, h = a.fh * s;
       ctx.imageSmoothingEnabled = false;
-      if (o.filter) { ctx.save(); ctx.filter = o.filter; }          // e.g. a shiny Pokémon's colours
-      ctx.drawImage(im, f * a.fw, r * a.fh, a.fw, a.fh, Math.round(o.x - w / 2), Math.round(o.y - a.feet[r] * s), Math.round(w), Math.round(h));
-      if (o.filter) ctx.restore();
+      if (filter) { ctx.save(); ctx.filter = filter; }          // e.g. a shiny Pokémon without shiny sprites
+      ctx.drawImage(sheet, f * a.fw, r * a.fh, a.fw, a.fh, Math.round(o.x - w / 2), Math.round(o.y - a.feet[r] * s), Math.round(w), Math.round(h));
+      if (filter) ctx.restore();
+      if (shiny && o.sparkle !== false) sparkle(ctx, o.x, o.y - a.feet[r] * s * 0.95, o.y, Math.max(w * 0.6, 24), (o.t || 0) + (o.x % 7));
       return done;
     },
   };

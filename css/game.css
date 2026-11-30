@@ -934,8 +934,13 @@ body { background: #0e1630; -webkit-tap-highlight-color: transparent; overscroll
 .theme-hint { margin: 0 0 var(--sp-3); font-size: var(--fs-xs); color: var(--text-2); }
 .stage-note { display: flex; gap: 6px; align-items: flex-start; margin: 0 0 var(--sp-3); font-size: var(--fs-xs); color: var(--text-2); line-height: 1.4; }
 .stage-note .ic { width: 15px; height: 15px; flex: none; margin-top: 1px; color: var(--accent); }
-/* shiny Pokémon: the same colour filter as the sprites (PP.Sprite.SHINY) */
-img.shiny { filter: hue-rotate(150deg) saturate(1.25); }
+/* shiny Pokémon: the real shiny portrait with a gold shimmer; a Pokémon without one is recoloured (PP.Sprite.SHINY) */
+img.shiny { animation: pp-shimmer 2.4s ease-in-out infinite; }
+img.shiny-fb { filter: hue-rotate(150deg) saturate(1.25); animation: none; }
+@keyframes pp-shimmer { 0%, 100% { filter: drop-shadow(0 0 0 rgba(255, 212, 59, 0)); } 50% { filter: drop-shadow(0 0 5px rgba(255, 212, 59, .95)); } }
+.is-shiny .shiny-star { animation: pp-twinkle 1.6s ease-in-out infinite; }
+@keyframes pp-twinkle { 0%, 100% { opacity: .55; transform: scale(.85) rotate(0deg); } 50% { opacity: 1; transform: scale(1.2) rotate(20deg); } }
+@media (prefers-reduced-motion: reduce) { img.shiny, .is-shiny .shiny-star { animation: none; } }
 .shiny-star { position: absolute; top: 2px; left: 4px; font-style: normal; font-size: 13px; color: #ffcf3f; text-shadow: 0 0 4px rgba(0, 0, 0, .5); }
 .box-pic, .tm-pic, .bd-pic { position: relative; }
 /* explore: today's challenge and elite tags */
@@ -1139,3 +1144,7 @@ img.shiny { filter: hue-rotate(150deg) saturate(1.25); }
 .ev-done { display: flex; align-items: center; gap: 6px; font-weight: 650; font-size: var(--fs-sm); color: var(--good); }
 .ev-done .ic { width: 16px; height: 16px; }
 .ev-leg { --rc: var(--c); }
+/* an event's card: its map as a wide banner on top */
+.area.ev { flex-direction: column; gap: 10px; }
+.area.ev .ev-pic { width: 100%; height: auto; aspect-ratio: 3 / 1; background: #1c2333; }
+.area.ev .ev-pic img { object-position: center 60%; }

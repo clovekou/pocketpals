@@ -41,6 +41,7 @@
       case 'typesOrNone': return [['none', '—']].concat(Object.keys(PP.TYPES || {}).map(t => [t, t[0].toUpperCase() + t.slice(1)]));
       case 'spriteFolders': return Object.keys(PP.SPRITES || {}).map(f => [f, f]);
       case 'pokemonOrAuto': return [['auto', 'Auto (by the dungeon’s types)']].concat((d.pokemon || []).map(p => [p.id, `#${String(p.dex).padStart(3, '0')} ${p.name}`]));
+      case 'dungeonsOrNone': return [['none', 'None']].concat((d.dungeons || []).map(g => [g.id, g.name]));
       case 'legendaries': return (d.pokemon || []).filter(p => p.legendary).map(p => [p.id, `#${String(p.dex).padStart(3, '0')} ${p.name}`]);
       case 'pokemonOrNoneLegend': return [['none', 'None']].concat((d.pokemon || []).filter(p => p.legendary).map(p => [p.id, `#${String(p.dex).padStart(3, '0')} ${p.name}`]));
       case 'pokemonOrNoBoss': return [['none', 'No boss']].concat((d.pokemon || []).map(p => [p.id, `#${String(p.dex).padStart(3, '0')} ${p.name}`]));

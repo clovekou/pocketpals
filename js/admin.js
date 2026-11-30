@@ -380,7 +380,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   let boxDraft = null, boxSel = '';
   const speciesOf = id => data.pokemon.find(p => p.id === id) || {};
   const portraitOf = id => { const p = speciesOf(id); try { return p.folder && PP.Sprite && PP.Sprite.portrait(p.folder) || ''; } catch (e) { return ''; } };
-  const monImg = (id, shiny) => { const src = portraitOf(id); return src ? `<img src="${esc(src)}" alt="" loading="lazy"${shiny ? ' class="shiny"' : ''}>` : I('pokeball'); };
+  const monImg = (id, shiny) => { const p = speciesOf(id); let h = ''; try { h = p.folder ? PP.Sprite.portraitImg(p.folder, shiny, '', 'loading="lazy"') : ''; } catch (e) {} return h || I('pokeball'); };
   function avatarImg(sv) { const e = sv.box.find(b => b.uid === sv.partner); const id = sv.avatar || (e && e.species); return id ? monImg(id) : I('user'); }
   function startBox(sv) {
     boxDraft = { box: S.clone(sv.box), team: sv.team.slice(), partner: sv.partner, avatar: sv.avatar };
@@ -410,6 +410,9 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
           <div class="f"><label class="fl" for="mNick">Nickname</label><input class="inp" id="mNick" data-mf="nickname" maxlength="16" value="${esc(sel.nickname)}" placeholder="${esc(p.name || '')}"></div>
           <div class="f"><label class="fl" for="mLevel">Level</label><input class="inp tnum" id="mLevel" type="number" min="1" max="100" data-mf="level" value="${sel.level}"></div>
           <div class="f"><label class="fl" for="mHeld">Held item</label><select class="inp" id="mHeld" data-mf="held"><option value="">Nothing</option>${data.items.map(it => `<option value="${esc(it.id)}"${it.id === sel.held ? ' selected' : ''}>${esc(it.name)}</option>`).join('')}</select></div>
+          <div class="f wide"><span class="fl">IVs <small class="muted">(0–31 each · total ${S.IV_KEYS.reduce((t, k) => t + S.normIvs(sel.ivs, S.ivSeed(sel))[k], 0)}/186)</small></span>
+            <div class="iv-edit">${S.IV_KEYS.map(k => `<label><span>${({ hp: 'HP', atk: 'Atk', def: 'Def', spa: 'Sp. Atk', spd: 'Sp. Def', spe: 'Speed' })[k]}</span><input class="inp tnum" type="number" min="0" max="31" data-mf="iv:${k}" value="${S.normIvs(sel.ivs, S.ivSeed(sel))[k]}"></label>`).join('')}</div>
+            <div class="iv-quick">${btn('All 31', 'mon-iv', { cls: 'btn-sm', attrs: 'data-iv="max"' })}${btn('Random', 'mon-iv', { cls: 'btn-sm', attrs: 'data-iv="random"' })}</div></div>
           <div class="f"><div class="f-row"><label class="fl" for="mShiny">Shiny</label><label class="switch"><input type="checkbox" id="mShiny" data-mf="shiny" ${sel.shiny ? 'checked' : ''}><span></span></label></div></div>
         </div>
         <div class="mon-actions">
@@ -440,7 +443,16 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         ${editor}
       </div>`;
   }
-  function rerenderBox() { const el = document.getElementById('boxEd'); if (el) el.innerHTML = boxHTML(); }
+  // redraw the editor. Replacing a focused input fires its change/blur while the old one is removed, which would redraw
+  // again in the middle of this one: so a redraw asked for during a redraw just happens right after it
+  let redrawing = false, redrawAgain = false;
+  function rerenderBox() {
+    const el = document.getElementById('boxEd'); if (!el) return;
+    if (redrawing) { redrawAgain = true; return; }
+    redrawing = true;
+    try { el.innerHTML = boxHTML(); } finally { redrawing = false; }
+    if (redrawAgain) { redrawAgain = false; rerenderBox(); }
+  }
   function boxChanged() { touched.add('box'); setDirty(true); rerenderBox(); }
   function boxAction(act, b) {
     const d = boxDraft; if (!d) return;
@@ -467,6 +479,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       [d.team[i], d.team[j]] = [d.team[j], d.team[i]];
     }
     if (act === 'mon-partner') d.partner = sel.uid;
+    if (act === 'mon-iv') { sel.ivs = b.dataset.iv === 'max' ? Object.fromEntries(S.IV_KEYS.map(k => [k, S.IV_MAX])) : S.randomIvs(); sel.hp = null; }
     if (act === 'mon-remove') {
       if (!confirm(`Remove ${sel.nickname || speciesOf(sel.species).name || 'this Pokémon'}? It will be gone from the player’s game.`)) return;
       d.box = d.box.filter(x => x.uid !== sel.uid); d.team = d.team.filter(u => u !== sel.uid);
@@ -485,6 +498,9 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     else if (k === 'species') { sel.species = t.value; sel.exp = S.expForLevel(speciesOf(sel.species).growth, sel.level); sel.hp = null; delete sel.stopEvo; }
     else if (k === 'nickname') sel.nickname = t.value.trim().slice(0, 16);
     else if (k === 'held') sel.held = t.value;
+    else if (k.startsWith('iv:')) {                         // one IV, 0–31 (HP's affects max HP: start full)
+      const iv = S.normIvs(sel.ivs, S.ivSeed(sel)); iv[k.slice(3)] = Math.max(0, Math.min(S.IV_MAX, Math.round(Number(t.value) || 0))); sel.ivs = iv; sel.hp = null;
+    }
     rerenderBox();
   }
 

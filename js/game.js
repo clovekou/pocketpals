@@ -532,7 +532,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   // ---------------- Pokémon Center ----------------
   // Explore → Wild battles / Dungeons: a card at the top when a team Pokémon is low or fainted. It heals the whole
   // team, then waits (Game settings → Battles) before it can heal again.
-  const centerWait = () => Math.max(0, (save.cooldowns.__center || 0) - Date.now());
+  const centerWait = () => (data.settings.centerCooldownMin ? Math.max(0, (save.cooldowns.__center || 0) - Date.now()) : 0);   // no wait when it's off
   const hurtTeam = () => teamEntries().filter(e => hpOf(e) <= 0 || hpOf(e) / maxHp(e) * 100 < data.settings.centerLowPct);
   function centerHTML() {
     const s = data.settings, hurt = hurtTeam();
@@ -569,6 +569,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   const isFinalForm = p => !data.pokemon.some(x => x.evolvesFrom === p.dex && x.evoMethod !== 'none');
   /** the wild Pokémon of a dungeon: every non-legendary Pokémon (with sprites) whose main type is one of its types */
   function dunPool(g) {
+    if ((g.species || []).length) return g.species.map(id => data.pokemon.find(p => p.id === id)).filter(p => p && PP.Sprite.has(p.folder));   // “Only these Pokémon”
     const types = new Set(g.types || []);
     return data.pokemon.filter(p => !p.legendary && PP.Sprite.has(p.folder) && (!types.size || types.has(p.type1)));
   }
@@ -620,7 +621,15 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   const evOf = id => (data.events || []).find(e => e.id === id);
   const evLegends = ev => (ev.legends || []).map(speciesOf).filter(Boolean);
   const evLeft = ev => evLegends(ev).filter(p => !save.dex.caught[p.id]);
-  const evLive = ev => !!ev && ev.enabled && evLegends(ev).length > 0 && (!ev.startDate || todayKey() >= ev.startDate) && (!ev.endDate || todayKey() <= ev.endDate);
+  const evDun = ev => ev.kind === 'dungeon' ? (data.dungeons.find(g => g.id === ev.dungeon && g.enabled) || null) : null;
+  const evLive = ev => !!ev && ev.enabled && (ev.kind === 'dungeon' ? !!evDun(ev) : evLegends(ev).length > 0) && (!ev.startDate || todayKey() >= ev.startDate) && (!ev.endDate || todayKey() <= ev.endDate);
+  /** an event dungeon: enter it while the event is on (needs both the event's and the dungeon's trainer level) */
+  function evDungeon(id) {
+    const ev = evOf(id), g = ev && evDun(ev);
+    if (!evLive(ev) || !g) return toast('This event isn’t on right now');
+    if (save.level < ev.unlockLevel) return toast(`Locked: Trainer Lv ${ev.unlockLevel}`);
+    startDungeon(g);
+  }
   const evRec = id => save.events[id] || (save.events[id] = { progress: 0, wins: 0, caught: 0 });
   const evArea = ev => ({ id: '', name: ev.name, environment: 'grassland', battleBackground: 'auto' });
   const evDate = k => { if (!k) return ''; const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
@@ -645,6 +654,11 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       const sp = rec.progress >= ev.battlesNeeded && evLeft(ev).find(p => p.id === legendId);
       if (!sp) return;
       foe = wildFoe(sp.id, ev.legendLevel, null);
+      save.dex.seen[sp.id] = save.dex.seen[sp.id] || Date.now();
+      save.stats.encounters++; bump('see:any');
+      S.log('explore', `${ev.name}: the legendary ${sp.name} (Lv ${foe.level})`);
+      commit();
+      return evIntro(ev, () => startBattle(evArea(ev), [foe], { event: ev.id, legend: true, backgrounds: [bgImage(ev.battleBackground)].filter(Boolean) }));
     } else {
       const nd = needOf(s.exploreNeed), f = evFoe(ev);
       if (!f) return toast('No Pokémon of this type yet.');
@@ -659,11 +673,64 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     commit();
     startBattle(evArea(ev), [foe], { event: ev.id, legend: !!legendId, backgrounds: [bgImage(ev.battleBackground)].filter(Boolean) });
   }
+  /** an event dungeon's card: its map, what it pays, and Enter */
+  function evDungeonCard(ev, nd) {
+    const g = evDun(ev), rec = save.dungeons[g.id] || { runs: 0, clears: 0, best: 0 }, map = bgImage(ev.background) || bgImage(g.background);
+    const need = Math.max(ev.unlockLevel, g.unlockLevel), locked = save.level < need;
+    const lvHi = Math.max(g.levelMin, g.levelMax) + (g.floors - 1) * g.levelPerFloor;
+    const mons = dunPool(g).slice(0, 8).map(p => { const pic = PP.Sprite.portrait(p.folder), caught = !!save.dex.caught[p.id];
+      return `<div class="ev-leg" title="${esc(p.name)}"><div class="mon-pic">${pic ? `<img src="${esc(pic)}" alt="" loading="lazy">` : I('paw')}${caught ? `<i class="mon-caught">${I('pokeball')}</i>` : ''}</div><b>${esc(p.name)}</b></div>`; }).join('');
+    const tags = [nd && g.energyCost ? `${I('bolt')}${g.energyCost} ${esc(nd.label)}` : '', `${I('flag')}${g.floors} floors`, `${I('paw')}Lv ${g.levelMin}–${lvHi}`,
+      g.chestCoinsMax ? `${I('box')}${g.chestChance >= 100 ? 'A chest on every floor' : g.chestChance + '% chest per floor'} · ${fmt(g.chestCoinsMin)}–${fmt(g.chestCoinsMax)} ${esc(coinName())}` : '',
+      g.battleCoinsMax ? `${I('swords')}${fmt(g.battleCoinsMin)}–${fmt(g.battleCoinsMax)} ${esc(coinName())} per win` : '',
+      g.clearCoins ? `${I('coin')}${fmt(g.clearCoins)} for clearing` : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('');
+    return `<article class="area ev${locked ? ' locked' : ''}" style="--c:#e0a100">
+      ${map ? `<div class="area-pic dun-pic ev-pic"><img src="${esc(encodeURI(map))}" alt="" loading="lazy"></div>` : ''}
+      <div class="area-body">
+        <div class="area-head"><b>${esc(ev.name)}</b><span class="qty">${esc(ev.endDate ? `Ends ${evDate(ev.endDate)}` : 'Limited time')}</span></div>
+        ${ev.description || g.description ? `<p class="area-desc">${esc(ev.description || g.description)}</p>` : ''}
+        <div class="dun-types"><span class="dun-type" style="--c:#e0a100">Event dungeon</span></div>
+        <div class="area-tags">${tags}</div>
+        <div class="ev-legs">${mons}</div>
+        ${rec.runs ? `<div class="area-prog"><span class="tnum">${rec.clears ? `Cleared ${rec.clears}×` : 'Not cleared yet'} · deepest B${rec.best}F</span></div>` : ''}
+        ${locked ? `<div class="area-lock">${I('lock')}<span>Needs: Trainer Lv ${need}</span></div>`
+          : `<div class="area-actions"><button class="btn btn-primary btn-sm area-go" data-do="ev-dungeon" data-id="${esc(ev.id)}">${I('compass')}Enter ${esc(g.name)}</button></div>`}
+      </div></article>`;
+  }
+  /** before a legendary battle: your Pokémon walks along the event's map towards the altar, then "!" */
+  function evIntro(ev, go) {
+    const sp = petSpecies(), src = bgImage(ev.background), layer = $('walkLayer');
+    if (!sp || !src || walk || dun) return go();
+    closeSheet(true); setCare(false);
+    layer.innerHTML = `<canvas class="walk-cv"></canvas>
+      <div class="walk-top"><div class="walk-area">${I('sparkle')}<span>${esc(ev.name)}</span></div></div>
+      <div class="walk-bang" id="walkBang" hidden>!</div><div class="walk-flash" id="walkFlash"></div>`;
+    layer.hidden = false;
+    const cv = layer.querySelector('.walk-cv'), im = new Image(), DUR = 2600;
+    let t0 = 0, over = false, banged = false;
+    const end = () => { if (over) return; over = true; layer.hidden = true; layer.innerHTML = ''; go(); };
+    const frame = now => {
+      if (over) return;
+      t0 = t0 || now;
+      const k = Math.min(1, (now - t0) / DUR);
+      paintPath(cv, im, sp, 0.04 + 0.5 * k, k < 1, ev.ground, now);
+      if (k >= 1 && !banged) {
+        banged = true;
+        const b = $('walkBang'); b.hidden = false; b.classList.add('pop'); PP.Audio.sfx('alert');
+        setTimeout(() => { const f = $('walkFlash'); if (f) f.classList.add('go'); setTimeout(end, 650); }, 900);
+      }
+      requestAnimationFrame(frame);
+    };
+    im.onload = () => requestAnimationFrame(frame);
+    im.onerror = end;
+    im.src = encodeURI(src);
+  }
   function eventsHTML() {
     const live = (data.events || []).filter(evLive), nd = needOf(data.settings.exploreNeed);
-    if (!live.length) return empty('sparkle', 'No events right now', 'Legendary events appear here for a limited time. Check back soon!');
-    return `<p class="muted dun-intro">Win event battles to fill the bar. When it’s full, a legendary Pokémon appears, and it waits until you catch it. Each legendary can be caught once.</p>`
+    if (!live.length) return empty('sparkle', 'No events right now', 'Special events appear here for a limited time. Check back soon!');
+    return `<p class="muted dun-intro">Special events, for a limited time. Hunt legendary Pokémon and visit event dungeons while they’re on.</p>`
       + live.map(ev => {
+        if (ev.kind === 'dungeon') return evDungeonCard(ev, nd);
         const rec = save.events[ev.id] || { progress: 0, wins: 0, caught: 0 }, legs = evLegends(ev), left = evLeft(ev), full = rec.progress >= ev.battlesNeeded;
         const locked = save.level < ev.unlockLevel, done = !left.length, pct = Math.round(Math.min(1, rec.progress / ev.battlesNeeded) * 100);
         const T = ev.type[0].toUpperCase() + ev.type.slice(1), col = (PP.TYPES || {})[ev.type] || '#888';
@@ -678,7 +745,9 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
           : full ? `<div class="ev-ready"><b>${I('sparkle')}A legendary Pokémon appeared!</b><span>Choose who to challenge. It waits until you catch it.</span></div>
               <div class="area-actions ev-picks">${left.map(p => `<button class="btn btn-primary btn-sm area-go" data-do="ev-legend" data-id="${esc(ev.id)}" data-legend="${esc(p.id)}">${I('swords')}${esc(p.name)}</button>`).join('')}</div>`
           : `<div class="area-actions"><button class="btn btn-primary btn-sm area-go" data-do="ev-battle" data-id="${esc(ev.id)}">${I('swords')}Event battle</button></div>`;
+        const map = bgImage(ev.background);
         return `<article class="area ev${locked ? ' locked' : ''}" style="--c:${col}">
+          ${map ? `<div class="area-pic dun-pic ev-pic"><img src="${esc(encodeURI(map))}" alt="" loading="lazy"></div>` : ''}
           <div class="area-body">
             <div class="area-head"><b>${esc(ev.name)}</b><span class="qty">${esc(when)}</span></div>
             ${ev.description ? `<p class="area-desc">${esc(ev.description)}</p>` : ''}
@@ -697,7 +766,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   function startDungeon(g) {
     const s = data.settings;
     if (exploring || walk || dun) return;
-    if (!s.exploreOpen || !s.dungeonsOpen || !g || !g.enabled) return toast('This dungeon is closed right now');
+    if (!s.exploreOpen || !g || !g.enabled || (!s.dungeonsOpen && !g.eventOnly)) return toast('This dungeon is closed right now');
     const miss = dunMissing(g); if (miss) return toast(`Locked: ${miss}`);
     if (!petSpecies()) return;
     if (!canBattle()) return toast('Your team can’t battle. Heal them at a town first.');
@@ -820,9 +889,15 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (outcome === 'caught') d.caught.push(fight.species);
     if (outcome === 'lost') return dunEnd('lost');
     if (fight.boss) return dunEnd(outcome === 'ran' ? 'ran' : 'clear');
+    // coins for every wild battle won (e.g. the Golden Vault)
+    let paid = '';
+    if ((outcome === 'beat' || outcome === 'caught') && d.g.battleCoinsMax > 0) {
+      const n = dunRand(d.g.battleCoinsMin, d.g.battleCoinsMax);
+      if (n) { addCoins(n); d.coins += n; commit(); PP.Audio.sfx('coin'); paid = ` ${I('coin')} +${fmt(n)} ${esc(coinName())}`; }
+    }
     if (!canBattle()) return dunEnd('tired');
     const sp = speciesOf(fight.species), nm = sp ? sp.name : 'The wild Pokémon';
-    dunSay(outcome === 'caught' ? `${I('pokeball')} You caught <b>${esc(nm)}</b>!` : outcome === 'ran' ? 'You got away safely.' : `${esc(nm)} fainted. Onward!`);
+    dunSay((outcome === 'caught' ? `${I('pokeball')} You caught <b>${esc(nm)}</b>!` : outcome === 'ran' ? 'You got away safely.' : `${esc(nm)} fainted. Onward!`) + paid);
     setTimeout(() => {                                  // carry on along the floor (HP stays as it is)
       if (dun !== d || d.over || d.fight) return;
       const m = $('dunMsg'); if (m) m.hidden = true;
@@ -861,10 +936,11 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     box.hidden = false;
   }
   function dunClose() {
+    const wasEvent = !!(dun && dun.g.eventOnly);
     dun = null;
     const layer = $('walkLayer'); layer.hidden = true; layer.innerHTML = '';
     react(data.settings.emoExplore);
-    exploreTab = 'dungeons'; openSheet('explore');
+    exploreTab = wasEvent ? 'events' : 'dungeons'; openSheet('explore');
   }
   /** Explore → Dungeons → a dungeon: its picture, what it takes, and every Pokémon that can appear, by rarity */
   function dungeonDetailHTML(g) {
@@ -914,7 +990,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   /** Explore → Dungeons: one card per open dungeon */
   function dungeonsHTML() {
     const nd = needOf(data.settings.exploreNeed);
-    const list = data.dungeons.filter(g => g.enabled);
+    const list = data.dungeons.filter(g => g.enabled && !g.eventOnly);       // event dungeons open from Explore → Events
     if (!list.length) return empty('compass', 'No dungeons yet', 'New dungeons are coming soon.');
     return `<p class="muted dun-intro">Go floor by floor: battle wild Pokémon, open treasure chests, and beat the boss at the bottom. Head home between floors to keep what you found.</p>`
       + list.map((g, i) => {
@@ -2075,7 +2151,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       const e = partnerEntry(), sp = petSpecies();
       if (!e || !sp) return { title: data.settings.tabPals, body: empty('pokeball', `No ${data.settings.tabPals} yet`, 'Choose your first partner to get started.') };
       const max = data.settings.teamMax, team = teamEntries(), icon = (avatarSpecies() || {}).id;
-      const pic = x => { const xs = speciesOf(x.species); const u = xs && PP.Sprite.portrait(xs.folder); return u ? `<img class="pix${x.shiny ? ' shiny' : ''}" src="${u}" alt="" loading="lazy" decoding="async">${x.shiny ? '<i class="shiny-star" title="Shiny">✦</i>' : ''}` : I('pokeball'); };
+      const pic = x => { const xs = speciesOf(x.species); const u = xs && PP.Sprite.portrait(xs.folder); return u ? `${PP.Sprite.portraitImg(xs.folder, x.shiny, 'pix', 'loading="lazy" decoding="async"')}${x.shiny ? '<i class="shiny-star" title="Shiny">✦</i>' : ''}` : I('pokeball'); };
       const hpBar = x => { const r = hpOf(x) / maxHp(x); return `<span class="mini-hp"><i style="width:${r * 100}%;background:${r > .5 ? 'var(--good)' : r > .2 ? 'var(--gold)' : 'var(--bad)'}"></i></span>`; };
       const cards = [];
       for (let k = 0; k < max; k++) {
@@ -2606,7 +2682,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       if (bagPick.mode === 'use' && it.id === 'rare-candy') { ok = e.level < pokeCap(); note = ok ? `Lv ${e.level} → ${e.level + 1}` : e.level >= 100 ? 'Already Lv 100' : `At your training cap (Lv ${pokeCap()})`; }
       else if (bagPick.mode === 'use') { const to = canEvolve(e, 'item', it.id); ok = !!to; note = to ? `Evolves into ${to.name}` : 'Won’t work'; }
       else note = e.held ? `Holding ${(itemOf(e.held) || { name: e.held }).name}` : 'Not holding anything';
-      return `<button class="pick-row${ok ? '' : ' off'}" data-do="bag-apply" data-id="${esc(e.uid)}" ${ok ? '' : 'disabled'}>${PP.Sprite.portrait(sp.folder) ? `<img class="pix" src="${PP.Sprite.portrait(sp.folder)}" alt="">` : ''}
+      return `<button class="pick-row${ok ? '' : ' off'}" data-do="bag-apply" data-id="${esc(e.uid)}" ${ok ? '' : 'disabled'}>${PP.Sprite.portraitImg(sp.folder, e.shiny, 'pix')}
         <span><b>${esc(labelOf(e))}</b><small>Lv ${e.level} · ${esc(note)}</small></span></button>`;
     }).join('');
     return `<div class="bag-pick"><p>${bagPick.mode === 'give' ? `Give the ${esc(it.name)} to:` : `Use the ${esc(it.name)} on:`}</p>${rows}<button class="btn btn-sm" data-do="bag-pick-cancel">Cancel</button></div>`;
@@ -2719,7 +2795,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       <div class="bd-scrim" data-do="cell-close"></div>
       <div class="bd-card">
         <button class="icon-btn sm bd-close" data-do="cell-close" aria-label="Close">${I('close')}</button>
-        <div class="bd-head"><span class="bd-pic">${PP.Sprite.portrait(sp.folder) ? `<img class="pix${e.shiny ? ' shiny' : ''}" src="${PP.Sprite.portrait(sp.folder)}" alt="">` : I('pokeball')}${e.shiny ? '<i class="shiny-star" title="Shiny">✦</i>' : ''}</span>
+        <div class="bd-head"><span class="bd-pic${e.shiny ? ' is-shiny' : ''}">${PP.Sprite.portraitImg(sp.folder, e.shiny, 'pix') || I('pokeball')}${e.shiny ? '<i class="shiny-star" title="Shiny">✦</i>' : ''}</span>
           <div><b>${esc(labelOf(e))}</b><span>${e.nickname ? esc(sp.name) + ' · ' : ''}#${String(sp.dex).padStart(3, '0')} · Lv ${e.level}</span><div class="bd-types">${types}</div></div></div>
         <div class="bd-actions top">
           ${ti === 0 ? '<span class="qty main-tag">★ Your main Pokémon</span>' : `<button class="btn btn-primary" data-do="make-main" data-id="${esc(e.uid)}">${I('star')}Make main</button>`}
@@ -2919,6 +2995,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'explore-tab': exploreTab = id; dunView = null; renderSheet(); break;
       case 'ev-battle': evBattle(id); break;
       case 'ev-legend': evBattle(id, b.dataset.legend); break;
+      case 'ev-dungeon': evDungeon(id); break;
       case 'dun-view': dunView = id; renderSheet(); { const sb = $('sheet').querySelector('.sheet-body') || $('sheet'); sb.scrollTop = 0; } break;
       case 'dun-back': dunView = null; renderSheet(); break;
       case 'story-all': storyAll = !storyAll; renderSheet(); break;

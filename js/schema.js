@@ -35,9 +35,12 @@ PP.SCHEMA = {
   version: 1,
   // Bump this when new default rows are added (e.g. a rebuilt item catalogue). Saved game data from
   // an older version gets the new rows merged in; rows the admin already has are left alone.
-  contentVersion: 44,
+  contentVersion: 46,
   // One-time changes to rows of older saved data (e.g. retiring areas that were replaced).
   rowUpdates: [
+    // the legendary altar pictures: every event's map and battle background
+    { v: 45, collection: 'events', ids: '*', set: { background: 'path-legendary', ground: 82, battleBackground: 'battle-legendary' } },
+    { v: 46, collection: 'events', ids: ['golden-vault'], set: { background: 'path-treasure', battleBackground: 'battle-treasure' } },   // (after v45, which sets every event)
     // v41: every Pokémon's evolution taken again from the catalog (pokemondb-checked), replacing older or edited values
     // kept in game data saved online, so no Pokémon is left without its evolution
     { v: 41, collection: 'pokemon', ids: '*', reset: ['evolvesFrom', 'evoMethod', 'evoLevel', 'evoItem', 'evoHeld', 'evoTime', 'evoHappiness', 'evoNote'] },
@@ -163,7 +166,8 @@ PP.SCHEMA = {
     { v: 24, set: { showLocation: false } },
     { v: 29, set: { petScale: 3.5, buddyScale: 55 } },
     { v: 34, set: { dungeonFloorSeconds: 12 } },
-    { v: 43, set: { shinyOdds: 4096, shinyCharmMult: 3 } },      // shiny odds as in the main games (1/4096; 3/4096 with the Shiny Charm)
+    { v: 43, set: { shinyOdds: 4096, shinyCharmMult: 3 } },
+    { v: 46, set: { centerCooldownMin: 0 } },                     // the Pokémon Center heals any time      // shiny odds as in the main games (1/4096; 3/4096 with the Shiny Charm)
     { v: 35, set: { expBase: 60, expGrowth: 1.045 } },
     { v: 37, set: { maxLevel: 50 } },
     { v: 39, set: { expCurve: 'power', expBase: 12, expPower: 1.7, trainerExpCatch: 2 } },   // Phase 7 balance (README → Game balance)                              // trainer level cap (Phase 5); players above it keep their level             // a gentler trainer curve: dungeon tiers at Lv 10–60 are reachable                  // a dungeon floor now walks the whole picture
@@ -271,7 +275,7 @@ PP.SCHEMA = {
       { key: 'pvpTurnSeconds', label: 'Friend battles: time to choose', type: 'int', min: 10, max: 120, def: 30, suffix: 'sec', help: 'When it runs out, a random move is chosen.' },
       { key: 'centerOn', label: 'Pokémon Center in Explore', type: 'bool', def: true, help: 'A card at the top of Wild battles and Dungeons when a team Pokémon is low on HP or fainted. It heals the whole team.' },
       { key: 'centerLowPct', label: 'Pokémon Center: shows when HP is below', type: 'int', min: 1, max: 100, def: 30, suffix: '%' },
-      { key: 'centerCooldownMin', label: 'Pokémon Center: wait between heals', type: 'int', min: 0, max: 1440, def: 15, suffix: 'min' },
+      { key: 'centerCooldownMin', label: 'Pokémon Center: wait between heals', type: 'int', min: 0, max: 1440, def: 0, suffix: 'min', help: '0 = heal any time.' },
       { key: 'teamMax', label: 'Team size', type: 'int', min: 1, max: 6, def: 6, help: 'How many Pokémon can battle with you.' },
       { key: 'trainerExpWin', label: 'Trainer EXP for winning a battle', type: 'number', min: 0, max: 100, step: 0.5, def: 3, suffix: '× foe level', help: 'Beating a wild Pokémon or a trainer. A Lv 10 foe at 3 gives 30 trainer EXP.' },
       { key: 'trainerExpCatch', label: 'Trainer EXP for catching a Pokémon', type: 'number', min: 0, max: 100, step: 0.5, def: 2, suffix: '× its level' },
@@ -376,12 +380,16 @@ PP.SCHEMA = {
         { id: 'battle-hideout', name: 'Battle: Villain hideout', image: 'assets/backgrounds/battle-hideout.jpg', position: 'bottom', dim: 0 },
         { id: 'battle-gym', name: 'Battle: Gym arena', image: 'assets/backgrounds/battle-gym.jpg', position: 'bottom', dim: 0 },
         { id: 'battle-ocean', name: 'Battle: Open ocean', image: 'assets/backgrounds/battle-ocean.jpg', position: 'bottom', dim: 0 },
+        { id: 'battle-treasure', name: 'Battle: Treasure vault', image: 'assets/backgrounds/battle-treasure.jpg', position: 'bottom', dim: 0 },
+        { id: 'battle-legendary', name: 'Battle: Legendary altar', image: 'assets/backgrounds/battle-legendary.jpg', position: 'bottom', dim: 0 },
         { id: 'path-forest', name: 'Path: Forest trail', image: 'assets/backgrounds/path-forest.jpg', position: 'bottom', dim: 0 },
         { id: 'path-deep-forest', name: 'Path: Deep forest', image: 'assets/backgrounds/path-deep-forest.jpg', position: 'bottom', dim: 0 },
         { id: 'path-cave', name: 'Path: Crystal cave', image: 'assets/backgrounds/path-cave.jpg', position: 'bottom', dim: 0 },
         { id: 'path-ocean', name: 'Path: Seaside', image: 'assets/backgrounds/path-ocean.jpg', position: 'bottom', dim: 0 },
         { id: 'path-underwater', name: 'Path: Underwater', image: 'assets/backgrounds/path-underwater.jpg', position: 'bottom', dim: 0 },
         { id: 'path-lab', name: 'Path: Lab / hideout', image: 'assets/backgrounds/path-lab.jpg', position: 'bottom', dim: 0 },
+        { id: 'path-treasure', name: 'Path: Treasure vault', image: 'assets/backgrounds/path-treasure.jpg', position: 'bottom', dim: 0 },
+        { id: 'path-legendary', name: 'Path: Legendary altar', image: 'assets/backgrounds/path-legendary.jpg', position: 'bottom', dim: 0 },
         { id: 'sakura-meadow', name: 'Sakura Meadow', image: 'assets/backgrounds/sakura-meadow.jpg', position: 'bottom', dim: 0 },
       ],
     },
@@ -795,6 +803,7 @@ PP.SCHEMA = {
         { key: 'id', label: 'ID', type: 'id' },
         { key: 'name', label: 'Name', type: 'text', def: 'New dungeon', max: 28 },
         { key: 'enabled', label: 'Open', type: 'bool', def: true },
+        { key: 'eventOnly', label: 'Event dungeon', type: 'bool', def: false, help: 'Hidden from Explore → Dungeons. Players enter it from an event (Content → Events, kind “Event dungeon”) while the event is on.' },
         { key: 'description', label: 'Description', type: 'textarea', def: '', max: 160 },
         { key: 'background', label: 'Dungeon picture', type: 'select', optionsFrom: 'backgrounds', def: 'path-cave', help: 'A wide path picture (Content → Backgrounds) your Pokémon walks across, floor by floor. Also shown on the dungeon’s card.' },
         { key: 'battleBackground', label: 'Battle background', type: 'select', optionsFrom: 'backgrounds', def: 'battle-cave' },
@@ -803,6 +812,7 @@ PP.SCHEMA = {
         { key: 'energyCost', label: 'Need cost to enter', type: 'int', min: 0, max: 100, def: 15, help: 'Taken once from the need chosen in Game settings → Exploring.' },
         { key: 'floors', label: 'Floors', type: 'int', min: 1, max: 30, def: 5, help: 'The boss waits on the last floor.' },
         { key: 'types', label: 'Pokémon types found here', type: 'multi', optionsFrom: 'types', def: [], help: 'Wild Pokémon are the non-legendary Pokémon whose main (first) type is one of these. Each dungeon has one type, so every Pokémon belongs to one dungeon. First forms are the most common. None = every type.' },
+        { key: 'species', label: 'Only these Pokémon', type: 'multi', optionsFrom: 'pokemon', def: [], help: 'Optional: the wild Pokémon are exactly these instead of the types above.' },
         { key: 'levelMin', label: 'Wild level on the first floor (lowest)', type: 'int', min: 1, max: 100, def: 5 },
         { key: 'levelMax', label: 'Wild level on the first floor (highest)', type: 'int', min: 1, max: 100, def: 8 },
         { key: 'levelPerFloor', label: 'Levels added per floor', type: 'int', min: 0, max: 20, def: 1 },
@@ -812,6 +822,8 @@ PP.SCHEMA = {
         { key: 'chestChance', label: 'Treasure chest at the end of a floor', type: 'int', min: 0, max: 100, def: 30, suffix: '%' },
         { key: 'chestCoinsMin', label: 'Coins in a chest (min)', type: 'int', min: 0, max: 1e9, def: 20 },
         { key: 'chestCoinsMax', label: 'Coins in a chest (max)', type: 'int', min: 0, max: 1e9, def: 60 },
+        { key: 'battleCoinsMin', label: 'Coins for each wild battle won (min)', type: 'int', min: 0, max: 1e9, def: 0 },
+        { key: 'battleCoinsMax', label: 'Coins for each wild battle won (max)', type: 'int', min: 0, max: 1e9, def: 0 },
         { key: 'chestItemChance', label: 'Chest holds an item', type: 'int', min: 0, max: 100, def: 70, suffix: '%', help: 'Picked by each item’s random-drop weight.' },
         { key: 'boss', label: 'Floor boss', type: 'select', optionsFrom: 'pokemonOrAuto', def: 'auto', help: 'Auto picks a fully evolved Pokémon of the dungeon’s types.' },
         { key: 'bossLevelBonus', label: 'Boss: levels above the last floor', type: 'int', min: 0, max: 50, def: 4 },
@@ -847,19 +859,28 @@ PP.SCHEMA = {
         id, name, description, types: [type], legend, enabled: true, ...DUNGEON_TIERS[tier], ground: 67, energyCost: 15 + tier * 2, floors: 5 + tier,
         levelPerFloor: 1, wildMin: 1, wildMax: 3, rareBoost: 30, chestChance: 30, chestCoinsMin: 20 + tier * 15, chestCoinsMax: 60 + tier * 30, chestItemChance: 70,
         boss: 'auto', bossLevelBonus: 4, floorExp: 15 + tier * 15, clearCoins: 150 + tier * 100, clearGems: 2 + tier, clearExp: 60 + tier * 40,
-      })),
+      })).concat([
+        // an event dungeon for grinding coins (Content → Events → Golden Vault): a chest on every floor and coins for every win
+        { id: 'treasure-vault', name: 'Golden Vault', enabled: true, eventOnly: true, description: 'A hidden vault overflowing with coins. Every floor has a treasure chest, and every win pays out.',
+          background: 'path-treasure', battleBackground: 'battle-treasure', ground: 80, unlockLevel: 5, energyCost: 15, floors: 5, types: [],
+          species: ['meowth', 'persian', 'sableye', 'mawile', 'carbink', 'bronzor', 'bronzong', 'klink', 'klang', 'roggenrola', 'nosepass', 'magnemite', 'pawniard', 'tinkatink'],
+          levelMin: 10, levelMax: 14, levelPerFloor: 2, wildMin: 1, wildMax: 3, rareBoost: 30, chestChance: 100, chestCoinsMin: 80, chestCoinsMax: 200, chestItemChance: 25,
+          battleCoinsMin: 30, battleCoinsMax: 60, boss: 'gholdengo', bossLevelBonus: 4, legend: 'none', legendChance: 0, clearCoins: 600, clearGems: 3, floorExp: 20, clearExp: 80 },
+      ]),
     },
 
     events: {
       label: 'Events', single: 'Event', icon: 'sparkle',
       desc: 'Explore → Events: legendary hunts for a limited time. Players win event battles against Pokémon of the event’s type to fill a progress bar; a full bar gives a guaranteed encounter with one of the event’s legendaries. Each legendary can be caught once per player.',
       title: r => r.name,
-      sub: r => `${r.type ? r.type[0].toUpperCase() + r.type.slice(1) : ''} · ${(r.legends || []).length} legendar${(r.legends || []).length === 1 ? 'y' : 'ies'} · ${r.startDate || 'now'} → ${r.endDate || 'no end'}`,
+      sub: r => `${r.kind === 'dungeon' ? `Event dungeon: ${r.dungeon}` : `${r.type ? r.type[0].toUpperCase() + r.type.slice(1) : ''} · ${(r.legends || []).length} legendar${(r.legends || []).length === 1 ? 'y' : 'ies'}`} · ${r.startDate || 'now'} → ${r.endDate || 'no end'}`,
       off: r => !r.enabled,
       fields: [
         { key: 'id', label: 'ID', type: 'id' },
         { key: 'name', label: 'Name', type: 'text', def: 'New event', max: 32 },
         { key: 'enabled', label: 'On', type: 'bool', def: true, help: 'Players see it in Explore → Events between its start and end dates.' },
+        { key: 'kind', label: 'Kind', type: 'select', options: [['legendary', 'Legendary hunt'], ['dungeon', 'Event dungeon']], def: 'legendary', help: 'Legendary hunt: event battles fill a bar for a legendary encounter. Event dungeon: opens a dungeon (e.g. Golden Vault for coins).' },
+        { key: 'dungeon', label: 'Event dungeon', type: 'select', optionsFrom: 'dungeonsOrNone', def: 'none', help: 'Event dungeons only. Mark the dungeon as “Event dungeon” in Content → Dungeons to hide it from the normal list.' },
         { key: 'description', label: 'Description', type: 'textarea', def: '', max: 200 },
         { key: 'type', label: 'Legendary type', type: 'select', optionsFrom: 'types', def: 'fire', help: 'Event battles are against Pokémon of this type. Changing it shows the legendaries recommended for it below.' },
         { key: 'legends', label: 'Legendaries to hunt', type: 'multi', optionsFrom: 'legendaries', recommendBy: 'type', def: [], help: 'Tick the legendaries players can meet. The ones of the chosen type are recommended and listed first.' },
@@ -871,12 +892,17 @@ PP.SCHEMA = {
         { key: 'levelMax', label: 'Event battle level (highest)', type: 'int', min: 1, max: 100, def: 30 },
         { key: 'legendLevel', label: 'Legendary level', type: 'int', min: 1, max: 100, def: 50 },
         { key: 'energyCost', label: 'Need cost per event battle', type: 'int', min: 0, max: 100, def: 10, help: 'Taken from the need chosen in Game settings → Exploring.' },
-        { key: 'battleBackground', label: 'Battle background', type: 'select', optionsFrom: 'backgrounds', def: 'battle-gym' },
+        { key: 'background', label: 'Event map', type: 'select', optionsFrom: 'backgrounds', def: 'path-legendary', help: 'A wide path picture (Content → Backgrounds). Shown on the event’s card, and your Pokémon walks along it to meet the legendary.' },
+        { key: 'ground', label: 'Where your Pokémon walks on the map', type: 'int', min: 40, max: 95, def: 82, suffix: '% down' },
+        { key: 'battleBackground', label: 'Battle background', type: 'select', optionsFrom: 'backgrounds', def: 'battle-legendary' },
       ],
       rows: [
         { id: 'blazing-legends', name: 'Blazing Legends', enabled: false, description: 'Fire Pokémon are everywhere! Win event battles to meet a legendary Fire Pokémon.',
           type: 'fire', legends: ['moltres', 'entei', 'ho-oh', 'heatran', 'volcanion'], startDate: '', endDate: '', unlockLevel: 10, battlesNeeded: 10,
-          levelMin: 20, levelMax: 30, legendLevel: 50, energyCost: 10, battleBackground: 'battle-gym' },
+          levelMin: 20, levelMax: 30, legendLevel: 50, energyCost: 10, background: 'path-legendary', ground: 82, battleBackground: 'battle-legendary' },
+        { id: 'golden-vault', name: 'Golden Vault', enabled: true, kind: 'dungeon', dungeon: 'treasure-vault',
+          description: 'A vault overflowing with coins has opened! Every floor has a treasure chest and every win pays out. Grind as many coins as you can.',
+          type: 'normal', legends: [], startDate: '', endDate: '', unlockLevel: 5, background: 'path-treasure', battleBackground: 'battle-treasure' },
       ],
     },
 
