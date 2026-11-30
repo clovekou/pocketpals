@@ -305,6 +305,9 @@ window.PP = window.PP || {};
     if (!name) return;
     try { const ref = db.doc('names/' + nameKey(name)), n = await ref.get(); if (n.exists && n.data().uid === uid) await ref.delete(); } catch (e) { console.warn('Name not released', e); }
   };
+  /** Admin → Players → Free a name: who holds `name` online (null = nobody), and giving it back */
+  Cloud.nameHolder = async name => { const n = await db.doc('names/' + nameKey(name)).get(); return n.exists ? Object.assign({ key: n.id }, n.data()) : null; };
+  Cloud.freeName = name => db.doc('names/' + nameKey(name)).delete();
   Cloud.signOut = async () => { await pushSave(true); await auth.signOut(); location.reload(); };
   /** an admin removed this player: delete what's left of them online and on this device, then start over as a new player */
   async function wipe(e, clear) {

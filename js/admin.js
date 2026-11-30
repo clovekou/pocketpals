@@ -185,7 +185,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       const all = roster || [], me = (C.user || {}).uid;
       const live = all.filter(onlineNow).length, week = all.filter(p => Date.now() - ms(p.joined) < 7 * 864e5).length;
       return page('Players', 'Everyone who plays online. Pick a player to see and change their Pokémon, items and money, or to remove them.',
-        btn('Refresh', 'who-reload', { icon: 'reset' }) + (roster && all.length ? btn('Reset all players', 'reset-all', { cls: 'btn-danger' }) : ''), `
+        btn('Refresh', 'who-reload', { icon: 'reset' }) + btn('Free a name', 'free-name') + (roster && all.length ? btn('Reset all players', 'reset-all', { cls: 'btn-danger' }) : ''), `
         <div class="tiles">
           <div class="tile" style="--c:var(--accent)"><div class="tile-label">${I('users')}Players</div><div class="tile-value">${roster ? all.length : '…'}</div></div>
           <div class="tile" style="--c:var(--good)"><div class="tile-label">${I('activity')}Online now</div><div class="tile-value">${roster ? live : '…'}</div></div>
@@ -704,6 +704,17 @@ This can’t be undone. Type RESET to confirm.`);
     toast(failed.length ? `Reset ${done} players; couldn’t reset: ${failed.join(', ')}` : `All ${done} players reset`);
     render();
   }
+  /** a name stays taken online until its holder gives it back; let the admin give it back for them */
+  async function freeName() {
+    const name = (prompt('Which in-game name should be free again?') || '').trim();
+    if (!name) return;
+    let h; try { h = await C.nameHolder(name); } catch (e) { return toast('Couldn’t check the name: ' + (e.code || e.message)); }
+    if (!h) return toast(`“${name}” is already free`);
+    const p = (roster || []).find(x => x.uid === h.uid), who = p ? `${p.name || 'a player'}${p.email ? ' (' + p.email + ')' : ''}` : 'an account that’s no longer in the game';
+    if (!confirm(`“${h.name || name}” is held by ${who}.\n\nFree it so anyone can take it? If that player still uses it, they keep it in their game until they rename.`)) return;
+    try { await C.freeName(name); } catch (e) { return toast('Couldn’t free the name: ' + (e.code || e.message)); }
+    S.log('admin', `Freed the name ${h.name || name}`); toast(`“${h.name || name}” is free now`);
+  }
   async function resetPlayer() {
     const who = editing();
     if (!confirm(`Replace ${who ? playerName(who) + '’s' : 'the player'} save with a brand-new one?`)) return;
@@ -830,6 +841,7 @@ This can’t be undone. Type RESET to confirm.`);
       case 'who-reload': roster = null; remote = null; render(); break;
       case 'reset-player': resetPlayer(); break;
       case 'reset-all': resetAll(); break;
+      case 'free-name': freeName(); break;
       case 'remove-player': removePlayer(); break;
     }
   });

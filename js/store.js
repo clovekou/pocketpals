@@ -418,7 +418,9 @@
       if (!/^[\p{L}\p{N}][\p{L}\p{N} _.\-]*$/u.test(n)) return 'Use letters, numbers, spaces, dots, dashes or underscores.';
       const reserved = s.reservedNames.split(/[,\n]/).map(x => x.trim().toLowerCase()).filter(Boolean);
       if (reserved.includes(key)) return 'That name is reserved. Try another one.';
-      if (key !== String(current || '').toLowerCase() && this.takenNames().some(x => x.name.toLowerCase() === key)) return 'That name is already taken. Try another one.';
+      // online, names are unique across all players and the cloud checks them (Cloud.claimName); this device's own
+      // list would keep blocking a name the player gave back with a reset
+      if (!(PP.Cloud && PP.Cloud.on) && key !== String(current || '').toLowerCase() && this.takenNames().some(x => x.name.toLowerCase() === key)) return 'That name is already taken. Try another one.';
       return null;
     },
     /** take `name` (and give back `old`, the player's previous name) */
