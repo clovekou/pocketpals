@@ -693,15 +693,15 @@ Starters they can choose: ${starters.join(', ')} (Lv ${data.settings.starterLeve
 This can’t be undone. Type RESET to confirm.`);
     if (typed == null) return;
     if (typed.trim().toUpperCase() !== 'RESET') return toast('Not reset: type RESET to confirm');
-    let done = 0; const failed = [];
+    let done = 0, why = ''; const failed = [];
     for (const p of list) {
       try { await C.sendEdit(p.uid, S.normalizeSave(S.newSave(data), data), true, 'reset to a new save (all players)'); done++; }
-      catch (e) { failed.push(p.name || p.email || p.uid); }
+      catch (e) { failed.push(p.name || p.email || p.uid); why = e.code || e.message || why; console.warn('Reset failed', p.uid, e); }
       toast(`Resetting… ${done + failed.length}/${list.length}`);
     }
     S.log('admin', `All players reset to a new save (${done} of ${list.length})`);
     remote = null; roster = null;
-    toast(failed.length ? `Reset ${done} players; couldn’t reset: ${failed.join(', ')}` : `All ${done} players reset`);
+    toast(failed.length ? `Reset ${done} players; couldn’t reset ${failed.join(', ')} (${why})${/permission/i.test(why) ? '. Publish the latest database rules in the Firebase console.' : ''}` : `All ${done} players reset`);
     render();
   }
   /** a name stays taken online until its holder gives it back; let the admin give it back for them */
