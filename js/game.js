@@ -915,7 +915,6 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   // ---------------- rendering: structure ----------------
   function renderShell() {
     const s = data.settings;
-    $('questBtn').innerHTML = I('flag') + '<span class="icon-badge tnum" id="questBadge" hidden></span>';
     $('sheetClose').innerHTML = I('close');
     document.querySelector('#coinPill .pill-ic').innerHTML = I('coin');
     document.querySelector('#gemPill .pill-ic').innerHTML = I('gem');
@@ -1635,7 +1634,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   // spotlight on the part of the screen being explained
   const TARGETS = { profile: '.profile', wallet: '.wallet', needs: '#needs', care: '.act-toggle', area: '#locCard', quest: '#questCard',
     'tab-home': '.tab[data-tab="home"]', 'tab-bag': '.tab[data-tab="bag"]', 'tab-pals': '.tab[data-tab="pals"]', 'tab-explore': '.tab[data-tab="explore"]',
-    'tab-profile': '.tab[data-tab="profile"]', 'tab-party': '.tab[data-tab="profile"]', 'tab-shop': '.tab[data-tab="bag"]', quests: '#questBtn' };
+    'tab-profile': '.tab[data-tab="profile"]', 'tab-party': '.tab[data-tab="profile"]', 'tab-shop': '.tab[data-tab="bag"]', quests: '#questCard' };
   function targetRect(t) {
     const app = $('app').getBoundingClientRect();
     if (t === 'pet') {

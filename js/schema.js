@@ -414,7 +414,7 @@ PP.SCHEMA = {
       fields: [
         { key: 'id', label: 'ID', type: 'id' },
         { key: 'enabled', label: 'Shown', type: 'bool', def: true },
-        { key: 'target', label: 'Highlight', type: 'select', def: 'none', options: [['none', 'Nothing (just talk)'], ['profile', 'Profile card'], ['wallet', 'Coins & gems'], ['needs', 'Needs bars'], ['care', 'Care button'], ['pet', 'Your Pokémon'], ['area', 'Area card'], ['quest', 'Quest card'], ['quests', 'Quests button'], ['tab-home', 'Home tab'], ['tab-pals', 'Pokemon tab'], ['tab-explore', 'Explore tab'], ['tab-bag', 'Bag tab (and Shop)'], ['tab-profile', 'Profile tab (Friends, Settings)'], ['tab-party', 'Friends (Profile tab)'], ['tab-shop', 'Shop (Bag tab)']] },
+        { key: 'target', label: 'Highlight', type: 'select', def: 'none', options: [['none', 'Nothing (just talk)'], ['profile', 'Profile card'], ['wallet', 'Coins & gems'], ['needs', 'Needs bars'], ['care', 'Care button'], ['pet', 'Your Pokémon'], ['area', 'Area card'], ['quest', 'Quest card'], ['quests', 'Quest card (old Quests button)'], ['tab-home', 'Home tab'], ['tab-pals', 'Pokemon tab'], ['tab-explore', 'Explore tab'], ['tab-bag', 'Bag tab (and Shop)'], ['tab-profile', 'Profile tab (Friends, Settings)'], ['tab-party', 'Friends (Profile tab)'], ['tab-shop', 'Shop (Bag tab)']] },
         { key: 'text', label: 'What the Professor says', type: 'textarea', def: '', max: 300 },
       ],
       rows: [

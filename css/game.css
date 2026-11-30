@@ -17,7 +17,7 @@ body { background: #0e1630; -webkit-tap-highlight-color: transparent; overscroll
 
 /* ---------- top bar ---------- */
 .top {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: stretch;   /* profile card and wallet share the same top and bottom edge */
   padding: calc(14px + env(safe-area-inset-top)) 16px 10px;
 }
 .profile {
@@ -979,7 +979,7 @@ img.shiny { filter: hue-rotate(150deg) saturate(1.25); }
    width, and screens open as a floating card instead of a full-width sheet */
 @media (min-width: 600px) {
   .top, .needs, .banner { width: 100%; max-width: 760px; margin-inline: auto; }
-  .top { grid-template-columns: minmax(0, 400px) auto auto; justify-content: space-between; }
+  .top { grid-template-columns: minmax(0, 400px) auto; justify-content: space-between; }
   .stage { width: calc(100% - 32px); max-width: 760px; margin-inline: auto; }
   .tabbar { padding-inline: max(10px, calc((100% - 600px) / 2)); }
   .sheet { left: 0; right: 0; margin-inline: auto; width: min(640px, calc(100% - 48px)); bottom: 16px; max-height: min(82%, 900px);
@@ -1021,7 +1021,7 @@ img.shiny { filter: hue-rotate(150deg) saturate(1.25); }
 
 /* large landscape screens: more room for the home scene, and a roomier rail and panel */
 @media (orientation: landscape) and (min-width: 1200px) {
-  .top { grid-template-columns: minmax(0, 420px) auto auto; justify-content: space-between; }
+  .top { grid-template-columns: minmax(0, 420px) auto; justify-content: space-between; }
   .app { --rail: 112px; }
   .top, .needs, .banner { max-width: 1040px; width: 100%; justify-self: center; }
   .sheet { width: min(520px, 42%); }
@@ -1030,7 +1030,7 @@ img.shiny { filter: hue-rotate(150deg) saturate(1.25); }
 /* phones on their side (short screens): everything compact so the home scene still has room */
 @media (orientation: landscape) and (max-height: 540px) {
   .app { --rail: calc(76px + env(safe-area-inset-left)); }
-  .top { padding-top: calc(8px + env(safe-area-inset-top)); padding-bottom: 6px; gap: 8px; grid-template-columns: minmax(0, 1fr) auto auto auto; }
+  .top { padding-top: calc(8px + env(safe-area-inset-top)); padding-bottom: 6px; gap: 8px; grid-template-columns: minmax(0, 1fr) auto; }
   .wallet { flex-direction: row; }
   .avatar { width: 38px; height: 38px; }
   .profile { padding-block: 5px; }
