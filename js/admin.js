@@ -205,13 +205,14 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       const sv = who ? remote.save : S.loadSave(data), s = data.settings;
       if (!boxDraft) startBox(sv);
       const info = who ? (roster || []).find(p => p.uid === who) || {} : {};
-      const name = who ? (info.name || (sv.named ? sv.name : '') || 'New player') : sv.name;
+      const name = who ? ((sv.named ? sv.name : '') || (remote.pending ? '' : info.name) || 'New player') : sv.name;
+
       const head = `<div class="phead">
           <span class="ppic">${avatarImg(sv)}</span>
           <div class="phead-main"><h1>${esc(name)}</h1>
             <p>${[who && info.email ? esc(info.email) : '', `Trainer Lv ${sv.level}`, who ? (onlineNow(info) ? '<b class="ok">Online now</b>' : 'Last played ' + when(info.lastActive || info.at)) : 'The game on this computer'].filter(Boolean).join(' · ')}</p></div>
           <div class="page-actions">${who ? backBtn() + btn('Reload', 'who-reload', { icon: 'reset' }) : ''}</div></div>
-        ${who && remote.pending ? `<div class="note">${I('clock')}<span>Some changes haven’t reached ${esc(name)}’s game yet. They’re applied the moment the game is open.</span></div>` : ''}
+        ${who && remote.pending ? `<div class="note">${I('clock')}<span>Saved. It reaches ${esc(name)}’s game the moment the game is open. A game still on an older version gets it after updating, which happens by itself the next time it’s opened.</span></div>` : ''}
         <div class="tiles">
           <div class="tile" style="--c:var(--gold)"><div class="tile-label">${I('coin')}${esc(s.coinName)}</div><div class="tile-value">${fmt(sv.coins)}</div></div>
           <div class="tile" style="--c:var(--gem)"><div class="tile-label">${I('gem')}${esc(s.gemName)}</div><div class="tile-value">${fmt(sv.gems)}</div></div>

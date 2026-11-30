@@ -2912,6 +2912,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
 
   // ---------------- live sync with the admin ----------------
+  window.addEventListener('pp-admin-edit', e => toast(e.detail.full ? 'An admin started your game over' : 'An admin updated your account'));
   S.onExternal(k => {
     if (k === 'data' || k === 'all') {
       data = S.loadData();

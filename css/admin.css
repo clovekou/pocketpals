@@ -195,6 +195,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .phead h1 { font-size: 24px; letter-spacing: -.01em; }
 .phead p { color: var(--text-2); margin-top: 2px; }
 .note { display: flex; align-items: center; gap: 10px; padding: 10px 14px; margin-bottom: 18px; border-radius: var(--r); background: var(--accent-soft); color: var(--accent); font-weight: 550; }
+.note.warn { background: color-mix(in srgb, var(--warn, #e9a100) 14%, transparent); color: var(--text); }
 .note .ic { width: 18px; height: 18px; flex: none; }
 .qty { width: 90px; display: inline-block; text-align: right; }
 .addrow td { background: var(--surface-2); }

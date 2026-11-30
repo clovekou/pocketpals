@@ -229,6 +229,7 @@ window.PP = window.PP || {};
     batch.set(db.doc('players/' + uid), {
       name: s.named ? s.name : '', nameKey: s.named ? nameKey(s.name) : '', level: s.level || 1, avatar: s.avatar || (partner ? partner.species : ''),
       badges: Object.keys(s.badges || {}).length, caught: Object.keys((s.dex || {}).caught || {}).length, at,
+      ver: (PP.Update && PP.Update.version) || 0,                   // which version of the game they run (Admin → Players)
     }, { merge: true });
     return batch.commit().catch(e => { lastPushed = ''; console.warn('Save not uploaded', e); });
   }
@@ -281,6 +282,7 @@ window.PP = window.PP || {};
     s.lastTick = Number(here.lastTick) || Date.now();
     localStorage.setItem(KEYS.save, JSON.stringify(s));
     S.emit('save');
+    window.dispatchEvent(new CustomEvent('pp-admin-edit', { detail: { full: !!e.full } }));
     pushSave(true).then(clear);
   }
 

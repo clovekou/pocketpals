@@ -8,14 +8,16 @@ window.PP = window.PP || {};
   const own = (() => { const s = document.querySelector('script[src*="?v="]'); const m = s && /[?&]v=(\d+)/.exec(s.getAttribute('src')); return m ? Number(m[1]) : 0; })();
   let shown = false, busy = false;
 
-  async function check() {
-    if (shown || busy || !own || document.hidden) return;
+  // auto: the game just came back to the screen (reopened from the home screen or another app). If there's a new
+  // version then, it is loaded straight away, so phones don't keep running old code for days.
+  async function check(auto) {
+    if ((shown && !auto) || busy || !own || document.hidden) return;
     busy = true;
     try {
       const r = await fetch(page + '?check=' + Date.now(), { cache: 'no-store' });
       if (r.ok) {
         const m = /[?&]v=(\d+)/.exec(await r.text());
-        if (m && Number(m[1]) > own) show();
+        if (m && Number(m[1]) > own) { if (auto === true && page !== 'admin.html') { busy = false; return refresh(); } show(); }
       }
     } catch (e) { /* offline: try again later */ }
     busy = false;
@@ -47,6 +49,6 @@ window.PP = window.PP || {};
 
   setTimeout(check, 20000);
   setInterval(check, CHECK_EVERY);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
-  PP.Update = { check, show };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(true); });
+  PP.Update = { check, show, version: own };
 })();
