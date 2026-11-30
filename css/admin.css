@@ -235,3 +235,9 @@ img.shiny { filter: hue-rotate(150deg) saturate(1.25); }
   .pc { grid-template-columns: minmax(0, 1fr); }
   .mon-edit { border-left: 0; border-top: 1px solid var(--border); }
 }
+
+/* Events: legendaries recommended for the chosen type */
+.rec-box { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 8px; padding: 8px 10px;
+  border-radius: 10px; background: color-mix(in srgb, var(--accent) 8%, var(--surface-2)); border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--border)); font-size: 12.5px; }
+.multi-opt.rec { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.multi-opt em { font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--accent); }

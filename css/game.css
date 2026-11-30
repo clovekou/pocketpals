@@ -989,8 +989,10 @@ img.shiny { filter: hue-rotate(150deg) saturate(1.25); }
 /* tablets in portrait (and other wide portrait windows): the game fills the screen, content keeps a comfortable
    width, and screens open as a floating card instead of a full-width sheet */
 @media (min-width: 600px) {
-  .top, .needs, .banner { width: 100%; max-width: 760px; margin-inline: auto; }
-  .top { grid-template-columns: minmax(0, 400px) auto; justify-content: space-between; }
+  /* the top row, needs bar and banner share one centred column, so their left and right edges line up */
+  .app { --col: 760px; }
+  .top, .needs, .banner, .has-bg .needs { width: calc(100% - 32px); max-width: var(--col); margin-inline: auto; }
+  .top { padding-inline: 0; grid-template-columns: minmax(0, 400px) auto; justify-content: space-between; }
   .stage { width: calc(100% - 32px); max-width: 760px; margin-inline: auto; }
   .tabbar { padding-inline: max(10px, calc((100% - 600px) / 2)); }
   .sheet { left: 0; right: 0; margin-inline: auto; width: min(640px, calc(100% - 48px)); bottom: 16px; max-height: min(82%, 900px);
@@ -1007,7 +1009,7 @@ img.shiny { filter: hue-rotate(150deg) saturate(1.25); }
   .top, .needs, .banner, .stage { grid-column: 2; }
   .top { grid-row: 1; } .needs { grid-row: 2; } .banner { grid-row: 3; }
   .stage { grid-row: 4; min-height: 0; margin-block-end: 12px; }
-  .top { padding-left: 16px; padding-right: calc(16px + env(safe-area-inset-right)); }
+  .top, .needs, .banner, .has-bg .needs { justify-self: center; width: calc(100% - 32px - var(--sar, 0px)); }
   .tabbar { grid-column: 1; grid-row: 1 / -1; display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 6px;
     padding: calc(12px + env(safe-area-inset-top)) 8px calc(12px + var(--sab)) calc(8px + env(safe-area-inset-left));
     border-top: 0; border-right: 1px solid var(--border); }
@@ -1034,7 +1036,7 @@ img.shiny { filter: hue-rotate(150deg) saturate(1.25); }
 @media (orientation: landscape) and (min-width: 1200px) {
   .top { grid-template-columns: minmax(0, 420px) auto; justify-content: space-between; }
   .app { --rail: 112px; }
-  .top, .needs, .banner { max-width: 1040px; width: 100%; justify-self: center; }
+  .app { --col: 1040px; }
   .sheet { width: min(520px, 42%); }
 }
 
@@ -1112,9 +1114,28 @@ img.shiny { filter: hue-rotate(150deg) saturate(1.25); }
   .bg-wide .scene { left: 0; background-size: cover; background-position: center bottom !important; }
   .has-bg.bg-wide .stage { width: auto; max-width: none; justify-self: stretch; margin-inline: 0 calc(16px + var(--sar)); }
   /* Care sits under the left end of the needs bar (and the place card under its right end), not in the corner */
-  .has-bg.bg-wide .actions { left: max(16px, calc(50% - 512px)); top: 2px; flex-direction: row; align-items: flex-start; }
+  .has-bg.bg-wide .actions { left: max(16px, calc(50% + 8px - var(--col, 1040px) / 2)); top: 2px; flex-direction: row; align-items: flex-start; }
   .has-bg.bg-wide .act-menu { flex-direction: row; }
   .has-bg.bg-wide .act-menu .act { transform: translateX(-14px) scale(.92); }
   .has-bg.bg-wide .actions.open .act-menu .act { transform: none; }
-  .has-bg.bg-wide .loc-card { right: max(0px, calc(50% - 528px)); top: 2px; }
+  .has-bg.bg-wide .loc-card { right: max(0px, calc(50% - 8px - var(--col, 1040px) / 2)); top: 2px; }
 }
+
+/* Explore → Events: limited-time legendary hunts */
+.area.ev { border-left: 4px solid var(--c); }
+.ev-legs { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0 8px; }
+.ev-leg { display: grid; justify-items: center; gap: 4px; width: 64px; text-align: center; font-size: var(--fs-2xs); }
+.ev-leg b { max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev-leg .mon-pic { background: color-mix(in srgb, var(--c) 14%, var(--surface-2)); }
+.ev-leg.caught .mon-pic { box-shadow: 0 0 0 2px var(--good); }
+.ev-bar { display: grid; gap: 5px; margin: 4px 0 10px; }
+.ev-bar-top { display: flex; justify-content: space-between; font-size: var(--fs-xs); color: var(--text-2); }
+.ev-ready { display: grid; gap: 2px; margin: 0 0 8px; padding: 10px 12px; border-radius: var(--r); font-size: var(--fs-sm);
+  background: color-mix(in srgb, var(--gold) 16%, var(--surface)); border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--border)); }
+.ev-ready b { display: flex; align-items: center; gap: 6px; }
+.ev-ready .ic { width: 16px; height: 16px; flex: none; color: color-mix(in srgb, var(--gold) 65%, var(--text)); }
+.ev-picks { flex-wrap: wrap; }
+.ev-ready span { color: var(--text-2); font-size: var(--fs-xs); }
+.ev-done { display: flex; align-items: center; gap: 6px; font-weight: 650; font-size: var(--fs-sm); color: var(--good); }
+.ev-done .ic { width: 16px; height: 16px; }
+.ev-leg { --rc: var(--c); }

@@ -41,6 +41,7 @@
       case 'typesOrNone': return [['none', '—']].concat(Object.keys(PP.TYPES || {}).map(t => [t, t[0].toUpperCase() + t.slice(1)]));
       case 'spriteFolders': return Object.keys(PP.SPRITES || {}).map(f => [f, f]);
       case 'pokemonOrAuto': return [['auto', 'Auto (by the dungeon’s types)']].concat((d.pokemon || []).map(p => [p.id, `#${String(p.dex).padStart(3, '0')} ${p.name}`]));
+      case 'legendaries': return (d.pokemon || []).filter(p => p.legendary).map(p => [p.id, `#${String(p.dex).padStart(3, '0')} ${p.name}`]);
       case 'pokemonOrNoneLegend': return [['none', 'None']].concat((d.pokemon || []).filter(p => p.legendary).map(p => [p.id, `#${String(p.dex).padStart(3, '0')} ${p.name}`]));
       case 'pokemonOrNoBoss': return [['none', 'No boss']].concat((d.pokemon || []).map(p => [p.id, `#${String(p.dex).padStart(3, '0')} ${p.name}`]));
       case 'pokemonOrNone': return [['', 'None (shows the starter screen)']].concat((d.pokemon || []).map(p => [p.id, p.name]));
@@ -102,6 +103,7 @@
         return vals.size ? vals.values().next().value : '';
       }
       case 'id': return slug(v);
+      case 'date': return /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : (def || '');
       case 'multi': {
         const vals = choiceSet(f.optionsFrom || f.options, d);
         const arr = Array.isArray(v) ? v : typeof v === 'string' && v ? v.split(',') : (def || []);
@@ -202,6 +204,7 @@
       dex: { seen: {}, caught: {} },   // species id → time first seen / caught
       areas: {},                       // area id → { explores, seen: { species: count } }
       dungeons: {},                    // dungeon id → { runs, clears, best }
+      events: {},                      // event id → { progress (event battles won towards the legendary), wins, caught }
       createdAt: t, lastTick: t,
     };
   }
@@ -305,7 +308,8 @@
     if (!out.team.length && out.partner) out.team = [out.partner];
     const pb = raw.pendingBattle;
     out.pendingBattle = pb && typeof pb === 'object' && Array.isArray(pb.foes) && pb.foes.length && pb.foes.every(f => f && known(f.species))
-      ? { kind: pb.kind === 'trainer' ? 'trainer' : 'wild', area: String(pb.area || ''), foes: pb.foes.map(f => ({ species: f.species, level: num(f.level, 1, 100, 5, true) })), at: Number(pb.at) || Date.now(),
+      ? { kind: pb.kind === 'trainer' ? 'trainer' : 'wild', area: String(pb.area || ''), at: Number(pb.at) || Date.now(),
+          foes: pb.foes.map(f => ({ species: f.species, level: num(f.level, 1, 100, 5, true), ...(f.ivs ? { ivs: normIvs(f.ivs, f.species) } : {}), ...(f.shiny ? { shiny: true } : {}), ...(f.elite ? { elite: true } : {}) })),
           step: String(pb.step || ''), trainer: String(pb.trainer || '') }
       : null;
     out.kitGiven = !!raw.kitGiven;
@@ -335,6 +339,11 @@
     Object.entries(raw.dungeons && typeof raw.dungeons === 'object' ? raw.dungeons : {}).forEach(([id, g]) => {
       if (!d.dungeons.some(x => x.id === id) || !g) return;
       out.dungeons[id] = { runs: num(g.runs, 0, 1e9, 0, true), clears: num(g.clears, 0, 1e9, 0, true), best: num(g.best, 0, 999, 0, true) };
+    });
+    out.events = {};                   // event id → { progress, wins, caught }
+    Object.entries(raw.events && typeof raw.events === 'object' ? raw.events : {}).forEach(([id, ev]) => {
+      if (!(d.events || []).some(x => x.id === id) || !ev) return;
+      out.events[id] = { progress: num(ev.progress, 0, 1e6, 0, true), wins: num(ev.wins, 0, 1e9, 0, true), caught: num(ev.caught, 0, 1e6, 0, true) };
     });
     out.areas = {};
     Object.entries(raw.areas && typeof raw.areas === 'object' ? raw.areas : {}).forEach(([id, a]) => {

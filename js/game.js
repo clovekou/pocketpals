@@ -613,6 +613,84 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (!sp) { const pool = dunPool(g), finals = pool.filter(isFinalForm); const l = finals.length ? finals : pool; sp = l[Math.floor(Math.random() * l.length)]; }
     return sp ? { species: sp.id, level } : null;
   }
+  // ---------------- events: limited-time legendary hunts (Content → Events) ----------------
+  // Win event battles against Pokémon of the event's type to fill its bar; a full bar opens a guaranteed encounter with
+  // one of its legendaries (until it's caught). Each legendary can be caught once per player.
+  const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const evOf = id => (data.events || []).find(e => e.id === id);
+  const evLegends = ev => (ev.legends || []).map(speciesOf).filter(Boolean);
+  const evLeft = ev => evLegends(ev).filter(p => !save.dex.caught[p.id]);
+  const evLive = ev => !!ev && ev.enabled && evLegends(ev).length > 0 && (!ev.startDate || todayKey() >= ev.startDate) && (!ev.endDate || todayKey() <= ev.endDate);
+  const evRec = id => save.events[id] || (save.events[id] = { progress: 0, wins: 0, caught: 0 });
+  const evArea = ev => ({ id: '', name: ev.name, environment: 'grassland', battleBackground: 'auto' });
+  const evDate = k => { if (!k) return ''; const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
+  /** a wild Pokémon of the event's type (main or second type), first forms the most common, like the dungeons */
+  function evFoe(ev) {
+    const evolving = new Set(data.pokemon.filter(x => x.evoMethod !== 'none' && x.evolvesFrom).map(x => x.evolvesFrom)), w = dunWeights({ rareBoost: 0 }, 1);
+    const mons = data.pokemon.filter(p => !p.legendary && PP.Sprite.has(p.folder) && (p.type1 === ev.type || p.type2 === ev.type)).map(p => ({ p, weight: w[dunRarity(p, evolving)] }));
+    const e = PP.Encounters.pick(mons);
+    return e ? { species: e.p.id, level: dunRand(ev.levelMin, ev.levelMax) } : null;
+  }
+  /** an event battle, or (legendId) the legendary encounter once the bar is full */
+  function evBattle(id, legendId) {
+    const ev = evOf(id), s = data.settings;
+    if (!evLive(ev)) return toast('This event isn’t on right now');
+    if (exploring || walk || dun) return;
+    if (save.level < ev.unlockLevel) return toast(`Locked: Trainer Lv ${ev.unlockLevel}`);
+    if (!petSpecies()) return;
+    if (!canBattle()) return toast('Your team can’t battle. Heal them at a town first.');
+    const rec = evRec(ev.id);
+    let foe;
+    if (legendId) {
+      const sp = rec.progress >= ev.battlesNeeded && evLeft(ev).find(p => p.id === legendId);
+      if (!sp) return;
+      foe = wildFoe(sp.id, ev.legendLevel, null);
+    } else {
+      const nd = needOf(s.exploreNeed), f = evFoe(ev);
+      if (!f) return toast('No Pokémon of this type yet.');
+      if (nd && save.needs[nd.id] < ev.energyCost) return toast(`Not enough ${nd.label} (needs ${ev.energyCost})`);
+      if (nd) save.needs[nd.id] = Math.max(0, save.needs[nd.id] - ev.energyCost);
+      foe = wildFoe(f.species, f.level, null);
+    }
+    const sp = speciesOf(foe.species);
+    save.dex.seen[sp.id] = save.dex.seen[sp.id] || Date.now();
+    save.stats.encounters++; bump('see:any');
+    S.log('explore', `${ev.name}: ${legendId ? 'the legendary' : 'a wild'} ${sp.name} (Lv ${foe.level})`);
+    commit();
+    startBattle(evArea(ev), [foe], { event: ev.id, legend: !!legendId, backgrounds: [bgImage(ev.battleBackground)].filter(Boolean) });
+  }
+  function eventsHTML() {
+    const live = (data.events || []).filter(evLive), nd = needOf(data.settings.exploreNeed);
+    if (!live.length) return empty('sparkle', 'No events right now', 'Legendary events appear here for a limited time. Check back soon!');
+    return `<p class="muted dun-intro">Win event battles to fill the bar. When it’s full, a legendary Pokémon appears, and it waits until you catch it. Each legendary can be caught once.</p>`
+      + live.map(ev => {
+        const rec = save.events[ev.id] || { progress: 0, wins: 0, caught: 0 }, legs = evLegends(ev), left = evLeft(ev), full = rec.progress >= ev.battlesNeeded;
+        const locked = save.level < ev.unlockLevel, done = !left.length, pct = Math.round(Math.min(1, rec.progress / ev.battlesNeeded) * 100);
+        const T = ev.type[0].toUpperCase() + ev.type.slice(1), col = (PP.TYPES || {})[ev.type] || '#888';
+        const when = ev.endDate ? `Ends ${evDate(ev.endDate)}` : 'Limited time';
+        // an event announces who can be met, so every legendary shows its name and picture
+        const legHTML = legs.map(p => { const caught = !!save.dex.caught[p.id], pic = PP.Sprite.portrait(p.folder);
+          return `<div class="ev-leg${caught ? ' caught' : ''}" title="${esc(p.name)}${caught ? ' · caught' : ''}">
+            <div class="mon-pic">${pic ? `<img src="${esc(pic)}" alt="" loading="lazy">` : I('sparkle')}${caught ? `<i class="mon-caught">${I('pokeball')}</i>` : ''}</div>
+            <b>${esc(p.name)}</b></div>`; }).join('');
+        const actions = locked ? `<div class="area-lock">${I('lock')}<span>Needs: Trainer Lv ${ev.unlockLevel}</span></div>`
+          : done ? `<div class="ev-done">${I('check')}<span>You caught every legendary in this event!</span></div>`
+          : full ? `<div class="ev-ready"><b>${I('sparkle')}A legendary Pokémon appeared!</b><span>Choose who to challenge. It waits until you catch it.</span></div>
+              <div class="area-actions ev-picks">${left.map(p => `<button class="btn btn-primary btn-sm area-go" data-do="ev-legend" data-id="${esc(ev.id)}" data-legend="${esc(p.id)}">${I('swords')}${esc(p.name)}</button>`).join('')}</div>`
+          : `<div class="area-actions"><button class="btn btn-primary btn-sm area-go" data-do="ev-battle" data-id="${esc(ev.id)}">${I('swords')}Event battle</button></div>`;
+        return `<article class="area ev${locked ? ' locked' : ''}" style="--c:${col}">
+          <div class="area-body">
+            <div class="area-head"><b>${esc(ev.name)}</b><span class="qty">${esc(when)}</span></div>
+            ${ev.description ? `<p class="area-desc">${esc(ev.description)}</p>` : ''}
+            <div class="dun-types"><span class="dun-type" style="--c:${col}">${esc(T)}</span></div>
+            <div class="area-tags"><span>${I('paw')}${esc(T)} Pokémon Lv ${ev.levelMin}–${Math.max(ev.levelMin, ev.levelMax)}</span>${nd && ev.energyCost ? `<span>${I('bolt')}${ev.energyCost} ${esc(nd.label)} per battle</span>` : ''}<span>${I('sparkle')}Legendary Lv ${ev.legendLevel}</span></div>
+            <div class="ev-legs">${legHTML}</div>
+            ${done ? '' : `<div class="ev-bar"><div class="ev-bar-top"><span>Event battles won</span><b class="tnum">${Math.min(rec.progress, ev.battlesNeeded)}/${ev.battlesNeeded}</b></div><span class="st-bar wide"><i style="width:${pct}%;background:${full ? 'var(--gold)' : col}"></i></span></div>`}
+            ${actions}
+          </div></article>`;
+      }).join('');
+  }
+
   /** a stand-in area for battles in a dungeon (names, backgrounds) */
   const dunArea = g => ({ id: '', name: g.name, environment: 'cave', battleBackground: 'auto' });
 
@@ -1354,7 +1432,8 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       step: ctx.step ? ctx.step.id : '', trainer: trainer ? trainer.id : '' };            // a refresh resumes this battle
     persist();
     closeSheet(true); setCare(false);
-    battleCtx = { area, step: ctx.step || null, trainer, walk: !!ctx.walk, dungeon: !!ctx.dungeon, areaBoss: !!ctx.areaBoss, elite: !!(foes[0] && foes[0].elite) };
+    battleCtx = { area, step: ctx.step || null, trainer, walk: !!ctx.walk, dungeon: !!ctx.dungeon, areaBoss: !!ctx.areaBoss, elite: !!(foes[0] && foes[0].elite),
+      event: ctx.event || '', legend: !!ctx.legend };
     const layer = $('battleLayer');
     layer.hidden = false;
     const protect = !!(trainer && trainer.mustWin);
@@ -1475,6 +1554,20 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       addCoins(rw.boss.coins); save.gems += rw.boss.gems; gainExp(rw.boss.exp, true);
       bump('boss:any'); bump('boss:' + area.id);
       S.log('battle', `Beat the ${area.name} boss` + rewardText(area.bossCoins, area.bossGems) + (area.bossExp ? `, +${area.bossExp} EXP` : ''));
+    }
+    // an event battle: a win fills the event's bar; catching the legendary empties it for the next one
+    if (ctx.event) {
+      const ev = evOf(ctx.event), rec = ev && evRec(ev.id);
+      if (rec && ctx.legend) {
+        if (r.outcome === 'caught') {
+          rec.progress = 0; rec.caught++;
+          S.log('explore', `${ev.name}: caught the legendary ${foe.name}!`);
+          after.push(`You caught the legendary ${foe.name}!`, evLeft(ev).length ? 'Fill the event bar again to meet another legendary.' : `That’s every legendary in ${ev.name}. Amazing work!`);
+        } else after.push(`${foe.name} is still out there. Challenge it again from Explore → Events.`);
+      } else if (rec && (r.outcome === 'beat' || r.outcome === 'caught')) {
+        const was = rec.progress; rec.wins++; rec.progress = Math.min(ev.battlesNeeded, rec.progress + 1);
+        if (rec.progress >= ev.battlesNeeded && was < ev.battlesNeeded && evLeft(ev).length) after.push('The event bar is full! A legendary Pokémon is waiting for you in Explore → Events.');
+      }
     }
     // did this finish a story step?
     let stepDone = false;
@@ -1842,10 +1935,11 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       const regions = data.regions.filter(r => r.enabled && data.locations.some(l => l.enabled && l.environment !== 'town' && l.region === r.id));
       const dunOn = s.dungeonsOpen && data.dungeons.some(g => g.enabled);
       if ((exploreTab === 'story' && !s.storyMode) || (exploreTab === 'dungeons' && !dunOn)) exploreTab = 'wild';   // switched off in the admin
-      const TABS = [s.storyMode && ['story', 'flag', 'Story'], ['wild', 'paw', 'Wild battles'], dunOn && ['dungeons', 'compass', 'Dungeons']].filter(Boolean);
+      const TABS = [s.storyMode && ['story', 'flag', 'Story'], ['wild', 'paw', 'Wild battles'], dunOn && ['dungeons', 'compass', 'Dungeons'], ['events', 'sparkle', 'Events']].filter(Boolean);
       const tabs = TABS.length < 2 ? '' : `<div class="seg">${TABS.map(([id, ic, label]) => `<button class="seg-btn${exploreTab === id ? ' on' : ''}" data-do="explore-tab" data-id="${id}">${I(ic)}${label}</button>`).join('')}</div>`;
       if (exploreTab === 'dungeons') { const dv = dunView && dunOf(dunView); return { title: s.tabExplore, body: tabs + centerHTML() + (dv && dv.enabled ? dungeonDetailHTML(dv) : dungeonsHTML()) }; }
       if (exploreTab === 'story') return { title: s.tabExplore, body: tabs + storyHTML() };
+      if (exploreTab === 'events') return { title: s.tabExplore, body: tabs + centerHTML() + eventsHTML() };
       // story mode off: the Gen 1 wild battle areas, plus any older area the player has already played (still replayable).
       // Story mode on: every wild area, regions in their admin order. Villages and towns aren't battle spots.
       const wildOf = g => data.locations.filter(l => l.enabled && l.environment !== 'town' && l.region === g);
@@ -2823,6 +2917,8 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'team': toggleTeam(id); break;
       case 'heal': { const l = locOf(id); healTeam(l ? `at ${l.name}` : ''); bump('heal'); commit(); toast('Your team is fully healed!'); PP.Audio.sfx('heal'); break; }
       case 'explore-tab': exploreTab = id; dunView = null; renderSheet(); break;
+      case 'ev-battle': evBattle(id); break;
+      case 'ev-legend': evBattle(id, b.dataset.legend); break;
       case 'dun-view': dunView = id; renderSheet(); { const sb = $('sheet').querySelector('.sheet-body') || $('sheet'); sb.scrollTop = 0; } break;
       case 'dun-back': dunView = null; renderSheet(); break;
       case 'story-all': storyAll = !storyAll; renderSheet(); break;

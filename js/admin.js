@@ -102,11 +102,26 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'color':
         input = `<div class="color-inp"><input type="color" ${attr} value="${esc(v)}"><code>${esc(v)}</code></div>`;
         break;
+      case 'date':
+        input = `<input class="inp" type="date" ${attr} value="${esc(v)}">`;
+        break;
       case 'multi': {
-        const opts = S.options(f.optionsFrom || f.options, data), set = new Set(v || []);
-        return `<div class="f wide"><span class="fl">${esc(f.label)}</span>
-          <div class="multi" data-key="${f.key}" data-multi>${opts.length ? opts.map(([val, label]) =>
-            `<label class="multi-opt${set.has(val) ? ' on' : ''}"><input type="checkbox" value="${esc(val)}" ${set.has(val) ? 'checked' : ''}><span>${esc(label)}</span></label>`).join('') : '<span class="fh">Nothing to choose yet.</span>'}</div>${help}</div>`;
+        let list = S.options(f.optionsFrom || f.options, data);
+        const set = new Set(v || []);
+        let recBox = '', recIds = new Set();
+        if (f.recommendBy) {            // e.g. Events: the legendaries of the chosen type come first, marked Recommended
+          const typ = (opts.row || {})[f.recommendBy], mon = id => data.pokemon.find(x => x.id === id);
+          const typesOf = id => { const p = mon(id); return p ? [p.type1, p.type2].filter(t => t && t !== 'none').join('/') : ''; };
+          recIds = new Set(list.filter(([val]) => { const p = mon(val); return p && typ && (p.type1 === typ || p.type2 === typ); }).map(([val]) => val));
+          const rec = list.filter(([val]) => recIds.has(val));
+          list = rec.concat(list.filter(([val]) => !recIds.has(val))).map(([val, label]) => [val, `${label} · ${typesOf(val)}`]);
+          const T = typ ? typ[0].toUpperCase() + typ.slice(1) : '';
+          recBox = `<div class="rec-box">${rec.length ? `<span><b>Recommended for ${esc(T)}:</b> ${rec.map(([, l]) => esc(l.replace(/^#\d+ /, ''))).join(', ')}</span>
+            <button type="button" class="btn btn-sm" data-do="use-rec" data-field="${f.key}">Use these ${rec.length}</button>` : `<span>No legendary has the ${esc(T)} type. Pick any below.</span>`}</div>`;
+        }
+        return `<div class="f wide" data-field="${f.key}"><span class="fl">${esc(f.label)}</span>${recBox}
+          <div class="multi" data-key="${f.key}" data-multi>${list.length ? list.map(([val, label]) =>
+            `<label class="multi-opt${set.has(val) ? ' on' : ''}${recIds.has(val) ? ' rec' : ''}"><input type="checkbox" value="${esc(val)}" ${set.has(val) ? 'checked' : ''}><span>${esc(label)}</span>${recIds.has(val) ? '<em>Recommended</em>' : ''}</label>`).join('') : '<span class="fh">Nothing to choose yet.</span>'}</div>${help}</div>`;
       }
       case 'image':
         return `<div class="f wide"><label class="fl" for="${id}">${esc(f.label)}</label>
@@ -343,7 +358,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         ${btn('', 'del', { cls: 'btn-sm icon-only btn-danger', icon: 'trash', title: 'Delete' })}
       </div></div>
       <div class="panel-body" data-form="row" data-sec="row"><div class="form-grid">
-        ${c.fields.map(f => fieldHTML(f, r[f.key], { prefix: 'r_', idEditable: fresh.has(r) })).join('')}
+        ${c.fields.map(f => fieldHTML(f, r[f.key], { prefix: 'r_', idEditable: fresh.has(r), row: r })).join('')}
       </div></div>`;
   }
   const notFound = () => page('Not found', 'That page doesn’t exist.', '', '<a class="btn" href="#overview">Go to overview</a>');
@@ -790,6 +805,11 @@ This can’t be undone. Type RESET to confirm.`);
     if (view.startsWith('content/') && draft && draft[sel]) {
       const key = view.split('/')[1], c = SC.collections[key];
       Object.assign(draft[sel], readFields(document.getElementById('ceditor'), c.fields));
+      // a field another one recommends by (Events: the type) changed: redraw that list with the new recommendations
+      c.fields.filter(f => f.recommendBy && f.recommendBy === t.dataset.key).forEach(f => {
+        const el = document.querySelector(`#ceditor [data-field="${f.key}"]`);
+        if (el) el.outerHTML = fieldHTML(f, draft[sel][f.key], { prefix: 'r_', row: draft[sel] });
+      });
       document.getElementById('clist').innerHTML = listHTML(key);
       const h = document.querySelector('#ceditor .panel-head h2'); if (h) h.textContent = c.title(draft[sel]) || 'Untitled';
     }
@@ -802,6 +822,12 @@ This can’t be undone. Type RESET to confirm.`);
     const b = e.target.closest('[data-do]'); if (!b) return;
     if (b.dataset.do.startsWith('mon-')) { e.preventDefault(); return boxAction(b.dataset.do, b); }
     const key = view.split('/')[1], c = SC.collections[key];
+    if (b.dataset.do === 'use-rec') {          // Events: tick exactly the recommended legendaries
+      const box = main.querySelector(`[data-field="${b.dataset.field}"]`); if (!box) return;
+      box.querySelectorAll('.multi-opt').forEach(o => { const on = o.classList.contains('rec'); o.querySelector('input').checked = on; o.classList.toggle('on', on); });
+      onEdit({ target: box.querySelector('.multi-opt input'), type: 'change' });
+      return;
+    }
     switch (b.dataset.do) {
       case 'save': saveCurrent(); break;
       case 'discard': draft = null; render(); break;

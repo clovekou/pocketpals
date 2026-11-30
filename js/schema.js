@@ -35,7 +35,7 @@ PP.SCHEMA = {
   version: 1,
   // Bump this when new default rows are added (e.g. a rebuilt item catalogue). Saved game data from
   // an older version gets the new rows merged in; rows the admin already has are left alone.
-  contentVersion: 43,
+  contentVersion: 44,
   // One-time changes to rows of older saved data (e.g. retiring areas that were replaced).
   rowUpdates: [
     // v41: every Pokémon's evolution taken again from the catalog (pokemondb-checked), replacing older or edited values
@@ -848,6 +848,36 @@ PP.SCHEMA = {
         levelPerFloor: 1, wildMin: 1, wildMax: 3, rareBoost: 30, chestChance: 30, chestCoinsMin: 20 + tier * 15, chestCoinsMax: 60 + tier * 30, chestItemChance: 70,
         boss: 'auto', bossLevelBonus: 4, floorExp: 15 + tier * 15, clearCoins: 150 + tier * 100, clearGems: 2 + tier, clearExp: 60 + tier * 40,
       })),
+    },
+
+    events: {
+      label: 'Events', single: 'Event', icon: 'sparkle',
+      desc: 'Explore → Events: legendary hunts for a limited time. Players win event battles against Pokémon of the event’s type to fill a progress bar; a full bar gives a guaranteed encounter with one of the event’s legendaries. Each legendary can be caught once per player.',
+      title: r => r.name,
+      sub: r => `${r.type ? r.type[0].toUpperCase() + r.type.slice(1) : ''} · ${(r.legends || []).length} legendar${(r.legends || []).length === 1 ? 'y' : 'ies'} · ${r.startDate || 'now'} → ${r.endDate || 'no end'}`,
+      off: r => !r.enabled,
+      fields: [
+        { key: 'id', label: 'ID', type: 'id' },
+        { key: 'name', label: 'Name', type: 'text', def: 'New event', max: 32 },
+        { key: 'enabled', label: 'On', type: 'bool', def: true, help: 'Players see it in Explore → Events between its start and end dates.' },
+        { key: 'description', label: 'Description', type: 'textarea', def: '', max: 200 },
+        { key: 'type', label: 'Legendary type', type: 'select', optionsFrom: 'types', def: 'fire', help: 'Event battles are against Pokémon of this type. Changing it shows the legendaries recommended for it below.' },
+        { key: 'legends', label: 'Legendaries to hunt', type: 'multi', optionsFrom: 'legendaries', recommendBy: 'type', def: [], help: 'Tick the legendaries players can meet. The ones of the chosen type are recommended and listed first.' },
+        { key: 'startDate', label: 'Starts', type: 'date', def: '', help: 'Empty = straight away.' },
+        { key: 'endDate', label: 'Ends (last day)', type: 'date', def: '', help: 'Empty = until you turn it off.' },
+        { key: 'unlockLevel', label: 'Trainer level needed', type: 'int', min: 1, max: 999, def: 10 },
+        { key: 'battlesNeeded', label: 'Event battles to win for a legendary encounter', type: 'int', min: 1, max: 500, def: 10 },
+        { key: 'levelMin', label: 'Event battle level (lowest)', type: 'int', min: 1, max: 100, def: 20 },
+        { key: 'levelMax', label: 'Event battle level (highest)', type: 'int', min: 1, max: 100, def: 30 },
+        { key: 'legendLevel', label: 'Legendary level', type: 'int', min: 1, max: 100, def: 50 },
+        { key: 'energyCost', label: 'Need cost per event battle', type: 'int', min: 0, max: 100, def: 10, help: 'Taken from the need chosen in Game settings → Exploring.' },
+        { key: 'battleBackground', label: 'Battle background', type: 'select', optionsFrom: 'backgrounds', def: 'battle-gym' },
+      ],
+      rows: [
+        { id: 'blazing-legends', name: 'Blazing Legends', enabled: false, description: 'Fire Pokémon are everywhere! Win event battles to meet a legendary Fire Pokémon.',
+          type: 'fire', legends: ['moltres', 'entei', 'ho-oh', 'heatran', 'volcanion'], startDate: '', endDate: '', unlockLevel: 10, battlesNeeded: 10,
+          levelMin: 20, levelMax: 30, legendLevel: 50, energyCost: 10, battleBackground: 'battle-gym' },
+      ],
     },
 
     quests: {
