@@ -961,6 +961,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const b = data.backgrounds.find(x => x.id === id);
     return b && b.image ? b : null;
   }
+  let sceneImg = null, zoneKey = '', zones = null;   // the wide picture's size, for where the Pokémon stand (zonesFor)
   const WIDE_MQ = window.matchMedia('(orientation: landscape) and (max-height: 540px), (orientation: landscape) and (min-width: 900px)');
   WIDE_MQ.addEventListener && WIDE_MQ.addEventListener('change', () => applyScene());   // turning a tablet or phone switches pictures
   function applyScene() {
@@ -971,7 +972,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     sig.scene = key;
     const app = $('app'), el = $('scene');
     const fill = $('sceneFill');                      // wide screens: a blurred copy fills the sides of the picture
-    const clear = () => { app.classList.remove('has-bg', 'bg-wide'); el.style.backgroundImage = ''; fill.style.backgroundImage = ''; };
+    const clear = () => { app.classList.remove('has-bg', 'bg-wide'); el.style.backgroundImage = ''; fill.style.backgroundImage = ''; sceneImg = null; zoneKey = ''; };
     if (!b) return clear();
     // only switch once a picture has loaded; if its file is missing, try the other backgrounds in order
     const list = [b].concat(data.backgrounds.filter(x => x !== b && x.image));
@@ -983,6 +984,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         if (sig.scene !== key) return;
         el.style.backgroundImage = fill.style.backgroundImage = `url("${encodeURI(src).replace(/"/g, '%22')}")`;
         app.classList.toggle('bg-wide', src !== c.image);
+        sceneImg = src !== c.image ? { w: img.naturalWidth, h: img.naturalHeight } : null; zoneKey = '';
         el.style.backgroundPosition = 'center ' + c.position;
         el.style.setProperty('--dim', c.dim / 100);
         app.classList.add('has-bg');
@@ -1016,7 +1018,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   }
   function choose(sp) {
     const level = Math.min(100, data.settings.starterLevel), now = Date.now();
-    const e = { uid: newUid(), species: sp.id, nickname: '', since: now, level, exp: S.expForLevel(sp.growth, level), caughtAt: 'Starter' };
+    const e = { uid: newUid(), species: sp.id, nickname: '', since: now, level, exp: S.expForLevel(sp.growth, level), caughtAt: 'Starter', ivs: S.randomIvs() };
     save.box.push(e); save.partner = e.uid;
     save.dex.seen[sp.id] = save.dex.seen[sp.id] || now; save.dex.caught[sp.id] = save.dex.caught[sp.id] || now;
     P.x = P.tx = 0.5; P.dir = 'downright'; P.nextMove = 0;
@@ -1082,9 +1084,32 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     return { dpr, W: r.width, H: r.height };
   }
+  // ---- where the Pokémon may stand. On a wide picture (computers) they keep to the path in the picture: the main
+  // Pokémon on the near path, the rest of the team further back. Spots are fractions of the picture (0–1), turned
+  // into canvas pixels the way the picture is drawn (cover, anchored bottom centre), so they hold at any window size.
+  const WIDE_SPOTS = { main: { x0: .32, x1: .72, y: .84 }, team: { x0: .39, x1: .67, y0: .55, y1: .63 } };
+  addEventListener('resize', () => { zoneKey = ''; });
+  function zonesFor(W, H) {
+    if (!sceneImg || !sceneImg.w) return null;
+    const key = W + 'x' + H + ':' + innerWidth + 'x' + innerHeight;
+    if (key === zoneKey) return zones;
+    zoneKey = key;
+    const sr = $('scene').getBoundingClientRect(), cr = petCanvas.getBoundingClientRect();
+    if (!sr.width || !cr.width) return (zones = null);
+    const k = Math.max(sr.width / sceneImg.w, sr.height / sceneImg.h), dw = sceneImg.w * k, dh = sceneImg.h * k;
+    const ox = sr.left + (sr.width - dw) / 2 - cr.left, oy = sr.top + (sr.height - dh) - cr.top;
+    const X = f => ox + f * dw, Y = f => oy + f * dh, m = WIDE_SPOTS.main, t = WIDE_SPOTS.team;
+    return (zones = { main: { x0: X(m.x0), x1: X(m.x1), y: Y(m.y) }, team: { x0: X(t.x0), x1: X(t.x1), y0: Y(t.y0), y1: Y(t.y1) } });
+  }
+  // walk targets are picked between 0.2 and 0.8 of the width; inside a spot that range fills the whole spot
+  const inSpot = (f, a, b) => a + Math.max(0, Math.min(1, (f - 0.2) / 0.6)) * (b - a);
+  function petXY(W, H) {
+    const z = zonesFor(W, H);
+    return z ? { x: inSpot(P.x, z.main.x0, z.main.x1), y: z.main.y } : { x: P.x * W, y: data.settings.petGround / 100 * H };
+  }
   function petPos() {
-    const { W, H } = petCanvas.getBoundingClientRect();
-    return { x: P.x * W, y: data.settings.petGround / 100 * H };
+    const { width: W, height: H } = petCanvas.getBoundingClientRect();
+    return petXY(W, H);
   }
   function petFrame(ms) {
     requestAnimationFrame(petFrame);              // schedule first, so one bad frame never stops it
@@ -1118,7 +1143,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     } else if (!P.walking && P.nextMove < t) P.nextMove = t + 2;
     petCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (s.buddiesOn) drawBuddies(t, dt, W, H, talking);
-    const scale = s.petScale * petZoom() * sp.size / 100, x = P.x * W, y = s.petGround / 100 * H;
+    const scale = s.petScale * petZoom() * sp.size / 100, { x, y } = petXY(W, H);
     const box = PP.Sprite.idleBox(sp.folder);
     // soft shadow under its feet
     petCtx.fillStyle = 'rgba(0,0,0,.18)';
@@ -1160,9 +1185,9 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   const BUBBLES = ['…', '♪', '♥', '!', '?', '☆'];
   const budList = () => teamEntries().slice(1, data.settings.teamMax).map(e => ({ e, sp: speciesOf(e.species) })).filter(b => b.sp && PP.Sprite.has(b.sp.folder));
   function budBox(b, W, H) {
-    const s = data.settings, st = BUD[b.e.uid];
-    const y = (s.buddyTop + (Math.max(s.buddyTop, s.buddyBottom) - s.buddyTop) * st.y) / 100 * H;
-    return { x: st.x * W, y, scale: s.petScale * petZoom() * b.sp.size / 100 * s.buddyScale / 100 * (0.92 + st.y * 0.16) };
+    const s = data.settings, st = BUD[b.e.uid], z = zonesFor(W, H);
+    const y = z ? z.team.y0 + (z.team.y1 - z.team.y0) * st.y : (s.buddyTop + (Math.max(s.buddyTop, s.buddyBottom) - s.buddyTop) * st.y) / 100 * H;
+    return { x: z ? inSpot(st.x, z.team.x0, z.team.x1) : st.x * W, y, scale: s.petScale * petZoom() * b.sp.size / 100 * s.buddyScale / 100 * (0.92 + st.y * 0.16) };
   }
   function drawBuddies(t, dt, W, H, still) {
     const s = data.settings, list = budList(), ids = new Set(list.map(b => b.e.uid));
@@ -1284,7 +1309,8 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   }
 
   // ---------------- battles ----------------
-  const maxHp = e => { const sp = speciesOf(e.species); return sp ? Math.floor(2 * sp.hp * e.level / 100) + e.level + 10 : 1; };
+  const ivsOf = e => S.normIvs(e.ivs, S.ivSeed(e));
+  const maxHp = e => { const sp = speciesOf(e.species); return sp ? S.statFor(sp.hp, 'hp', e.level, ivsOf(e).hp) : 1; };
   const hpOf = e => (e.hp == null ? maxHp(e) : e.hp);
   const teamEntries = () => save.team.map(u => save.box.find(e => e.uid === u)).filter(e => e && speciesOf(e.species));
   const canBattle = () => teamEntries().some(e => hpOf(e) > 0);
@@ -1323,6 +1349,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   /** start a battle. Wild: foes = [{species, level}]. Trainer: ctx.trainer is set. */
   function startBattle(area, foes, ctx = {}) {
     const trainer = ctx.trainer || null;
+    foes = foes.map(f => (f.ivs ? f : Object.assign({}, f, { ivs: S.randomIvs() })));   // kept in pendingBattle, so a refresh meets the same Pokémon
     save.pendingBattle = { kind: trainer ? 'trainer' : 'wild', area: area ? area.id : '', foes, at: Date.now(),
       step: ctx.step ? ctx.step.id : '', trainer: trainer ? trainer.id : '' };            // a refresh resumes this battle
     persist();
@@ -1406,7 +1433,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     let after = [];                                    // what the Professor / trainer says afterwards
     if (r.outcome === 'caught' && r.caught) {
       const sp = speciesOf(r.caught.species), now = Date.now();
-      const e = { uid: newUid(), species: sp.id, nickname: '', since: now, level: r.caught.level, exp: r.caught.exp, hp: r.caught.hp, caughtAt: area.name || '', ...(r.caught.shiny ? { shiny: true } : {}) };
+      const e = { uid: newUid(), species: sp.id, nickname: '', since: now, level: r.caught.level, exp: r.caught.exp, hp: r.caught.hp, caughtAt: area.name || '', ivs: S.normIvs(r.caught.ivs || S.randomIvs()), ...(r.caught.shiny ? { shiny: true } : {}) };
       if (e.shiny) { save.counters.shiniesCaught = (save.counters.shiniesCaught || 0) + 1; bump('shiny:any'); }
       save.box.push(e);
       const toTeam = save.team.length < data.settings.teamMax;
@@ -2239,14 +2266,14 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   function putIn(entry, from) {
     const sp = speciesOf(entry.species); if (!sp) return null;
     const e = { uid: newUid(), species: sp.id, nickname: entry.nickname || '', since: Date.now(), level: entry.level, exp: entry.exp, hp: null, caughtAt: from,
-      held: entry.held && itemOf(entry.held) ? entry.held : '', friendship: 70 };
+      held: entry.held && itemOf(entry.held) ? entry.held : '', friendship: 70, ivs: entry.ivs ? S.normIvs(entry.ivs) : S.randomIvs() };
     if (/^Traded/.test(from)) setTimeout(() => { const to = canEvolve(e, 'trade'); if (to) queueEvolution(e, to); }, 900);   // trade evolutions
     save.box.push(e);
     if (save.team.length < data.settings.teamMax) save.team.push(e.uid);
     save.dex.seen[sp.id] = save.dex.seen[sp.id] || Date.now(); save.dex.caught[sp.id] = save.dex.caught[sp.id] || Date.now();
     return e;
   }
-  const plain = e => ({ species: e.species, level: e.level, exp: e.exp, nickname: e.nickname || '', held: e.held || '', friendship: e.friendship || 70 });
+  const plain = e => ({ species: e.species, level: e.level, exp: e.exp, nickname: e.nickname || '', held: e.held || '', friendship: e.friendship || 70, ivs: ivsOf(e) });
   async function offerTrade(friendUid, entryUid) {
     const f = SO.friend(friendUid), e = save.box.find(x => x.uid === entryUid);
     if (!f || !e || !tradeable().includes(e)) return;
@@ -2310,7 +2337,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     PP.Battle.start({
       root: layer, data, kind: 'pvp', bag: {}, trainer: { name, prize: 0 },
       team: (b.teams[side] || []).map(e => Object.assign({}, e, { hp: null, uid: newUid() })),
-      foes: (b.teams[other] || []).map(e => ({ species: e.species, level: e.level })),
+      foes: (b.teams[other] || []).map(e => ({ species: e.species, level: e.level, ivs: e.ivs })),
       backgrounds: [pick(data.settings.battleBgGym), pick(data.settings.battleBgLand)].filter(Boolean),
       pvp: { side, seed: b.seed, exchange: (turn, choice) => SO.exchange(b.id, side, turn, choice) },
       onEnd: r => {
@@ -2615,6 +2642,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         </div>
         <div class="bd-line"><span>HP</span><span class="st-bar wide"><i style="width:${hpOf(e) / maxHp(e) * 100}%;background:var(--good)"></i></span><small class="tnum">${Math.floor(hpOf(e))}/${maxHp(e)}</small></div>
         <div class="bd-stats">${stat('Attack', m.atk, top)}${stat('Defense', m.def, top)}${stat('Sp. Atk', m.spa, top)}${stat('Sp. Def', m.spd, top)}${stat('Speed', m.spe, top)}</div>
+        ${ivPanel(e)}
         <div class="bd-moves">${m.moves.map(mv => `<span class="bd-move" style="--c:${(PP.TYPES || {})[mv.type] || '#888'}"><b>${esc(mv.name)}</b><small>${esc(mv.type)} · ${mv.power || '—'} power</small></span>`).join('')}</div>
         <div class="bd-extra">
           <div><span>Friendship</span><b>${(e.friendship || 70) >= 220 ? '♥♥♥ Best friends' : (e.friendship || 70) >= 150 ? '♥♥ Close' : (e.friendship || 70) >= 100 ? '♥ Friendly' : 'Getting to know you'}</b></div>
@@ -2624,6 +2652,30 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         <form class="field" data-form="nick" data-uid="${esc(e.uid)}"><input id="nickInput" maxlength="16" placeholder="Nickname (${esc(sp.name)})" value="${esc(e.nickname)}" autocomplete="off"><button class="btn" type="submit">Save</button></form>
         ${ti !== 0 && save.box.length > 1 ? `<button class="bd-release" data-do="release" data-id="${esc(e.uid)}">Release ${esc(labelOf(e))}</button>` : ''}
       </div></div>`;
+  }
+
+  // ---- IVs: shown like the main games' judge; each point can be raised with gems
+  const IV_LABEL = { hp: 'HP', atk: 'Attack', def: 'Defense', spa: 'Sp. Atk', spd: 'Sp. Def', spe: 'Speed' };
+  const ivJudge = v => v >= 31 ? 'Best' : v >= 29 ? 'Fantastic' : v >= 26 ? 'Very good' : v >= 16 ? 'Pretty good' : v >= 1 ? 'Decent' : 'No good';
+  const ivOverall = t => t >= 151 ? 'Outstanding potential' : t >= 121 ? 'Relatively superior potential' : t >= 91 ? 'Above-average potential' : 'Decent potential';
+  function ivPanel(e) {
+    const iv = ivsOf(e), cost = data.settings.ivGemCost, total = S.IV_KEYS.reduce((a, k) => a + iv[k], 0);
+    return `<div class="bd-ivs"><div class="iv-head"><b>IVs</b><span>${ivOverall(total)} · ${total}/${S.IV_MAX * 6}</span></div>
+      ${S.IV_KEYS.map(k => `<div class="iv-row"><span>${IV_LABEL[k]}</span><b class="tnum">${iv[k]}</b><span class="st-bar"><i style="width:${iv[k] / S.IV_MAX * 100}%;background:${iv[k] >= S.IV_MAX ? 'var(--gold)' : 'var(--accent)'}"></i></span><small>${ivJudge(iv[k])}</small>
+        ${iv[k] >= S.IV_MAX ? '<span class="iv-max">MAX</span>' : `<button class="btn btn-sm iv-up" data-do="iv-up" data-id="${esc(e.uid)}" data-stat="${k}" ${save.gems < cost ? 'disabled' : ''} title="Raise ${IV_LABEL[k]} by 1 for ${cost} ${esc(gemName())}">+1 · ${cost}${I('gem')}</button>`}</div>`).join('')}
+      <small class="muted">Each IV goes from 0 to ${S.IV_MAX}. Raise one by 1 for ${cost} ${esc(gemName())} (you have ${fmt(save.gems)}).</small></div>`;
+  }
+  function raiseIv(uid, k) {
+    const e = save.box.find(x => x.uid === uid), cost = data.settings.ivGemCost;
+    if (!e || !S.IV_KEYS.includes(k)) return;
+    const iv = ivsOf(e);
+    if (iv[k] >= S.IV_MAX) return;
+    if (save.gems < cost) return toast(`You need ${cost} ${gemName()} to raise an IV.`);
+    const oldMax = maxHp(e);
+    save.gems -= cost; iv[k]++; e.ivs = iv;
+    if (k === 'hp' && e.hp != null) e.hp = Math.min(maxHp(e), e.hp + maxHp(e) - oldMax);   // the extra HP comes filled
+    S.log('pokemon', `Raised ${labelOf(e)}’s ${IV_LABEL[k]} IV to ${iv[k]} (−${cost} ${gemName()})`);
+    commit(); PP.Audio.sfx('coin');
   }
 
   /** the badges of a chapter's region (each region has its own badge case) */
@@ -2807,6 +2859,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'bag-pick-cancel': bagPick = null; renderSheet(); break;
       case 'bag-apply': bagApply(id); break;
       case 'take-held': takeHeld(id); renderSheet(); break;
+      case 'iv-up': raiseIv(id, b.dataset.stat); boxDetail = id; renderSheet(); break;
       case 'walk-leave': if (walk && !walk.done && confirm('Head back now? You won’t get this trip’s rewards.')) { S.log('explore', `Left ${walk.l.name} early`); endWalk(true); } break;
       case 'walk-close': endWalk(true); break;
       case 'home': closeSheet(); break;

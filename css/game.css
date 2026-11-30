@@ -754,6 +754,17 @@ body { background: #0e1630; -webkit-tap-highlight-color: transparent; overscroll
 .st-row { display: grid; grid-template-columns: 62px 34px 1fr; gap: 8px; align-items: center; font-size: var(--fs-sm); }
 .st-row span:first-child { color: var(--text-2); }
 .st-row .st-bar { background: var(--surface); }
+.bd-ivs { display: grid; gap: 5px; margin: 0 0 10px; padding: 10px 12px; border-radius: var(--r); background: var(--surface-2); }
+.iv-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: var(--fs-sm); }
+.iv-head span { color: var(--text-2); text-align: right; }
+.iv-row { display: grid; grid-template-columns: 56px 22px 1fr 74px auto; gap: 6px; align-items: center; font-size: var(--fs-sm); min-height: 30px; }
+.iv-row > span:first-child { color: var(--text-2); }
+.iv-row .st-bar { background: var(--surface); }
+.iv-row small { color: var(--text-2); white-space: nowrap; }
+.iv-row .iv-up { padding: 2px 8px; gap: 3px; white-space: nowrap; }
+.iv-row .iv-up svg { width: 12px; height: 12px; }
+.iv-max { font-size: 11px; font-weight: 700; color: var(--gold); text-align: center; min-width: 52px; }
+.bd-ivs > small { margin-top: 2px; }
 .bd-moves { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .bd-move { padding: 7px 10px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--c) 16%, var(--surface)); border-left: 3px solid var(--c); }
 .bd-move b { display: block; font-size: var(--fs-sm); }
@@ -1100,4 +1111,10 @@ img.shiny { filter: hue-rotate(150deg) saturate(1.25); }
   .has-bg.bg-wide .scene-fill { display: none; }
   .bg-wide .scene { left: 0; background-size: cover; background-position: center bottom !important; }
   .has-bg.bg-wide .stage { width: auto; max-width: none; justify-self: stretch; margin-inline: 0 calc(16px + var(--sar)); }
+  /* Care sits under the left end of the needs bar (and the place card under its right end), not in the corner */
+  .has-bg.bg-wide .actions { left: max(16px, calc(50% - 512px)); top: 2px; flex-direction: row; align-items: flex-start; }
+  .has-bg.bg-wide .act-menu { flex-direction: row; }
+  .has-bg.bg-wide .act-menu .act { transform: translateX(-14px) scale(.92); }
+  .has-bg.bg-wide .actions.open .act-menu .act { transform: none; }
+  .has-bg.bg-wide .loc-card { right: max(0px, calc(50% - 528px)); top: 2px; }
 }

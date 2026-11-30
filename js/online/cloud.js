@@ -356,6 +356,13 @@ window.PP = window.PP || {};
         note: String(note || '').slice(0, 300), by: Cloud.user.email, at: firebase.firestore.FieldValue.serverTimestamp() });
     });
   };
+  /** can this admin change players' accounts? Writes and deletes a test note; the database rules decide.
+   *  null = yes, otherwise the error code (permission-denied = the rules in Firebase are older than firestore.rules) */
+  Cloud.checkWrites = async () => {
+    const ref = db.doc('edits/_check');
+    try { await ref.set({ id: 'check', check: true, by: Cloud.user.email, at: firebase.firestore.FieldValue.serverTimestamp() }); await ref.delete(); return null; }
+    catch (e) { return e.code || e.message || 'error'; }
+  };
   Cloud.getAccess = async () => { const s = await db.doc('config/access').get(); const d = s.exists ? s.data() : {}; return { players: d.players || [], admins: d.admins || [] }; };
   Cloud.setAccess = a => db.doc('config/access').set({ players: a.players, admins: a.admins, at: firebase.firestore.FieldValue.serverTimestamp() });
   Cloud.listPlayers = async () => {

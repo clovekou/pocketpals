@@ -24,6 +24,12 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   if (C.on) C.onDataSync = (ok, e) => toast(ok ? 'Live in the game for every player' : `Not sent to players (${(e && (e.code || e.message)) || 'error'}). Save again.`);
 
   document.getElementById('brandMark').innerHTML = I('grid');
+  // resetting, editing and removing players need the latest database rules in Firebase: check once, say so if not
+  let writeErr = null;
+  if (C.on && C.checkWrites) C.checkWrites().then(e => { writeErr = e; if (e) render(); });
+  const rulesNote = () => !writeErr ? '' : `<div class="note" style="border-color:var(--bad,#d33)">${I('lock')}<span><b>Players can’t be reset, edited or removed right now (${esc(writeErr)}).</b> ${/permission/i.test(writeErr)
+    ? 'The database rules in Firebase are older than this version of the game. Open console.firebase.google.com → your project → Firestore Database → Rules, paste the contents of <code>firestore.mine.rules</code>, press Publish, then reload this page.'
+    : 'Check your internet connection and reload this page.'}</span></div>`;
 
   // ---------------- navigation ----------------
   function navHTML() {
@@ -186,6 +192,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       const live = all.filter(onlineNow).length, week = all.filter(p => Date.now() - ms(p.joined) < 7 * 864e5).length;
       return page('Players', 'Everyone who plays online. Pick a player to see and change their Pokémon, items and money, or to remove them.',
         btn('Refresh', 'who-reload', { icon: 'reset' }) + btn('Free a name', 'free-name') + (roster && all.length ? btn('Reset all players', 'reset-all', { cls: 'btn-danger' }) : ''), `
+        ${rulesNote()}
         <div class="tiles">
           <div class="tile" style="--c:var(--accent)"><div class="tile-label">${I('users')}Players</div><div class="tile-value">${roster ? all.length : '…'}</div></div>
           <div class="tile" style="--c:var(--good)"><div class="tile-label">${I('activity')}Online now</div><div class="tile-value">${roster ? live : '…'}</div></div>
@@ -212,6 +219,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
           <div class="phead-main"><h1>${esc(name)}</h1>
             <p>${[who && info.email ? esc(info.email) : '', `Trainer Lv ${sv.level}`, who ? (onlineNow(info) ? '<b class="ok">Online now</b>' : 'Last played ' + when(info.lastActive || info.at)) : 'The game on this computer'].filter(Boolean).join(' · ')}</p></div>
           <div class="page-actions">${who ? backBtn() + btn('Reload', 'who-reload', { icon: 'reset' }) : ''}</div></div>
+        ${who ? rulesNote() : ''}
         ${who && remote.pending ? `<div class="note">${I('clock')}<span>Saved. It reaches ${esc(name)}’s game the moment the game is open. A game still on an older version gets it after updating, which happens by itself the next time it’s opened.</span></div>` : ''}
         <div class="tiles">
           <div class="tile" style="--c:var(--gold)"><div class="tile-label">${I('coin')}${esc(s.coinName)}</div><div class="tile-value">${fmt(sv.coins)}</div></div>
@@ -427,7 +435,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       const sp = document.getElementById('mAddSp').value; if (!sp) return toast('Choose a Pokémon first');
       const level = Math.max(1, Math.min(100, Math.round(Number(document.getElementById('mAddLv').value) || 5)));
       const e = { uid: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), species: sp, nickname: '', since: Date.now(), level,
-        exp: S.expForLevel(speciesOf(sp).growth, level), caughtAt: 'Admin', friendship: 70, held: '', hp: null };
+        exp: S.expForLevel(speciesOf(sp).growth, level), caughtAt: 'Admin', friendship: 70, held: '', hp: null, ivs: S.randomIvs() };
       d.box.push(e); if (d.team.length < max) d.team.push(e.uid);
       if (!d.partner) d.partner = e.uid;
       boxSel = e.uid; toast(`${speciesOf(sp).name || sp} added to the ${d.team.includes(e.uid) ? 'party' : 'PC box'}`);

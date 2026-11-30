@@ -56,16 +56,17 @@
     return (list.length ? list : [d.moves.find(m => m.id === 'tackle') || TACKLE]).map(m => Object.assign({ left: m.pp }, m));
   }
   function stats(m) {
-    const sp = m.sp, lv = m.lv, st = b => Math.floor(2 * b * lv / 100) + 5, old = m.maxhp || 0;
-    m.maxhp = Math.floor(2 * sp.hp * lv / 100) + lv + 10;
-    m.atk = st(sp.atk); m.def = st(sp.def); m.spa = st(sp.spatk); m.spd = st(sp.spdef); m.spe = st(sp.speed);
+    const sp = m.sp, lv = m.lv, iv = m.ivs, st = (b, k) => PP.store.statFor(b, k, lv, iv[k]), old = m.maxhp || 0;
+    m.maxhp = st(sp.hp, 'hp');
+    m.atk = st(sp.atk, 'atk'); m.def = st(sp.def, 'def'); m.spa = st(sp.spatk, 'spa'); m.spd = st(sp.spdef, 'spd'); m.spe = st(sp.speed, 'spe');
     if (old) m.hp = Math.max(m.hp > 0 ? 1 : 0, m.hp + m.maxhp - old);
   }
   /** a battling Pokémon from a box entry ({species, level, hp, exp, nickname}) or a foe ({species, level}) */
   function build(d, ref) {
     const sp = d.pokemon.find(p => p.id === ref.species);
     const m = { ref, sp, id: sp.id, name: ref.nickname || sp.name, folder: sp.folder, lv: ref.level, shiny: !!ref.shiny, elite: !!ref.elite,
-      types: [sp.type1, sp.type2].filter(t => t && t !== 'none'), exp: ref.exp != null ? ref.exp : PP.store.expForLevel(sp.growth, ref.level) };
+      types: [sp.type1, sp.type2].filter(t => t && t !== 'none'), exp: ref.exp != null ? ref.exp : PP.store.expForLevel(sp.growth, ref.level),
+      ivs: PP.store.normIvs(ref.ivs, PP.store.ivSeed(ref)) };     // seeded when missing, so both sides of a live battle agree
     stats(m);
     if (m.elite) {                                    // an elite wild Pokémon: tougher all round (Game settings → Battles)
       const k = (d.settings && d.settings.eliteStatMult) || 1;
@@ -136,7 +137,7 @@
       o.root.querySelectorAll('.hud.foe, .hud.me').forEach(h => { h.dataset.b = h.classList.contains('foe') ? 'foeHud' : 'meHud'; });
 
       const party = o.team.filter(e => d.pokemon.some(p => p.id === e.species)).map(e => build(d, e));
-      const foes = o.foes.map(f => build(d, { species: f.species, level: f.level, shiny: !!f.shiny, elite: !!f.elite }));
+      const foes = o.foes.map(f => build(d, { species: f.species, level: f.level, shiny: !!f.shiny, elite: !!f.elite, ivs: f.ivs }));
       const B = { kind: o.kind, me: Math.max(0, party.findIndex(m => m.hp > 0)), fi: 0, runs: 0, over: false, used: {}, log: [], turn: 0 };
       const PVP = o.kind === 'pvp', vsTrainer = o.kind !== 'wild';    // a friend battle works like a trainer battle
       const CAP = Math.max(1, Math.min(100, o.levelCap || 100));      // Pokémon can't train past this level (set by the trainer level)
@@ -433,7 +434,7 @@
         if (caught) {
           sfx('catch'); V.ball.dim = true; V.ball.stars = [[-18, -14], [16, -18], [22, 4], [-22, 6]];
           await say(`Caught it! ${f.name} was caught!`);
-          B.caught = { species: f.id, level: f.lv, hp: f.hp, exp: f.exp, shiny: f.shiny };
+          B.caught = { species: f.id, level: f.lv, hp: f.hp, exp: f.exp, shiny: f.shiny, ivs: f.ivs };
           return true;
         }
         V.ball = null; sfx('breakout');

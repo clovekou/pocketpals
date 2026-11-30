@@ -35,7 +35,7 @@ PP.SCHEMA = {
   version: 1,
   // Bump this when new default rows are added (e.g. a rebuilt item catalogue). Saved game data from
   // an older version gets the new rows merged in; rows the admin already has are left alone.
-  contentVersion: 42,
+  contentVersion: 43,
   // One-time changes to rows of older saved data (e.g. retiring areas that were replaced).
   rowUpdates: [
     // v41: every Pokémon's evolution taken again from the catalog (pokemondb-checked), replacing older or edited values
@@ -163,6 +163,7 @@ PP.SCHEMA = {
     { v: 24, set: { showLocation: false } },
     { v: 29, set: { petScale: 3.5, buddyScale: 55 } },
     { v: 34, set: { dungeonFloorSeconds: 12 } },
+    { v: 43, set: { shinyOdds: 4096, shinyCharmMult: 3 } },      // shiny odds as in the main games (1/4096; 3/4096 with the Shiny Charm)
     { v: 35, set: { expBase: 60, expGrowth: 1.045 } },
     { v: 37, set: { maxLevel: 50 } },
     { v: 39, set: { expCurve: 'power', expBase: 12, expPower: 1.7, trainerExpCatch: 2 } },   // Phase 7 balance (README → Game balance)                              // trainer level cap (Phase 5); players above it keep their level             // a gentler trainer curve: dungeon tiers at Lv 10–60 are reachable                  // a dungeon floor now walks the whole picture
@@ -294,9 +295,10 @@ PP.SCHEMA = {
       { key: 'eliteStatMult', label: 'Elite wild Pokémon: stronger stats', type: 'number', min: 1, max: 4, step: 0.05, def: 1.7, suffix: '×', help: 'HP, Attack, Defence and both Specials. Simulated: +5 levels and ×1.7 ≈ 80% of elite battles won by a ready team.' },
       { key: 'earlyFoeDamagePct', label: 'Beginner protection: wild Pokémon damage', type: 'int', min: 10, max: 100, def: 80, suffix: '%', help: 'While the beginner boost is on, wild Pokémon hit this hard (100 = normal).' },
       { key: 'eliteRewardMult', label: 'Elite wild Pokémon: coin reward', type: 'number', min: 1, max: 10, step: 0.5, def: 2, suffix: '× the trip' },
-      { key: 'shinyOdds', label: 'Shiny chance: 1 in', type: 'int', min: 1, max: 100000, def: 512, help: 'For every wild Pokémon. A shiny looks different and can be caught like any other.' },
+      { key: 'shinyOdds', label: 'Shiny chance: 1 in', type: 'int', min: 1, max: 100000, def: 4096, help: 'For every wild Pokémon, as in the main games (1 in 4,096). A shiny looks different and can be caught like any other.' },
       { key: 'shinyCharmLevel', label: 'Shiny Charm from trainer level', type: 'int', min: 1, max: 999, def: 45 },
       { key: 'shinyCharmMult', label: 'Shiny Charm: odds multiplier', type: 'number', min: 1, max: 20, step: 0.5, def: 3 },
+      { key: 'ivGemCost', label: 'Raise an IV by 1: gems', type: 'int', min: 0, max: 10000, def: 5, help: 'Players raise a Pokémon’s IVs (0–31 per stat) in its details, paying this many gems per point.' },
       { key: 'featuredBonusPct', label: 'Daily challenge area: extra coins and EXP', type: 'int', min: 0, max: 500, def: 50, suffix: '%', help: 'Each day one open Gen 1 area is today’s challenge.' },
       { key: 'hpRegenPerHour', label: 'HP your team recovers per hour', type: 'int', min: 0, max: 100, def: 20, suffix: '%', help: 'Fainted Pokémon recover too. Towns also have a free full heal.' },
       { key: 'startBalls', label: 'Poké Balls for new players', type: 'int', min: 0, max: 99, def: 5 },

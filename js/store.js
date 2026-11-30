@@ -233,7 +233,27 @@
     return SAVE_MIGRATIONS.filter(m => m.v > from).sort((a, b) => a.v - b.v).reduce((s, m) => m.up(s), raw);
   }
   // the fields normalizeSave builds; anything else in a save is kept as it is
-  const KNOWN_ENTRY = new Set(['uid', 'species', 'nickname', 'since', 'level', 'exp', 'caughtAt', 'friendship', 'held', 'hp', 'shiny', 'stopEvo']);
+  const KNOWN_ENTRY = new Set(['uid', 'species', 'nickname', 'since', 'level', 'exp', 'caughtAt', 'friendship', 'held', 'hp', 'shiny', 'stopEvo', 'ivs']);
+  // ---------- IVs (individual values), as in the main games: 0–31 for each stat, set when the Pokémon is met ----------
+  const IV_KEYS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'], IV_MAX = 31;
+  const randomIvs = () => Object.fromEntries(IV_KEYS.map(k => [k, Math.floor(Math.random() * (IV_MAX + 1))]));
+  /** the same IVs every time for the same seed: Pokémon from before IVs existed, and anything else without them */
+  function seededIvs(seed) {
+    let h = 2166136261;
+    for (const c of String(seed)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+    return Object.fromEntries(IV_KEYS.map(k => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return [k, (h >>> 0) % (IV_MAX + 1)]; }));
+  }
+  /** a valid set of IVs: `v` when it is one, otherwise the seeded set */
+  function normIvs(v, seed) {
+    if (!v || typeof v !== 'object' || !IV_KEYS.every(k => Number.isFinite(Number(v[k])))) return seededIvs(seed);
+    return Object.fromEntries(IV_KEYS.map(k => [k, Math.max(0, Math.min(IV_MAX, Math.round(Number(v[k]))))]));
+  }
+  const ivSeed = e => (e && (e.uid || e.species) || '') + '|' + (e && (e.since || e.level) || '');
+  /** a stat at a level, main-game formula without EVs or natures. key: 'hp' or atk/def/spa/spd/spe */
+  function statFor(base, key, level, iv) {
+    const x = Math.floor((2 * (Number(base) || 0) + (Number(iv) || 0)) * level / 100);
+    return key === 'hp' ? x + level + 10 : x + 5;
+  }
   function normalizeSave(raw, d) {
     const base = newSave(d);
     if (!raw || typeof raw !== 'object') return base;
@@ -274,7 +294,8 @@
         level: levelForExp(sp && sp.growth, exp), exp, caughtAt: String(e.caughtAt || '').slice(0, 40),
         friendship: num(e.friendship, 0, 255, 70, true), held: d.items.some(it => it.id === e.held) ? e.held : '',
         hp: e.hp == null || e.hp === '' ? null : num(e.hp, 0, 9999, 0, true),      // null = full HP
-        ...(e.shiny ? { shiny: true } : {}), ...(e.stopEvo ? { stopEvo: true } : {}) };      // stopEvo: the player stopped its evolution
+        ...(e.shiny ? { shiny: true } : {}), ...(e.stopEvo ? { stopEvo: true } : {}),      // stopEvo: the player stopped its evolution
+        ivs: normIvs(e.ivs, ivSeed(Object.assign({}, e, { uid }))) };
     });
     out.partner = out.box.some(e => e.uid === raw.partner) ? raw.partner : (out.box[0] ? out.box[0].uid : '');
     out.avatar = out.box.some(e => e.species === raw.avatar) ? raw.avatar : '';
@@ -348,6 +369,7 @@
   PP.slug = slug;
   PP.store = {
     KEYS, LAYOUT, clone, options, expForLevel, levelForExp, coerce, defaults, defaultRow, normalizeData, normalizeSave, newSave, expNeed,
+    IV_KEYS, IV_MAX, randomIvs, normIvs, ivSeed, statFor,
     loadData() { const d = normalizeData(read(KEYS.data), true); logLimit = d.settings.logLimit; return d; },
     writeData(d) { const n = normalizeData(d); logLimit = n.settings.logLimit; write(KEYS.data, n); return n; },
     /** the player's save. If it can't be read (damaged), the backup copy is used instead of starting over */
