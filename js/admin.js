@@ -185,7 +185,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       const all = roster || [], me = (C.user || {}).uid;
       const live = all.filter(onlineNow).length, week = all.filter(p => Date.now() - ms(p.joined) < 7 * 864e5).length;
       return page('Players', 'Everyone who plays online. Pick a player to see and change their Pokémon, items and money, or to remove them.',
-        btn('Refresh', 'who-reload', { icon: 'reset' }), `
+        btn('Refresh', 'who-reload', { icon: 'reset' }) + (roster && all.length ? btn('Reset all players', 'reset-all', { cls: 'btn-danger' }) : ''), `
         <div class="tiles">
           <div class="tile" style="--c:var(--accent)"><div class="tile-label">${I('users')}Players</div><div class="tile-value">${roster ? all.length : '…'}</div></div>
           <div class="tile" style="--c:var(--good)"><div class="tile-label">${I('activity')}Online now</div><div class="tile-value">${roster ? live : '…'}</div></div>
@@ -678,6 +678,32 @@ Their Pokémon, items, money and progress are deleted. If they sign in again the
     toast(who ? `Sent to ${playerName(who)}’s game` : 'Player saved');
     render();
   }
+  /** Players → Reset all: every online player gets a brand-new save (current starting values). Their next
+   *  open shows the welcome again: they pick a name and a starter from the Pokémon marked “Starter” right now. */
+  async function resetAll() {
+    const list = roster || [];
+    if (!list.length) return toast('No players to reset');
+    const starters = data.pokemon.filter(p => p.starter && PP.Sprite.has(p.folder)).map(p => p.name);
+    if (!starters.length) return toast('Mark some Pokémon as “Starter” in Content → Pokémon first');
+    const typed = prompt(`Reset ALL ${list.length} players to a brand-new game?
+
+Everyone loses their Pokémon, items, money and progress, and picks a name and a starter again.
+Starters they can choose: ${starters.join(', ')} (Lv ${data.settings.starterLevel}).
+
+This can’t be undone. Type RESET to confirm.`);
+    if (typed == null) return;
+    if (typed.trim().toUpperCase() !== 'RESET') return toast('Not reset: type RESET to confirm');
+    let done = 0; const failed = [];
+    for (const p of list) {
+      try { await C.sendEdit(p.uid, S.normalizeSave(S.newSave(data), data), true, 'reset to a new save (all players)'); done++; }
+      catch (e) { failed.push(p.name || p.email || p.uid); }
+      toast(`Resetting… ${done + failed.length}/${list.length}`);
+    }
+    S.log('admin', `All players reset to a new save (${done} of ${list.length})`);
+    remote = null;
+    toast(failed.length ? `Reset ${done} players; couldn’t reset: ${failed.join(', ')}` : `All ${done} players reset`);
+    render();
+  }
   async function resetPlayer() {
     const who = editing();
     if (!confirm(`Replace ${who ? playerName(who) + '’s' : 'the player'} save with a brand-new one?`)) return;
@@ -803,6 +829,7 @@ Their Pokémon, items, money and progress are deleted. If they sign in again the
       // data
       case 'who-reload': roster = null; remote = null; render(); break;
       case 'reset-player': resetPlayer(); break;
+      case 'reset-all': resetAll(); break;
       case 'remove-player': removePlayer(); break;
     }
   });

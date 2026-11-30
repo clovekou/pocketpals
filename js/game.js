@@ -2536,14 +2536,20 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const name = save.name;
     if (String(typed || '').trim().toLowerCase() !== String(name).trim().toLowerCase()) { $('resetErr').textContent = 'That doesn’t match your name. Type it exactly to confirm.'; return; }
     const btn = document.querySelector('[data-form="reset"] .btn-danger'); if (btn) { btn.disabled = true; btn.textContent = 'Resetting…'; }
-    S.log('system', `${name} reset their game; the name is free again`);
-    S.releaseName(name);
-    if (PP.Cloud.on) await PP.Cloud.releaseName(name);
-    save = S.newSave(data);                    // also what gets written when the page closes
-    S.clearBackup();                           // a reset is on purpose: don't bring the old game back
-    persist();
-    if (PP.Cloud.on && PP.Cloud.flush) await Promise.race([PP.Cloud.flush(), new Promise(r => setTimeout(r, 4000))]);
-    location.reload();
+    // every online step gets a time limit, and the page reloads no matter what: on a slow or patchy connection
+    // a database call can hang, and the button used to stay on "Resetting…" for good
+    const within = (p, ms) => Promise.race([Promise.resolve(p).catch(e => console.warn('Reset step', e)), new Promise(r => setTimeout(r, ms))]);
+    try {
+      S.log('system', `${name} reset their game; the name is free again`);
+      try { S.releaseName(name); } catch (e) { console.warn(e); }
+      save = S.newSave(data);                    // also what gets written when the page closes
+      S.clearBackup();                           // a reset is on purpose: don't bring the old game back
+      persist();                                 // the fresh game is on this device first, so a reload always opens it
+      if (PP.Cloud.on) await within(PP.Cloud.releaseName(name), 3000);
+      if (PP.Cloud.on && PP.Cloud.flush) await within(PP.Cloud.flush(), 4000);
+    } finally {
+      location.reload();
+    }
   }
 
   // ---------------- PC box: team slots and Pokémon details ----------------
