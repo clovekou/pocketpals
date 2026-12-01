@@ -203,6 +203,7 @@
       story: { done: {}, chapters: {} }, badges: {}, beaten: {},
       daily: { day: '', ids: [] },     // today's daily quests (day key, picked quest ids)
       login: { days: 0, last: '', rounds: 0, seen: '' },   // daily login calendar (see game.js checkIn)
+      welcome: 'pending',              // welcome gift: 'pending' (new player, not claimed yet) · 'claimed' · '' (started before it existed)
       tradesDone: {},                  // trade id → what this player already did with it (online trades)
       expShare: false, expShareOn: true,   // the EXP Share (given by the Professor after the first badge)
       dex: { seen: {}, caught: {} },   // species id → time first seen / caught
@@ -348,7 +349,9 @@
     out.tradesDone = Object.fromEntries(Object.entries(raw.tradesDone && typeof raw.tradesDone === 'object' ? raw.tradesDone : {}).filter(([k, v]) => typeof v === 'string').slice(-300).map(([k, v]) => [String(k).slice(0, 40), v.slice(0, 12)]));
     // daily login calendar: days logged in this round (1–cycle), the last day counted, rounds finished
     const rl = raw.login && typeof raw.login === 'object' ? raw.login : {};
-    out.login = { days: num(rl.days, 0, 366, 0, true), last: String(rl.last || '').slice(0, 10), rounds: num(rl.rounds, 0, 1e6, 0, true), seen: String(rl.seen || '').slice(0, 10) };
+    out.login = { days: num(rl.days, 0, 366, 0, true), last: String(rl.last || '').slice(0, 10), rounds: num(rl.rounds, 0, 1e6, 0, true), seen: String(rl.seen || '').slice(0, 10),
+      streak: num(rl.streak, 0, 1e6, 0, true), best: num(rl.best, 0, 1e6, 0, true) };   // days in a row, and the longest run
+    out.welcome = raw.welcome === 'pending' || raw.welcome === 'claimed' ? raw.welcome : '';
     out.daily = { day: String(rdy.day || '').slice(0, 10), ids: (Array.isArray(rdy.ids) ? rdy.ids : []).filter(id => d.quests.some(q => q.id === id)) };
     out.lastTown = d.locations.some(l => l.id === raw.lastTown) ? raw.lastTown : '';
     out.named = !!raw.named;

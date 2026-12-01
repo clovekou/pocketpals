@@ -35,7 +35,7 @@ PP.SCHEMA = {
   version: 1,
   // Bump this when new default rows are added (e.g. a rebuilt item catalogue). Saved game data from
   // an older version gets the new rows merged in; rows the admin already has are left alone.
-  contentVersion: 47,
+  contentVersion: 48,
   // One-time changes to rows of older saved data (e.g. retiring areas that were replaced).
   rowUpdates: [
     // v47: every item gets its in-game description (js/catalog-item-text.js) where it has none yet
@@ -354,16 +354,20 @@ PP.SCHEMA = {
       { key: 'tabShop', label: 'Tab name: Shop', type: 'text', def: 'Shop', max: 12 },
       { key: 'tabProfile', label: 'Tab name: Profile', type: 'text', def: 'Profile', max: 12 },
     ] },
-    { id: 'login', label: 'Daily login & eggs', icon: 'egg', desc: 'Every day a player opens the game counts once on their login calendar. Reaching the days below gives an Egg, which hatches into a random Pokémon of its tier (Content → Pokémon → Egg tier). After the last day a new calendar starts.', fields: [
+    { id: 'login', label: 'Daily login & eggs', icon: 'egg', desc: 'Every day a player opens the game counts once on their login calendar. What each day gives (coins, gems, an item) is set in Content → Login rewards. Eggs hatch into a random Pokémon of their tier (Content → Pokémon → Egg tier). After the last day a new calendar starts.', fields: [
       { key: 'loginOn', label: 'Daily login calendar on', type: 'bool', def: true },
       { key: 'loginDays', label: 'Days in a calendar', type: 'int', min: 1, max: 366, def: 31, help: 'After this many login days a new calendar starts from day 1.' },
       { key: 'loginStreak', label: 'Missing a day starts the calendar over', type: 'bool', def: false, help: 'Off: login days add up even with breaks. On: the days must be in a row.' },
-      { key: 'loginMysteryDay', label: 'Mystery Egg on day', type: 'int', min: 0, max: 366, def: 7, help: '0 = never.' },
-      { key: 'loginRareDay', label: 'Rare Egg on day', type: 'int', min: 0, max: 366, def: 14, help: '0 = never.' },
-      { key: 'loginEpicDay', label: 'Epic Egg on day', type: 'int', min: 0, max: 366, def: 21, help: '0 = never.' },
-      { key: 'loginLegendaryDay', label: 'Legendary Egg on day', type: 'int', min: 0, max: 366, def: 31, help: '0 = never.' },
-      { key: 'loginCoins', label: 'Coins for every other login day', type: 'int', min: 0, max: 1e6, def: 0, help: 'A small reward on days without an Egg. 0 = none.' },
       { key: 'eggLevel', label: 'Pokémon from Eggs hatch at level', type: 'int', min: 1, max: 100, def: 5 },
+    ] },
+    { id: 'welcome', label: 'Welcome gift', icon: 'sparkle', desc: 'A one-time gift for new players, offered once they have their starter and finished the tutorial: one free Pokémon of their choice (any basic, non-legendary Pokémon) and a starter kit of coins and gems.', fields: [
+      { key: 'welcomeOn', label: 'Welcome gift on', type: 'bool', def: true },
+      { key: 'welcomeCoins', label: 'Starter kit: coins', type: 'int', min: 0, max: 1e9, def: 5000 },
+      { key: 'welcomeGems', label: 'Starter kit: gems', type: 'int', min: 0, max: 1e9, def: 200 },
+      { key: 'welcomePokeBalls', label: 'Starter kit: Poké Balls', type: 'int', min: 0, max: 999, def: 20 },
+      { key: 'welcomeUltraBalls', label: 'Starter kit: Ultra Balls', type: 'int', min: 0, max: 999, def: 5 },
+      { key: 'welcomeLevel', label: 'Free Pokémon’s level', type: 'int', min: 1, max: 100, def: 5 },
+      { key: 'welcomeExisting', label: 'Also offer it to players who started before it existed', type: 'bool', def: false, help: 'Off: only players who start a new game get it. Each player can claim it once.' },
     ] },
     { id: 'system', label: 'System', icon: 'database', desc: 'Housekeeping.', fields: [
       { key: 'logLimit', label: 'Activity log keeps', type: 'int', min: 20, max: 5000, def: 500, suffix: 'entries' },
@@ -977,6 +981,26 @@ PP.SCHEMA = {
         { id: 'ach-team-6', kind: 'achievement', title: 'Full team', description: 'Own 6 Pokémon.', active: true, goal: 'owned', target: 6, rewardCoins: 200, rewardGems: 5, rewardExp: 30, rewardItem: 'none', rewardQty: 0 },
         { id: 'ach-catches-10', kind: 'achievement', title: 'Ball thrower', description: 'Catch 10 Pokémon.', active: true, goal: 'catch:any', target: 10, rewardCoins: 250, rewardGems: 5, rewardExp: 30, rewardItem: 'poke-ball', rewardQty: 5 },
       ],
+    },
+
+    loginRewards: {
+      label: 'Login rewards', single: 'Login reward', icon: 'egg',
+      desc: 'What each day of the daily login calendar gives: coins, gems and/or an item. Days without a row give nothing. The calendar’s length and rules are in Game settings → Daily login & eggs.',
+      title: r => `Day ${r.day}`,
+      sub: (r, d) => [r.coins ? `${r.coins} ${(d.settings || {}).coinName || 'coins'}` : '', r.gems ? `${r.gems} ${(d.settings || {}).gemName || 'gems'}` : '',
+        r.item !== 'none' && r.qty > 0 ? `${r.qty}× ${((d.items || []).find(i => i.id === r.item) || { name: r.item }).name}` : ''].filter(Boolean).join(' · ') || 'nothing',
+      tag: r => (/-egg$/.test(r.item) ? 'Egg' : ''),
+      fields: [
+        { key: 'id', label: 'ID', type: 'id' },
+        { key: 'day', label: 'Day', type: 'int', min: 1, max: 366, def: 1, help: 'The login day it’s given on (1 = the first day of a calendar). If two rows have the same day, both are given.' },
+        { key: 'coins', label: 'Coins', type: 'int', min: 0, max: 1e9, def: 0 },
+        { key: 'gems', label: 'Gems', type: 'int', min: 0, max: 1e9, def: 0 },
+        { key: 'item', label: 'Item', type: 'select', optionsFrom: 'itemsOrNone', def: 'none' },
+        { key: 'qty', label: 'How many of the item', type: 'int', min: 0, max: 999, def: 1 },
+      ],
+      // one row for every day of the default 31-day calendar; Eggs on days 7, 14, 21 and 31
+      rows: Array.from({ length: 31 }, (_, i) => { const day = i + 1, egg = { 7: 'mystery-egg', 14: 'rare-egg', 21: 'epic-egg', 31: 'legendary-egg' }[day];
+        return { id: 'day-' + day, day, coins: 0, gems: 0, item: egg || 'none', qty: egg ? 1 : 0 }; }),
     },
   },
 

@@ -1978,28 +1978,62 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   }
 
   const SHEETS = {
+    welcome() {
+      const s = data.settings;
+      if (!welcomeDue()) return { title: 'Welcome gift', body: empty('gift', save.welcome === 'claimed' ? 'Gift claimed' : 'No gift right now', save.welcome === 'claimed' ? 'You already chose your free Pokémon. Enjoy!' : '') };
+      const pool = giftPool(), sel = giftPick && speciesOf(giftPick);
+      const kit = [s.welcomeCoins ? rwCoin(s.welcomeCoins) : null, s.welcomeGems ? rwGem(s.welcomeGems) : null, ...giftItems().map(([id, n]) => rwItem(id, n))].filter(Boolean);
+      const chip = t => `<span class="type-chip" style="--c:${(PP.TYPES || {})[t] || '#888'}">${esc(t)}</span>`;
+      const types = p => [p.type1, p.type2].filter(t => t && t !== 'none');
+      const STATS = [['hp', 'HP'], ['atk', 'Atk'], ['def', 'Def'], ['spatk', 'SpA'], ['spdef', 'SpD'], ['speed', 'Spe']];
+      const allTypes = Object.keys(PP.TYPES || {}).filter(t => pool.some(p => types(p).includes(t)));
+      const stage = sel ? `<div class="wg-stage" style="--c:${(PP.TYPES || {})[sel.type1] || 'var(--gold)'}">
+          <div class="wg-spot">${sprCanvas(sel.folder, false, 'Idle', 'spot')}</div>
+          <div class="wg-info"><small>#${String(sel.dex).padStart(3, '0')}</small><b>${esc(sel.name)}</b><div class="bd-types">${types(sel).map(chip).join('')}</div>
+            <div class="wg-stats">${STATS.map(([k, l]) => `<span><em>${l}</em><i style="width:${Math.min(100, sel[k] / 1.6)}%"></i></span>`).join('')}</div>
+            <button class="btn btn-primary wg-cta" data-do="gift-claim">${I('gift')}Choose ${esc(sel.name)}!</button></div></div>`
+        : `<div class="wg-stage empty"><div class="wg-mystery">${I('pokeball')}<b>?</b></div><div class="wg-info"><b>Who will it be?</b><small>Tap any Pokémon below to meet it. You can change your mind until you choose.</small></div></div>`;
+      return { title: 'Welcome gift', body: `
+        <div class="wg-hero"><div class="wg-sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="wg-box">${I('gift')}</div>
+          <div class="wg-kicker">Welcome, ${esc(save.name)}!</div>
+          <h3>Pick ANY Pokémon. It’s free!</h3>
+          <p>${pool.length} basic Pokémon to choose from, at Lv ${s.welcomeLevel}. Plus a starter kit:</p>
+          <div class="wg-kit">${kit.map((r, i) => `<div class="rv-rw" style="--i:${i}">${r.icon}<span>${esc(r.label)}</span></div>`).join('')}</div></div>
+        ${stage}
+        <div class="shop-tools"><input type="search" id="giftSearch" placeholder="Search ${pool.length} Pokémon" value="${esc(giftQuery)}" autocomplete="off"></div>
+        <div class="wg-types"><button class="wg-type${giftType ? '' : ' on'}" data-do="gift-type" data-id="">All</button>${allTypes.map(t => `<button class="wg-type${giftType === t ? ' on' : ''}" data-do="gift-type" data-id="${t}" style="--c:${PP.TYPES[t]}">${t}</button>`).join('')}</div>
+        <div class="sec-label" id="giftCount">${pool.length} Pokémon</div>
+        <div class="gift-grid" id="giftGrid">${pool.map(p => `<button class="gift-mon${p.id === giftPick ? ' on' : ''}" data-do="gift-pick" data-id="${esc(p.id)}" data-name="${esc(p.name.toLowerCase())}" data-types="${types(p).join(' ')}" style="--c:${(PP.TYPES || {})[p.type1] || '#888'}">
+          ${PP.Sprite.portraitImg(p.folder, false, 'pix', 'loading="lazy" decoding="async"')}<span>${esc(p.name)}</span></button>`).join('')}</div>` };
+    },
     login() {
       const s = data.settings, L = save.login, gifts = loginGifts(), n = s.loginDays, today = L.last === dayKey();
-      const shown = loginNew; loginNew = null;
-      const gi = shown && shown.gift && itemOf(shown.gift);
-      const banner = shown ? `<div class="lg-banner${gi ? ' egg' : ''}" style="--c:${gi ? EGG_COLOR[gi.egg] : 'var(--accent)'}">${I(gi ? 'egg' : 'check')}<div>
-          <b>Day ${shown.day}${gi ? `: you got a ${esc(gi.name)}!` : ' checked in!'}</b>
-          <small>${gi ? 'Hatch it from here or from your Bag.' : s.loginCoins ? `+${fmt(s.loginCoins)} ${esc(coinName())}. Come back tomorrow!` : 'Come back tomorrow to keep counting.'}</small></div>
-          ${gi && save.inventory[gi.id] > 0 ? `<button class="btn btn-primary btn-sm" data-do="hatch" data-id="${esc(gi.id)}">Hatch now</button>` : ''}</div>` : '';
+      loginNew = null;
+      const days = Object.keys(gifts).map(Number).sort((a, b) => a - b);
+      const next = days.find(d => d > L.days), big = days.filter(d => gifts[d].items.length);
+      const nextBig = big.find(d => d > L.days), nbEgg = nextBig && gifts[nextBig].items.map(([id]) => itemOf(id)).find(isEgg);
+      const ms = Math.max(0, nextReset() - Date.now()), hh = Math.floor(ms / 3600e3), mm = Math.floor(ms % 3600e3 / 60000);
       const cells = Array.from({ length: n }, (_, i) => {
-        const day = i + 1, got = day <= L.days, isToday = today && day === L.days, it = gifts[day] && itemOf(gifts[day]);
-        return `<div class="lg-day${got ? ' got' : ''}${isToday ? ' today' : ''}${it ? ' egg' : ''}" ${it ? `style="--c:${EGG_COLOR[it.egg]}" title="${esc(it.name)}"` : ''}>
-          <small>${day}</small>${it ? I('egg') : s.loginCoins ? I('coin') : '<i class="lg-dot"></i>'}${got ? `<span class="lg-check">${I('check')}</span>` : ''}</div>`;
+        const day = i + 1, got = day <= L.days, isToday = today && day === L.days, g = gifts[day], egg = g && g.items.map(([id]) => itemOf(id)).find(isEgg);
+        return `<div class="lg-day${got ? ' got' : ''}${isToday ? ' today' : ''}${g ? ' gift' : ''}${egg ? ' egg' : ''}${day === next ? ' next' : ''}" ${g ? `title="${esc(giftText(g))}"` : ''}${egg ? ` style="--c:${EGG_COLOR[egg.egg]}"` : ''}>
+          <small>${day}</small>${g ? giftIcon(g) : '<i class="lg-dot"></i>'}${g && (g.items.length + (g.coins ? 1 : 0) + (g.gems ? 1 : 0)) > 1 ? '<i class="lg-more">+</i>' : ''}${got ? `<span class="lg-check">${I('check')}</span>` : ''}${isToday ? '<em class="lg-tag">Today</em>' : day === next ? '<em class="lg-tag nx">Next</em>' : ''}</div>`;
       }).join('');
-      const eggs = Object.entries(gifts).sort((a, b) => a[0] - b[0]).map(([day, id]) => { const it = itemOf(id), have = save.inventory[id] || 0;
-        return `<div class="row"><span class="row-ic" style="--c:${EGG_COLOR[it.egg]}">${I('egg')}</span><div class="row-main"><div class="row-title">${esc(it.name)} <span class="qty">day ${day}</span>${have ? ` <span class="qty tnum">×${have} in Bag</span>` : ''}</div>
-          <div class="row-sub">${esc(it.description || '')} ${eggPool(it.egg).length} Pokémon can hatch from it.</div></div>
-          <div class="row-side">${have ? `<button class="btn btn-primary btn-sm" data-do="hatch" data-id="${esc(id)}">Hatch</button>` : ''}</div></div>`; }).join('');
-      return { title: 'Daily login', body: `${banner}
-        <div class="lg-head"><b>Day ${L.days} of ${n}</b><span>${today ? 'Checked in today ✓' : 'Open the game today to check in'}</span></div>
+      const marks = big.map(d => { const egg = gifts[d].items.map(([id]) => itemOf(id)).find(isEgg); return `<span class="lg-mark${d <= L.days ? ' done' : ''}" style="left:${d / n * 100}%;--c:${egg ? EGG_COLOR[egg.egg] : 'var(--gold)'}" title="Day ${d}: ${esc(giftText(gifts[d]))}">${egg ? I('egg') : I('gift')}</span>`; }).join('');
+      const rows = days.map(day => { const g = gifts[day], it = g.items.length && itemOf(g.items[0][0]), hatch = g.items.map(([id]) => itemOf(id)).find(x => isEgg(x) && save.inventory[x.id] > 0);
+        return `<div class="row lg-row${day <= L.days ? ' lg-done' : ''}${day === next ? ' lg-nextrow' : ''}"><span class="row-ic${it && it.image ? ' has-pic' : ''}" style="--c:${it ? itemColor(it) : 'var(--gold)'}">${it ? (isEgg(it) ? I('egg') : itemPic(it)) : I(g.gems ? 'gem' : 'coin')}</span>
+          <div class="row-main"><div class="row-title">Day ${day}${day <= L.days ? ' <span class="qty">✓ Collected</span>' : day === next ? ' <span class="qty lg-soon">Up next</span>' : ''}</div><div class="row-sub">${esc(giftText(g))}</div></div>
+          <div class="row-side">${hatch && day <= L.days ? `<button class="btn btn-primary btn-sm" data-do="hatch" data-id="${esc(hatch.id)}">${I('egg')}Hatch</button>` : ''}</div></div>`; }).join('');
+      return { title: 'Daily login', body: `
+        <div class="lg-hero">
+          <div class="lg-hero-top"><span class="lg-flame${L.streak > 1 ? ' hot' : ''}">${I('flame')}${L.streak || 0}-day streak</span><span class="lg-when">${today ? `Next check-in in ${hh ? hh + 'h ' : ''}${mm}m` : 'Check in today!'}</span></div>
+          <div class="lg-big"><span>Day</span><b>${L.days}</b><small>/ ${n}</small></div>
+          <div class="lg-track"><i style="width:${L.days / n * 100}%"></i>${marks}</div>
+          <p class="lg-teaser">${nextBig ? `${nbEgg ? I('egg') : I('gift')}<span><b>${esc(giftText(gifts[nextBig]))}</b> in ${nextBig - L.days} more day${nextBig - L.days === 1 ? '' : 's'}!</span>` : `${I('star')}<span>Calendar complete! A new one starts next login.</span>`}</p>
+        </div>
         <div class="lg-grid">${cells}</div>
-        <p class="muted lg-note">${s.loginStreak ? 'Log in every day: missing a day starts the calendar over.' : 'Every day you play counts, even with breaks.'} After day ${n} a new calendar starts.${L.rounds ? ` Calendars finished: ${L.rounds}.` : ''}</p>
-        <div class="sec-label">Egg rewards</div>${eggs || '<div class="muted">No Eggs are set for this calendar.</div>'}` };
+        <p class="muted lg-note">${s.loginStreak ? 'Log in every day: missing a day starts the calendar over.' : 'Every day you play counts, even with breaks.'} After day ${n} a new calendar starts.${L.best > 1 ? ` Best streak: ${L.best} days.` : ''}${L.rounds ? ` Calendars finished: ${L.rounds}.` : ''}</p>
+        <div class="sec-label">All rewards</div>${rows || '<div class="muted">No rewards are set for this calendar.</div>'}` };
     },
     bag() {
       const owned = data.items.filter(i => save.inventory[i.id] > 0);
@@ -2758,6 +2792,67 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const it = itemOf(e.held); addItem(e.held, 1); S.log('item', `Took the ${it ? it.name : e.held} from ${labelOf(e)}`); e.held = ''; commit();
   }
 
+  // ---------------- reward reveal: a full-screen celebration (daily login, welcome gift, hatching) ----------------
+  PP.ICONS.gift = PP.ICONS.gift || '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7M7.5 8a2.5 2.5 0 0 1 0-5C9.5 3 11 5 12 8c1-3 2.5-5 4.5-5a2.5 2.5 0 0 1 0 5"/>';
+  PP.ICONS.flame = PP.ICONS.flame || '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.4-.5-2-1-3-1.1-2.1-.2-4 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.2.4-2.3 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>';
+  let revealCb = null;
+  const CONFETTI = ['#ffd43b', '#ff6b6b', '#4dabf7', '#69db7c', '#da77f2', '#ffa94d'];
+  /** an animated sprite on a canvas (drawn by sprLoop): folder, shiny, animation, size class */
+  const sprCanvas = (folder, shiny, anim, cls) => `<canvas class="spr-cv ${cls || ''}" data-spr="${esc(folder)}" data-shiny="${shiny ? 1 : ''}" data-anim="${anim || 'Idle'}"></canvas>`;
+  /**
+   * o: { kicker, title, sub, hero (html), color, rewards: [{ icon, label }], button, actions: [{ label, do, id, primary }],
+   *      intro (html shown first, e.g. a wobbling Egg), introMs, sound, onClose }
+   */
+  function reveal(o) {
+    closeReveal(true);
+    const el = document.createElement('div'); el.className = 'reveal' + (o.intro ? ' intro' : ''); el.id = 'reveal';
+    el.style.setProperty('--c', o.color || '#ffc93c');
+    const bits = Array.from({ length: 42 }, (_, i) => `<i style="left:${(i * 37) % 100}%;--d:${((i * 0.137) % 1.6).toFixed(2)}s;--t:${(2.2 + (i % 5) * 0.35).toFixed(2)}s;--r:${(i * 47) % 360}deg;background:${CONFETTI[i % CONFETTI.length]}"></i>`).join('');
+    const rewards = (o.rewards || []).map((r, i) => `<div class="rv-rw" style="--i:${i}">${r.icon}<span>${esc(r.label)}</span></div>`).join('');
+    el.innerHTML = `<div class="rv-scrim"></div><div class="rv-confetti" aria-hidden="true">${bits}</div>
+      <div class="rv-card" role="dialog" aria-modal="true" aria-labelledby="rvTitle">
+        <div class="rv-rays" aria-hidden="true"></div>
+        ${o.kicker ? `<div class="rv-kicker">${esc(o.kicker)}</div>` : ''}
+        <div class="rv-hero">${o.intro || o.hero}</div>
+        <div class="rv-text"><h2 id="rvTitle">${esc(o.title)}</h2>${o.sub ? `<p>${esc(o.sub)}</p>` : ''}</div>
+        ${rewards ? `<div class="rv-rewards">${rewards}</div>` : ''}
+        <div class="rv-actions">${(o.actions || []).map(a => `<button class="btn${a.primary ? ' btn-primary' : ''}" data-do="${esc(a.do)}" data-id="${esc(a.id || '')}">${esc(a.label)}</button>`).join('')}
+          <button class="btn btn-primary rv-go" data-do="reveal-close">${esc(o.button || 'Awesome!')}</button></div>
+      </div>`;
+    $('app').appendChild(el);
+    revealCb = o.onClose || null;
+    const pop = () => { try { PP.Audio.sfx(o.sound || 'levelup'); } catch (e) {} };
+    if (o.intro) {
+      try { PP.Audio.sfx('shake'); } catch (e) {}
+      setTimeout(() => { if ($('reveal') !== el) return; el.querySelector('.rv-hero').innerHTML = o.hero; el.classList.remove('intro'); el.classList.add('burst'); pop(); }, o.introMs || 1800);
+    } else { el.classList.add('burst'); pop(); }
+    setTimeout(() => { try { el.querySelector('.rv-go').focus({ preventScroll: true }); } catch (e) {} }, 60);
+  }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('reveal')) { e.stopPropagation(); closeReveal(); } }, true);
+  function closeReveal(silent) {
+    const el = $('reveal'); if (!el) return;
+    el.remove(); const cb = revealCb; revealCb = null;
+    if (!silent && cb) cb();
+  }
+  /** draws every animated sprite in an open sheet or reveal */
+  (function sprLoop() {
+    requestAnimationFrame(sprLoop);
+    if ($('sheet').hidden && !$('reveal')) return;
+    const t = performance.now() / 1000, dpr = Math.min(2, window.devicePixelRatio || 1);
+    document.querySelectorAll('#sheet canvas[data-spr], #reveal canvas[data-spr]').forEach(cv => {
+      const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
+      if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+      const g = cv.getContext('2d'), folder = cv.dataset.spr, box = PP.Sprite.idleBox(folder);
+      const scale = Math.max(1, Math.min(7, Math.floor(Math.min(cv.width * 0.6 / box.w, cv.height * 0.62 / box.h))));
+      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
+      PP.Sprite.draw(g, folder, { x: cv.width / 2, y: cv.height * 0.86, scale, t, anim: cv.dataset.anim || 'Idle', dir: 'down', shiny: !!cv.dataset.shiny });
+    });
+  })();
+  /** a reward line for the reveal: coins, gems or an item */
+  const rwCoin = n => ({ icon: `<span class="rv-ic" style="--c:var(--gold)">${I('coin')}</span>`, label: `${fmt(n)} ${coinName()}` });
+  const rwGem = n => ({ icon: `<span class="rv-ic" style="--c:#b57cff">${I('gem')}</span>`, label: `${fmt(n)} ${gemName()}` });
+  const rwItem = (id, n) => { const it = itemOf(id); return { icon: isEgg(it) ? `<span class="rv-ic egg" style="--c:${EGG_COLOR[it.egg]}">${I('egg')}</span>` : `<span class="rv-ic">${itemPic(it)}</span>`, label: `${n > 1 ? n + '× ' : ''}${it.name}` }; };
+
   // ---------------- Eggs (daily login): hatch into a random Pokémon of the Egg's tier ----------------
   const EGG_COLOR = { mystery: '#2fa39a', rare: '#3b6ef5', epic: '#9b51e0', legendary: '#e9a100' };
   const EGG_NAME = { mystery: 'Mystery', rare: 'Rare', epic: 'Epic', legendary: 'Legendary' };
@@ -2792,22 +2887,90 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (shiny) { save.counters.shiniesCaught = (save.counters.shiniesCaught || 0) + 1; bump('shiny:any'); }
     S.log('pokemon', `A ${it.name} hatched into ${shiny ? 'a shiny ' : ''}${sp.name} (Lv ${level})` + (toTeam ? ', added to the team' : ', sent to the PC box'));
     commit(); closeSheet();
-    PP.Sprite.preload(sp.folder, ['Idle', 'Hop']); PP.Audio.sfx('levelup');
-    say([`Oh? The ${it.name} is moving…`, `${shiny ? '✨ ' : ''}${sp.name} hatched from the Egg!${shiny ? ' And it’s shiny!' : ''}${isNew ? ' A new Pokédex entry!' : ''} ${toTeam ? 'It joined your team.' : 'It went to your PC box.'}`],
-      () => { palsView = 'box'; boxDetail = e.uid; openSheet('pals'); try { PP.Audio.cry(sp.folder, false, sp.id); } catch (err) {} });
+    PP.Sprite.preload(sp.folder, ['Idle', 'Hop']);
+    const types = [sp.type1, sp.type2].filter(t => t && t !== 'none').map(t => t[0].toUpperCase() + t.slice(1)).join(' / ');
+    reveal({ kicker: `${it.name} hatched!`, color: shiny ? '#ffd43b' : EGG_COLOR[it.egg],
+      intro: `<div class="rv-egg" style="--c:${EGG_COLOR[it.egg]}">${I('egg')}</div>`, introMs: 1900,
+      hero: `<div class="rv-mon${shiny ? ' shiny' : ''}">${sprCanvas(sp.folder, shiny, 'Hop', 'big')}</div>`,
+      title: shiny ? `✨ A shiny ${sp.name}!` : `It’s ${sp.name}!`,
+      sub: `${types} · Lv ${level} · ${S.natureById(e.nature).name} nature${isNew ? ' · New Pokédex entry!' : ''}`,
+      rewards: [{ icon: `<span class="rv-ic" style="--c:var(--accent)">${I('pokeball')}</span>`, label: toTeam ? 'Joined your team' : 'Sent to your PC box' }],
+      button: `See ${sp.name}`,
+      onClose: () => { palsView = 'box'; boxDetail = e.uid; openSheet('pals'); try { PP.Audio.cry(sp.folder, false, sp.id); } catch (err) {} } });
+    setTimeout(() => { try { PP.Audio.cry(sp.folder, false, sp.id); } catch (err) {} }, 2000);
+  }
+
+  // ---------------- welcome gift (Game settings → Welcome gift): a free Pokémon of their choice + a starter kit ----------------
+  let giftPick = '', giftQuery = '', giftType = '', giftShown = false;
+  /** the starter kit's items: [[item id, how many]] */
+  const giftItems = () => { const s = data.settings; return [['poke-ball', s.welcomePokeBalls], ['ultra-ball', s.welcomeUltraBalls]].filter(([id, n]) => n > 0 && itemOf(id)); };
+  /** "5,000 coins, 200 gems, 20 Poké Balls and 5 Ultra Balls" */
+  function kitText() {
+    const s = data.settings, p = [s.welcomeCoins ? `${fmt(s.welcomeCoins)} ${coinName()}` : '', s.welcomeGems ? `${fmt(s.welcomeGems)} ${gemName()}` : '',
+      ...giftItems().map(([id, n]) => `${n} ${itemOf(id).name}${n > 1 ? 's' : ''}`)].filter(Boolean);
+    return p.length > 1 ? p.slice(0, -1).join(', ') + ' and ' + p[p.length - 1] : p[0] || '';
+  }
+  const welcomeDue = () => { const s = data.settings; return s.welcomeOn && save.tutorialDone && !!petSpecies() && (save.welcome === 'pending' || (save.welcome === '' && s.welcomeExisting)); };
+  /** every basic (first-stage), non-legendary Pokémon with sprites */
+  const giftPool = () => data.pokemon.filter(p => !p.legendary && PP.Sprite.has(p.folder) && !(p.evolvesFrom && data.pokemon.some(x => x.dex === p.evolvesFrom)))
+    .sort((a, b) => a.dex - b.dex);
+  /** offer the gift once a session, when nothing else is going on */
+  function welcomeShow() {
+    if (giftShown || !welcomeDue() || sheetKind || storyOn() || dun || walk || !$('battleLayer').hidden || pvpOn) return;
+    giftShown = true; openSheet('welcome');
+  }
+  function claimWelcome() {
+    const sp = speciesOf(giftPick), s = data.settings;
+    if (!welcomeDue() || !sp || !giftPool().some(p => p.id === sp.id)) return;
+    const level = Math.max(1, Math.min(100, s.welcomeLevel)), now = Date.now();
+    const e = { uid: newUid(), species: sp.id, nickname: '', since: now, level, exp: S.expForLevel(sp.growth, level), caughtAt: 'Welcome gift', ivs: S.randomIvs(), nature: S.randomNature() };
+    save.box.push(e);
+    const toTeam = save.team.length < s.teamMax; if (toTeam) save.team.push(e.uid);
+    save.dex.seen[sp.id] = save.dex.seen[sp.id] || now; save.dex.caught[sp.id] = save.dex.caught[sp.id] || now;
+    if (s.welcomeCoins) addCoins(s.welcomeCoins);
+    save.gems += s.welcomeGems;
+    giftItems().forEach(([id, n]) => addItem(id, n));
+    save.welcome = 'claimed'; giftPick = '';
+    S.log('pokemon', `Welcome gift: chose ${sp.name} (Lv ${level})` + (kitText() ? `, plus ${kitText()}` : ''));
+    commit(); closeSheet();
+    reveal({ kicker: 'Welcome gift', color: '#ffc93c', sound: 'catch',
+      intro: `<div class="rv-ball">${I('pokeball')}</div>`, introMs: 1300,
+      hero: `<div class="rv-mon">${sprCanvas(sp.folder, false, 'Hop', 'big')}</div>`,
+      title: `${sp.name} is yours!`, sub: toTeam ? 'It joined your team. Your adventure starts now!' : 'It’s waiting in your PC box.',
+      rewards: [s.welcomeCoins ? rwCoin(s.welcomeCoins) : null, s.welcomeGems ? rwGem(s.welcomeGems) : null, ...giftItems().map(([id, n]) => rwItem(id, n))].filter(Boolean),
+      button: 'Let’s go!' });
+    setTimeout(() => { try { PP.Audio.cry(sp.folder, false, sp.id); } catch (err) {} }, 1400);
+  }
+  /** show only the Pokémon matching the search (without redrawing the grid) */
+  function filterGift() {
+    const q = giftQuery.trim().toLowerCase(); let n = 0;
+    document.querySelectorAll('#giftGrid [data-name]').forEach(b => { const on = (!q || b.dataset.name.includes(q)) && (!giftType || b.dataset.types.split(' ').includes(giftType)); b.hidden = !on; if (on) n++; });
+    const c = $('giftCount'); if (c) c.textContent = `${n} Pokémon`;
   }
 
   // ---------------- daily login calendar (Game settings → Daily login & eggs) ----------------
   // Each day the game is opened counts once (the day starts at the daily reset hour). Set days give an Egg.
   let loginNew = null;                               // today's check-in, waiting to be shown { day, gift }
-  /** calendar day → the Egg item given that day */
+  /** calendar day → what it gives { coins, gems, items: [[id, qty]] } (Content → Login rewards) */
   function loginGifts() {
-    const s = data.settings, out = {};
-    [['mystery', 'loginMysteryDay'], ['rare', 'loginRareDay'], ['epic', 'loginEpicDay'], ['legendary', 'loginLegendaryDay']].forEach(([tier, key]) => {
-      const day = s[key], it = itemOf(tier + '-egg') && itemOf(tier + '-egg').egg === tier ? itemOf(tier + '-egg') : data.items.find(i => i.egg === tier);
-      if (day > 0 && day <= s.loginDays && it) out[day] = it.id;
+    const out = {};
+    (data.loginRewards || []).forEach(r => {
+      if (r.day < 1 || r.day > data.settings.loginDays) return;
+      const g = out[r.day] || (out[r.day] = { coins: 0, gems: 0, items: [] });
+      g.coins += r.coins || 0; g.gems += r.gems || 0;
+      if (r.item !== 'none' && r.qty > 0 && itemOf(r.item)) g.items.push([r.item, r.qty]);
     });
+    Object.keys(out).forEach(k => { const g = out[k]; if (!g.coins && !g.gems && !g.items.length) delete out[k]; });
     return out;
+  }
+  /** "500 coins, 1× Rare Egg" */
+  const giftText = g => [g.coins ? `${fmt(g.coins)} ${coinName()}` : '', g.gems ? `${fmt(g.gems)} ${gemName()}` : '',
+    ...g.items.map(([id, n]) => `${n > 1 ? n + '× ' : ''}${itemOf(id).name}`)].filter(Boolean).join(', ');
+  /** the picture for a calendar day: the item's (an Egg in its tier colour), else a gem or coin */
+  function giftIcon(g) {
+    const it = g.items.length && itemOf(g.items[0][0]);
+    if (it) return isEgg(it) ? `<span class="lg-ic" style="--c:${EGG_COLOR[it.egg]}">${I('egg')}</span>` : `<span class="lg-ic">${itemPic(it)}</span>`;
+    return `<span class="lg-ic" style="--c:var(--gold)">${I(g.gems ? 'gem' : 'coin')}</span>`;
   }
   /** count today once; returns true when it's a new login day */
   function checkIn() {
@@ -2815,27 +2978,43 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (!s.loginOn || !save.tutorialDone || !petSpecies() || L.last === today) return false;
     if (s.loginStreak && L.last && L.last !== dayKey(Date.now() - 86400e3)) L.days = 0;      // missed a day: the calendar starts over
     if (L.days >= s.loginDays) { L.days = 0; L.rounds++; }                                       // calendar finished: a new one
+    L.streak = L.last && L.last === dayKey(Date.now() - 86400e3) ? (L.streak || 0) + 1 : 1;   // days in a row
+    L.best = Math.max(L.best || 0, L.streak);
     L.days++; L.last = today;
-    const gift = loginGifts()[L.days], it = gift && itemOf(gift);
-    if (it) { addItem(it.id, 1); S.log('item', `Daily login, day ${L.days}: got a ${it.name}`); }
-    else if (s.loginCoins) { addCoins(s.loginCoins); S.log('shop', `Daily login, day ${L.days}: +${fmt(s.loginCoins)} ${coinName()}`); }
-    else S.log('system', `Daily login, day ${L.days}`);
-    loginNew = { day: L.days, gift: it ? it.id : '' };
+    const g = loginGifts()[L.days];
+    if (g) {
+      if (g.coins) addCoins(g.coins);
+      save.gems += g.gems;
+      g.items.forEach(([id, n]) => addItem(id, n));
+      S.log('item', `Daily login, day ${L.days}: got ${giftText(g)}`);
+    } else S.log('system', `Daily login, day ${L.days}`);
+    loginNew = { day: L.days, gift: g || null };
     persist();
     return true;
   }
   /** show today's check-in once nothing else is going on */
   function loginShow() {
-    if (!loginNew || sheetKind || storyOn() || dun || walk || !$('battleLayer').hidden || pvpOn) return;
+    if (!loginNew || sheetKind || storyOn() || dun || walk || !$('battleLayer').hidden || pvpOn || $('reveal')) return;
+    const n = loginNew, g = n.gift, egg = g && g.items.map(([id]) => itemOf(id)).find(isEgg);
     openSheet('login');
+    const L = save.login;
+    reveal({ kicker: `Daily login · Day ${n.day} of ${data.settings.loginDays}`, color: egg ? EGG_COLOR[egg.egg] : '#ffc93c', sound: g ? 'victory' : 'coin',
+      hero: `<div class="rv-gift${egg ? ' egg' : ''}">${egg ? I('egg') : I(g ? 'gift' : 'check')}</div>`,
+      title: g ? (egg ? `You got a ${egg.name}!` : `Day ${n.day} reward!`) : `Day ${n.day} checked in!`,
+      sub: (L.streak > 1 ? `🔥 ${L.streak}-day streak! ` : '') + (g ? 'Come back tomorrow for more.' : 'Keep coming back: bigger rewards are on the way!'),
+      rewards: g ? [g.coins ? rwCoin(g.coins) : null, g.gems ? rwGem(g.gems) : null, ...g.items.map(([id, q]) => rwItem(id, q))].filter(Boolean) : [],
+      actions: egg && save.inventory[egg.id] > 0 ? [{ label: 'Hatch now', do: 'hatch', id: egg.id }] : [],
+      button: g ? 'Collect!' : 'Nice!' });
   }
   function loginCardHTML() {
-    if (!data.settings.loginOn) return '';
+    const gift = welcomeDue() ? `<button class="row login-row gift-row" data-do="sheet" data-kind="welcome"><span class="row-ic" style="--c:var(--gold)">${I('sparkle')}</span>
+      <div class="row-main"><div class="row-title">Welcome gift ready!</div><div class="row-sub">Choose 1 free Pokémon and get your starter kit</div></div>${I('chevron')}</button>` : '';
+    if (!data.settings.loginOn) return gift;
     const L = save.login, gifts = loginGifts(), next = Object.keys(gifts).map(Number).filter(d => d > L.days).sort((a, b) => a - b)[0];
-    const nx = next && itemOf(gifts[next]);
-    return `<button class="row login-row" data-do="sheet" data-kind="login"><span class="row-ic" style="--c:${EGG_COLOR.epic}">${I('egg')}</span>
+    const nx = next && { name: giftText(gifts[next]) };
+    return gift + `<button class="row login-row" data-do="sheet" data-kind="login"><span class="row-ic" style="--c:${EGG_COLOR.epic}">${I('egg')}</span>
       <div class="row-main"><div class="row-title">Daily login · day ${L.days} of ${data.settings.loginDays}</div>
-      <div class="row-sub">${nx ? `${esc(nx.name)} in ${next - L.days} more login day${next - L.days === 1 ? '' : 's'}` : 'Calendar complete: a new one starts next login'}</div></div>${I('chevron')}</button>`;
+      <div class="row-sub">${nx ? `Next: ${esc(nx.name)} in ${next - L.days} more login day${next - L.days === 1 ? '' : 's'}` : 'Calendar complete: a new one starts next login'}</div></div>${I('chevron')}</button>`;
   }
 
   // ---------------- EXP Share ----------------
@@ -3084,6 +3263,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (a && (a.id === 'nameInput' || a.id === 'petNameInput' || a.id === 'nickInput' || a.id === 'resetName')) return;   // don't wipe what's being typed
     if (sheetKind === 'party' && a && (a.id === 'chatInput' || a.id === 'friendSearch')) return;
     if (sheetKind === 'shop' && a && a.id === 'shopSearch' && $('shopGrid')) { refreshShop(); return; }
+    if (sheetKind === 'welcome' && a && a.id === 'giftSearch') return;           // don't wipe the search being typed
     const v = SHEETS[sheetKind](), g = groupOf(sheetKind);
     if (g) {                                            // Bag → Items / Shop, Profile → Trainer / Friends / Settings
       v.title = g === 'bag' ? data.settings.tabBag : data.settings.tabProfile;
@@ -3126,8 +3306,10 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       else if (!e.target.closest('form, input, button')) advanceStory();
       return;
     }
-    const b = e.target.closest('[data-do]'); if (!b) return;
+    const b = e.target.closest('[data-do]'); if (!b) { if (e.target.closest('.rv-scrim')) closeReveal(); return; }
     const id = b.dataset.id;
+    if (b.dataset.do === 'reveal-close') { closeReveal(); return; }
+    if (b.closest('#reveal')) closeReveal(true);              // another button on the reveal (e.g. Hatch now) closes it first
     switch (b.dataset.do) {
       case 'care': setCare(!careOpen); update(); break;
       case 'pick-starter': { starterPick = id; renderSheet(); const sp = speciesOf(id); if (sp) PP.Audio.cry(sp.folder, false, sp.id); break; }
@@ -3175,6 +3357,9 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'bag-apply': bagApply(id); break;
       case 'take-held': takeHeld(id); renderSheet(); break;
       case 'hatch': hatchEgg(itemOf(id)); break;
+      case 'gift-pick': { giftPick = id; const sp = speciesOf(id); renderSheet(); filterGift(); { const st = document.querySelector('.wg-stage'); if (st) st.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } if (sp) try { PP.Audio.cry(sp.folder, false, sp.id); } catch (err) {} break; }
+      case 'gift-claim': claimWelcome(); break;
+      case 'gift-type': giftType = id; document.querySelectorAll('.wg-type').forEach(x => x.classList.toggle('on', x.dataset.id === id)); filterGift(); break;
       case 'iv-up': raiseIv(id, b.dataset.stat); boxDetail = id; renderSheet(); break;
       case 'walk-leave': if (walk && !walk.done && confirm('Head back now? You won’t get this trip’s rewards.')) { S.log('explore', `Left ${walk.l.name} early`); endWalk(true); } break;
       case 'walk-close': endWalk(true); break;
@@ -3229,6 +3414,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       return;
     }
     if (e.target.id === 'shopSearch') { shopQuery = e.target.value; refreshShop(); $('sheetBody').scrollTop = 0; }
+    if (e.target.id === 'giftSearch') { giftQuery = e.target.value; filterGift(); }
   });
   document.addEventListener('submit', e => {
     if (e.target.dataset.form === 'name') {
@@ -3330,7 +3516,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   setTimeout(onboard, 400);
   requestAnimationFrame(petFrame);
   let ticks = 0;
-  setInterval(() => { advance(); update(); idleReact(); if (++ticks % 5 === 0) { persist(); expShareCatchUp(); } loginShow(); }, 1000);
+  setInterval(() => { advance(); update(); idleReact(); if (++ticks % 5 === 0) { persist(); expShareCatchUp(); } welcomeShow(); loginShow(); }, 1000);
   // offline: keep this player's own Pokémon (sprites and portraits), the home background and the title-screen faces in the
   // service worker's picture cache now, so the installed game shows them offline even if they were first loaded before
   // the service worker was in control (sw.js serves 'pp-assets-v1' first)
