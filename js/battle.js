@@ -264,7 +264,8 @@
         const fl = $('floats'); if (!fl) return;
         const m = side === 'me' ? cur() : foe(), p = pos(side), bx = PP.Sprite.idleBox(m.folder), h = bx.h * p.scale * (m.sp.size || 100) / 100;
         const el = document.createElement('div'); el.className = 'shiny-burst';
-        el.style.left = p.x + 'px'; el.style.top = (p.y - h * .55) + 'px';
+        const ar = fl.getBoundingClientRect();                     // as a share of the arena, so a resize can't move it off the Pokémon
+        el.style.left = (p.x / Math.max(1, ar.width) * 100) + '%'; el.style.top = ((p.y - h * .55) / Math.max(1, ar.height) * 100) + '%';
         el.innerHTML = '<b></b><b class="b2"></b>' + Array.from({ length: 14 }, (_, i) => `<i style="--a:${i * 360 / 14}deg;--d:${60 + (i % 3) * 22}px;--s:${.7 + (i % 4) * .15}"></i>`).join('');
         fl.appendChild(el); setTimeout(() => el.remove(), 1600);
         sfx('shiny');
