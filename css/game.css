@@ -1384,3 +1384,40 @@ img.shiny-fb { filter: hue-rotate(150deg) saturate(1.25); animation: none; }
 .visit-card span { display: inline-flex; align-items: center; justify-content: center; gap: 6px; color: var(--text-2); font-size: var(--fs-sm); }
 .visit-card span .ic { width: 15px; height: 15px; color: #e5484d; }
 .visit-card .btn { width: 100%; justify-content: center; margin-top: 4px; }
+
+/* ---------- popups on short screens (phones on their side, small phones with the browser bars showing) ----------
+   Full-screen popups centre their card, but a card taller than the screen used to be cut off top and bottom with
+   no way to scroll, hiding its button (e.g. the daily login "Nice!"). They now scroll, keep clear of the notch and
+   home indicator, and stay centred when they fit (margin: auto centres without cutting anything off). */
+.reveal { display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain;
+  padding: calc(16px + var(--sat)) calc(16px + var(--sar)) calc(16px + var(--sab)) calc(16px + var(--sal)); }
+.reveal > .rv-scrim, .reveal > .rv-confetti { position: fixed; }
+.rv-card { margin: auto; flex: none; }
+@media (max-height: 600px) {
+  .rv-card { padding: 18px 18px 16px; }
+  .rv-hero { height: 120px; }
+  .rv-hero > * { zoom: .75; }
+  .rv-card h2 { font-size: 21px; }
+  .rv-card p { margin-bottom: 10px; }
+}
+@media (max-height: 420px) {
+  .rv-card { width: min(520px, 100%); }
+  .rv-hero { height: 84px; margin: 2px 0 0; }
+  .rv-hero > * { zoom: .55; }
+  .rv-rewards { margin-bottom: 10px; }
+}
+
+/* narrow phones (320–374 px): segmented tabs ("Wild battles · Dungeons · Events") stay on one line */
+@media (max-width: 374.98px) {
+  .seg-btn { gap: 4px; padding: 0 4px; font-size: var(--fs-xs); white-space: nowrap; min-width: 0; }
+  .seg-btn .ic { width: 14px; height: 14px; }
+}
+
+/* narrow phones: a tighter header so the profile card keeps "Lv 12 · EXP 40%" on one line next to the wallet */
+@media (max-width: 374.98px) {
+  .top { gap: 6px; padding-left: calc(12px + var(--sal)); padding-right: calc(12px + var(--sar)); }
+  .profile { gap: 8px; padding: 6px 10px 6px 6px; }
+  .avatar { width: 40px; height: 40px; }
+  .p-meta { flex-wrap: nowrap; white-space: nowrap; gap: 4px; }
+  .pill { min-width: 84px; gap: 4px; padding: 0 5px 0 8px; }
+}

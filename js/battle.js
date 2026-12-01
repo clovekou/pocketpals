@@ -74,12 +74,19 @@
   }
   const auraColor = m => { const t = m.types.find(x => x !== 'normal') || m.types[0]; return t === 'normal' || !(PP.TYPES || {})[t] ? '#b197fc' : PP.TYPES[t]; };
 
-  /** the moves a species knows at a level: the last 4 it has reached in its learnset */
+  /** can the battle engine do anything with this move? Moves whose only effect it doesn't know (Transform, Trick Room…)
+   *  stay in the move list but are never picked as one of a Pokémon's four battle moves */
+  const usable = mv => !!mv && (mv.category === 'status'
+    ? ((!!mv.ailment && mv.ailment !== 'none') || !!mv.stats || mv.heal > 0 || (!!mv.special && mv.special !== 'none'))
+    : (mv.power > 0 || (!!mv.special && mv.special !== 'none')));
+  /** the moves a species knows at a level: the last 4 usable ones it has reached in its learnset, always with at
+   *  least one that does damage (the oldest status move makes room for the newest damaging one, or Tackle) */
   function movesAt(d, sp, lv) {
     const seen = new Map();
     String(sp.learnset || '').split(',').map(x => x.split(':')).filter(([l, id]) => id && +l <= lv)
-      .forEach(([, id]) => { const m = d.moves.find(x => x.id === id.trim()); if (m) { seen.delete(m.id); seen.set(m.id, m); } });
-    const list = [...seen.values()].slice(-4);
+      .forEach(([, id]) => { const m = d.moves.find(x => x.id === id.trim()); if (usable(m)) { seen.delete(m.id); seen.set(m.id, m); } });
+    const all = [...seen.values()], list = all.slice(-4);
+    if (list.length && !list.some(m => m.category !== 'status')) list[0] = all.filter(m => m.category !== 'status').pop() || d.moves.find(m => m.id === 'tackle') || TACKLE;
     return (list.length ? list : [d.moves.find(m => m.id === 'tackle') || TACKLE]).map(m => Object.assign({ left: m.pp }, m));
   }
   function stats(m) {
@@ -147,7 +154,7 @@
   function prng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
   PP.Battle = {
-    effect, movesAt, build,
+    effect, movesAt, usable, build,
     start(o) {
       const d = o.data, set = d.settings;
       o.root.innerHTML = MARKUP;
@@ -178,8 +185,64 @@
       // ---- held items (js/held.js): the effect when it works for this Pokémon, stat multipliers, used-up items
       const hx = m => (m && m.held && PP.Held ? PP.Held.active(m.held, m.id) : null);
       const itemName = id => (d.items.find(i => i.id === id) || { name: id }).name;
-      const statMult = (m, k) => { const h = hx(m); let x = (m.mods && m.mods[k]) || 1; if (h && h.stat && h.stat[k] && (!h.evolves || m.canEvo)) x *= h.stat[k]; return x; };
-      const speed = m => m.spe * statMult(m, 'spe');
+      // ---- move effects (each move's fields: Admin → Content → Moves): stat stages, status conditions, screens, weather
+      const stageMult = n => (n >= 0 ? (2 + n) / 2 : 2 / (2 - n));             // -6…+6 → ×0.25…×4
+      const accMult = n => (n >= 0 ? (3 + n) / 3 : 3 / (3 - n));
+      const stageOf = (m, k) => (m.stages && m.stages[k]) || 0;
+      const statMult = (m, k) => { const h = hx(m); let x = (m.mods && m.mods[k]) || 1; if (h && h.stat && h.stat[k] && (!h.evolves || m.canEvo)) x *= h.stat[k]; if (stageOf(m, k)) x *= stageMult(stageOf(m, k)); return x; };
+      const speed = m => m.spe * statMult(m, 'spe') * (m.status === 'par' ? .5 : 1);
+      const STAT_NAME = { atk: 'Attack', def: 'Defense', spa: 'Sp. Atk', spd: 'Sp. Def', spe: 'Speed', acc: 'accuracy', eva: 'evasiveness' };
+      const STATUS_TAG = { par: 'PAR', slp: 'SLP', frz: 'FRZ', brn: 'BRN', psn: 'PSN', tox: 'PSN' };
+      const MAJOR = { paralysis: 'par', sleep: 'slp', freeze: 'frz', burn: 'brn', poison: 'psn', toxic: 'tox' };
+      const IMMUNE = { brn: ['fire'], par: ['electric'], psn: ['poison', 'steel'], tox: ['poison', 'steel'], frz: ['ice'] };
+      const SCREEN = { reflect: ['reflect', 'Reflect'], 'light-screen': ['light', 'Light Screen'], 'aurora-veil': ['veil', 'Aurora Veil'] };
+      const WEATHER = { rain: ['It started to rain!', 'The rain stopped.'], sun: ['The sunlight turned harsh!', 'The harsh sunlight faded.'],
+        sandstorm: ['A sandstorm kicked up!', 'The sandstorm subsided.'], snow: ['It started to snow!', 'The snow stopped.'] };
+      B.weather = null; B.screens = { me: {}, foe: {} };
+      const mon = s => (s === 'me' ? cur() : foe());
+      const otherSide = s => (s === 'me' ? 'foe' : 'me');
+      const sideOf = m => (m === cur() ? 'me' : 'foe');
+      /** what leaves with a Pokémon when it switches out: stat stages and the short-lived conditions */
+      const resetVolatile = m => Object.assign(m, { lock: null, mods: {}, streak: 0, lastMove: '', stages: {}, conf: 0, trap: 0, seeded: false, yawn: 0,
+        recharge: false, focus: 0, protectChain: 0, protect: false, endure: false, flinch: false, toxN: m.status === 'tox' ? 1 : 0 });
+      /** how much a move is worth using now, for wild/trainer Pokémon and Auto: damage moves by expected damage,
+       *  status moves only when they would change something */
+      function moveScore(m, mv, t) {
+        if (!usable(mv)) return 0;
+        const sp = mv.special || 'none', acc = (mv.accuracy ? Math.min(100, mv.accuracy) : 100) / 100;
+        if (mv.category !== 'status') {
+          const e = effect(mv.type, t); if (!e) return 0;
+          if (sp === 'ohko') return m.lv >= t.lv ? 45 : 0;
+          const fixed = sp === 'level-damage' ? m.lv : sp === 'fixed-20' ? 20 : sp === 'fixed-40' ? 40 : sp === 'half-hp' ? t.hp / 2 : 0;
+          let s = fixed ? fixed / Math.max(1, t.maxhp) * 300 : (mv.power || 0) * ((mv.minHits || 1) + (mv.maxHits || 1)) / 2 * e * (m.types.includes(mv.type) ? 1.5 : 1);
+          if (sp === 'self-ko') s *= m.hp / m.maxhp < .25 ? 1 : .15;
+          if (sp === 'recharge') s *= .8;
+          if (mv.recoil) s *= 1 - mv.recoil / 300;
+          return s * acc;
+        }
+        let s = 0;
+        const a = mv.ailment || 'none';
+        if (MAJOR[a]) s = t.status || (IMMUNE[MAJOR[a]] || []).some(x => t.types.includes(x)) || (mv.type === 'electric' && !effect('electric', t)) ? 0 : a === 'sleep' || a === 'paralysis' ? 60 : 45;
+        else if (a === 'confusion') s = t.conf ? 0 : 35;
+        else if (a === 'leech-seed') s = t.seeded || t.types.includes('grass') ? 0 : 40;
+        else if (a === 'yawn') s = t.yawn || t.status ? 0 : 30;
+        else if (a === 'trap') s = t.trap ? 0 : 20;
+        if (mv.stats) {
+          const self = mv.statTarget === 'self', who = self ? m : t;
+          const room = String(mv.stats).split(',').map(x => x.split(':')).some(([k, v]) => ((parseInt(v, 10) || 0) > 0 ? stageOf(who, (k || '').trim()) < 2 : stageOf(who, (k || '').trim()) > -2));
+          if (room) s = Math.max(s, (self ? 40 : 28) * (m.hp / m.maxhp > .5 ? 1 : .4));       // set up while it's healthy
+        }
+        if (mv.heal) s = Math.max(s, m.hp / m.maxhp < .5 ? 90 : 0);
+        if (sp === 'rest') s = m.hp / m.maxhp < .4 ? 85 : 0;
+        if (SCREEN[sp]) s = B.screens[sideOf(m)][SCREEN[sp][0]] ? 0 : 30;
+        if (WEATHER[sp]) s = B.weather && B.weather.kind === sp ? 0 : 20;
+        if (sp === 'haze') s = Object.values(t.stages || {}).some(v => v > 0) ? 45 : 0;
+        if (sp === 'focus-energy') s = m.focus ? 0 : 20;
+        if (sp === 'metronome') s = 30;
+        if (sp === 'protect' || sp === 'endure') s = 0;
+        if (sp === 'self-ko') s = m.hp / m.maxhp < .25 ? 50 : 0;
+        return s * acc;
+      }
       const consume = m => { (m.lost = m.lost || []).push(m.held); m.held = ''; };
       const meA = !PVP || o.pvp.side === 'a';
       /** does my move go before the foe's? priority, then Quick Claw / Lagging Tail, then Speed, then a coin flip */
@@ -231,7 +294,7 @@
       function hud(side) {
         const m = side === 'me' ? cur() : foe();
         $(side + 'Name').innerHTML = PP.esc(m.name) + (m.shiny ? ' <span class="hud-star" title="Shiny">✦</span>' : '');
-        $(side + 'Lv').textContent = 'Lv ' + m.lv;
+        $(side + 'Lv').innerHTML = (m.status ? `<span class="hud-st st-${m.status}">${STATUS_TAG[m.status]}</span>` : '') + 'Lv ' + m.lv;
         $(side + 'Hud').classList.toggle('legend', !!m.sp.legendary);
         const bar = $(side + 'Hp'); bar.style.width = (m.hp / m.maxhp * 100) + '%'; hpClass(bar, m);
         const gh = $(side + 'Ghost'); if (gh) gh.style.width = bar.style.width;
@@ -325,14 +388,14 @@
       function fightMenu() {
         const m = cur(), f = foe();
         const ok = mv => mv.left > 0 && (!m.lock || m.lock === mv.id);       // a Choice item locks it into one move
-        const tag = mv => { const e = effect(mv.type, f); return e > 1 ? `<span class="hint eff up">▲ Super effective${e >= 4 ? ' ×4' : ''}</span>` : e === 0 ? '<span class="hint eff none">✕ No effect</span>' : e < 1 ? '<span class="hint eff down">▼ Not very effective</span>' : ''; };
+        const tag = mv => { if (mv.category === 'status') return '<span class="hint">Status move</span>'; const e = effect(mv.type, f); return e > 1 ? `<span class="hint eff up">▲ Super effective${e >= 4 ? ' ×4' : ''}</span>` : e === 0 ? '<span class="hint eff none">✕ No effect</span>' : e < 1 ? '<span class="hint eff down">▼ Not very effective</span>' : ''; };
         if (!m.moves.some(ok)) return menu(`<div class="moves"><button class="move" data-move="struggle" style="--c:#888"><b>Struggle</b><span class="move-meta"><span class="type">normal</span><span class="pp tnum">No PP left</span></span></button></div>
           <div class="menu-foot"><button class="back" data-c="back">Back</button><span class="hint">${m.lock ? 'Its locked move is out of PP' : 'Every move is out of PP'}</span></div>`, true);
         menu(`<div class="moves">${m.moves.map((mv, i) => `
             <button class="move" data-move="${i}" style="--c:${(PP.TYPES || {})[mv.type] || '#888'}" ${ok(mv) ? '' : 'disabled'}>
               <b>${PP.esc(mv.name)}</b><span class="move-meta"><span class="type">${mv.type}</span><span class="pp tnum">PP ${mv.left}/${mv.pp}</span></span>
               ${tag(mv)}</button>`).join('')}${'<span></span>'.repeat(Math.max(0, 4 - m.moves.length))}</div>
-          <div class="menu-foot"><button class="back" data-c="back">Back</button><span class="hint">${m.lock ? `Locked into ${PP.esc((m.moves.find(x => x.id === m.lock) || {}).name || '')} by its ${PP.esc(itemName(m.held))}` : `Power ${m.moves.map(x => x.power).join(' · ')}`}</span></div>`, true);
+          <div class="menu-foot"><button class="back" data-c="back">Back</button><span class="hint">${m.lock ? `Locked into ${PP.esc((m.moves.find(x => x.id === m.lock) || {}).name || '')} by its ${PP.esc(itemName(m.held))}` : `Power ${m.moves.map(x => x.power || '—').join(' · ')}`}</span></div>`, true);
       }
       let bagTab = 'balls';
       const bagItems = kind => d.items.filter(it => (kind === 'balls' ? it.ball > 0 : it.heal > 0) && (o.bag[it.id] || 0) > 0);
@@ -401,7 +464,7 @@
         const m = cur(), f = foe();
         const list = m.moves.filter(mv => mv.left > 0 && (!m.lock || m.lock === mv.id));
         if (!list.length) return STRUGGLE;
-        const score = mv => (mv.power || 0) * effect(mv.type, f) * (m.types.includes(mv.type) ? 1.5 : 1) * Math.min(100, mv.accuracy || 100) / 100;
+        const score = mv => moveScore(m, mv, f);
         const best = list.slice().sort((a, b) => score(b) - score(a))[0];
         return score(best) > 0 ? best : list[Math.floor(Math.random() * list.length)];
       }
@@ -475,10 +538,10 @@
         // usually picks its strongest option against you, sometimes a random one
         // a gentle trainer never uses super-effective moves (falls back to Tackle if that leaves nothing)
         if (f.lock) { const l = f.moves.find(m => m.id === f.lock && m.left > 0); if (l) return l; }
-        const list = o.noSuperEffective ? f.moves.filter(m => effect(m.type, target) <= 1) : f.moves;
+        const list = o.noSuperEffective ? f.moves.filter(m => m.category === 'status' || effect(m.type, target) <= 1) : f.moves;
         if (!list.length) return TACKLE;
         if (Math.random() * 100 < set.foeRandomMovePct) return list[Math.floor(Math.random() * list.length)];
-        return list.slice().sort((a, b) => b.power * effect(b.type, target) - a.power * effect(a.type, target))[0];
+        return list.slice().sort((a, b) => moveScore(f, b, target) - moveScore(f, a, target))[0];
       }
       /** a Pokémon faints: a slower cry, then it fades away */
       async function faint(side) {
@@ -497,35 +560,179 @@
         if (n < 0) { play(side, 'Hurt'); V[side].flash = performance.now() / 1000 + .3; } else sfx('heal');
         await hpTo(side, before); await say(text);
       }
+      /** a status condition or short-lived condition from a move; false (with "But it failed!" for status moves) when it can't stick */
+      async function inflict(side, kind, fromStatusMove) {
+        const m = mon(side), L = label(side, true); if (m.hp <= 0) return false;
+        const fail = async t => { if (fromStatusMove) await say(t || 'But it failed!'); return false; };
+        const major = MAJOR[kind];
+        if (major) {
+          if (m.status || (major === 'frz' && B.weather && B.weather.kind === 'sun')) return fail();
+          if ((IMMUNE[major] || []).some(t => m.types.includes(t))) return fail(`It doesn’t affect ${label(side)}…`);
+          m.status = major;
+          if (major === 'slp') m.sleepTurns = 1 + Math.floor(R() * 3);
+          if (major === 'tox') m.toxN = 1;
+          hud(side); play(side, 'Hurt');
+          await say(`${L} ${({ par: 'is paralyzed! It may be unable to move!', slp: 'fell asleep!', frz: 'was frozen solid!', brn: 'was burned!', psn: 'was poisoned!', tox: 'was badly poisoned!' })[major]}`);
+          return true;
+        }
+        if (kind === 'confusion') { if (m.conf) return fail(`${L} is already confused!`); m.conf = 2 + Math.floor(R() * 4); await say(`${L} became confused!`); return true; }
+        if (kind === 'trap') { if (m.trap) return false; m.trap = 4 + Math.floor(R() * 2); await say(`${L} is trapped!`); return true; }
+        if (kind === 'leech-seed') { if (m.types.includes('grass')) return fail(`It doesn’t affect ${label(side)}…`); if (m.seeded) return fail(); m.seeded = true; await say(`${L} was seeded!`); return true; }
+        if (kind === 'yawn') { if (m.yawn || m.status) return fail(); m.yawn = 2; await say(`${L} grew drowsy!`); return true; }
+        return false;
+      }
+      /** stat stage changes such as "atk:+2" or "def:-1,spd:-1" */
+      async function changeStats(side, spec) {
+        const m = mon(side); if (m.hp <= 0) return false;
+        m.stages = m.stages || {};
+        let any = false;
+        for (const part of String(spec).split(',')) {
+          const [k, v] = part.split(':').map(x => (x || '').trim()), n = parseInt(v, 10);
+          if (!STAT_NAME[k] || !n) continue;
+          const was = m.stages[k] || 0, now = Math.max(-6, Math.min(6, was + n)), by = Math.abs(now - was);
+          if (now === was) { await say(`${label(side, true)}’s ${STAT_NAME[k]} won’t go any ${n > 0 ? 'higher' : 'lower'}!`, 500); continue; }
+          m.stages[k] = now; any = true;
+          floatText(side, `${STAT_NAME[k]} ${n > 0 ? '▲' : '▼'}${by > 1 ? by : ''}`, n > 0 ? 'super' : 'weak');
+          await say(`${label(side, true)}’s ${STAT_NAME[k]} ${n > 0 ? (by >= 3 ? 'rose drastically' : by === 2 ? 'rose sharply' : 'rose') : (by >= 3 ? 'severely fell' : by === 2 ? 'harshly fell' : 'fell')}!`, 500);
+        }
+        return any;
+      }
+      /** can it act this turn? recharging, flinching, sleep, freeze, confusion and paralysis can stop it */
+      async function canAct(side) {
+        const m = mon(side), L = label(side, true);
+        if (m.recharge) { m.recharge = false; await say(`${L} must recharge!`); return false; }
+        if (m.flinch) { m.flinch = false; await say(`${L} flinched and couldn’t move!`); return false; }
+        if (m.status === 'slp') {
+          if (m.sleepTurns > 0) { m.sleepTurns--; await say(`${L} is fast asleep.`); return false; }
+          m.status = ''; hud(side); await say(`${L} woke up!`);
+        }
+        if (m.status === 'frz') {
+          if (R() < .2) { m.status = ''; hud(side); await say(`${L} thawed out!`); }
+          else { await say(`${L} is frozen solid!`); return false; }
+        }
+        if (m.conf) {
+          m.conf--;
+          if (!m.conf) await say(`${L} snapped out of its confusion!`);
+          else {
+            await say(`${L} is confused!`, 500);
+            if (R() < 1 / 3) {                          // hits itself: a 40-power typeless physical hit
+              const dmg = Math.floor(Math.floor(Math.floor(2 * m.lv / 5 + 2) * 40 * m.atk * statMult(m, 'atk') / (m.def * statMult(m, 'def'))) / 50) + 2;
+              await hpChange(side, -dmg, 'It hurt itself in its confusion!');
+              if (m.hp <= 0) await faint(side);
+              return false;
+            }
+          }
+        }
+        if (m.status === 'par' && R() < .25) { await say(`${L} is paralyzed! It can’t move!`); return false; }
+        return true;
+      }
+      /** Explosion, Memento…: the user faints (not in a battle the player can't lose) */
+      async function selfKO(side) {
+        const m = mon(side); if (m.hp <= 0) return;
+        const before = m.hp; m.hp = side === 'me' && o.protect ? 1 : 0; await hpTo(side, before);
+      }
+      /** how many times a multi-hit move hits: 2–5 hits are 2 or 3 most of the time */
+      function rollHits(mv) {
+        const lo = mv.minHits || 1, hi = Math.max(lo, mv.maxHits || 1);
+        if (lo === hi) return lo;
+        const r = R();
+        if (lo === 2 && hi === 5) return r < .35 ? 2 : r < .7 ? 3 : r < .85 ? 4 : 5;
+        return lo + Math.floor(r * (hi - lo + 1));
+      }
       async function useMove(side, mv) {
-        const att = side === 'me' ? cur() : foe(), def = side === 'me' ? foe() : cur(), other = side === 'me' ? 'foe' : 'me';
+        const att = mon(side), def = mon(otherSide(side));
+        acting(side); turnChip(side === 'me' ? `Turn ${B.turnNo || 1} · ${att.name}` : `Turn ${B.turnNo || 1} · ${foe().name}`);
+        const movedFirst = B.moved && B.moved.has(def); if (B.moved) B.moved.add(att);
+        if (!(await canAct(side))) return;
         const ha = hx(att);
         if (side === 'me') mv.left--;
-        acting(side); turnChip(side === 'me' ? `Turn ${B.turnNo || 1} · ${att.name}` : `Turn ${B.turnNo || 1} · ${foe().name}`);
         if (att.quickNow) { att.quickNow = false; await say(`${label(side, true)}’s ${itemName(att.held)} let it move first!`, 300); }
         await say(`${label(side, true)} used ${mv.name}!`, 200);
         if (ha && ha.choice && mv !== STRUGGLE) att.lock = mv.id;
         att.streak = att.lastMove === mv.id ? (att.streak || 0) + 1 : 0; att.lastMove = mv.id;     // for the Metronome item
-        const movedFirst = B.moved && B.moved.has(def); if (B.moved) B.moved.add(att);
+        if (mv.special !== 'protect' && mv.special !== 'endure') att.protectChain = 0;
+        if (mv.special === 'metronome') {                 // a random move from every move the game can do
+          const pool = d.moves.filter(x => usable(x) && !['metronome', 'protect', 'endure'].includes(x.special));
+          if (pool.length) { mv = Object.assign({}, pool[Math.floor(R() * pool.length)]); await say(`Waggling a finger let it use ${mv.name}!`, 300); }
+        }
+        await perform(side, mv, movedFirst);
+        if (def.hp <= 0 && V[otherSide(side)].alpha > 0) await faint(otherSide(side));
+        if (att.hp <= 0 && V[side].alpha > 0) await faint(side);
+      }
+      async function perform(side, mv, movedFirst) {
+        const att = mon(side), other = otherSide(side), def = mon(other), ha = hx(att);
+        const cat = mv.category || 'physical', sp = mv.special || 'none', ail = mv.ailment || 'none', L = label(side, true);
+        const atFoe = cat !== 'status' || ail !== 'none' || (!!mv.stats && mv.statTarget !== 'self');
         play(side, 'Attack'); try { if (PP.Audio && PP.Audio.move) PP.Audio.move(mv.type); } catch (e) {}
         const lx = side === 'me' ? 22 : -22, ly = side === 'me' ? -10 : 8;
         await tween(150, k => { V[side].dx = lx * k; V[side].dy = ly * k; });
         await tween(150, k => { V[side].dx = lx * (1 - k); V[side].dy = ly * (1 - k); });
+        // moves on the user itself
+        if (sp === 'protect' || sp === 'endure') {
+          if (R() >= 1 / Math.pow(3, att.protectChain || 0)) { att.protectChain = 0; return say('But it failed!'); }   // harder each time in a row
+          att.protectChain = (att.protectChain || 0) + 1;
+          if (sp === 'protect') { att.protect = true; return say(`${L} protected itself!`); }
+          att.endure = true; return say(`${L} braced itself!`);
+        }
+        if (atFoe && def.protect) { await say(`${label(other, true)} protected itself!`); if (sp === 'self-ko') await selfKO(side); return; }
         let hd = hx(def);
-        const acc = mv.accuracy * ((ha && ha.acc) || 1) * (ha && ha.zoom && movedFirst ? ha.zoom : 1) * ((hd && hd.evade) || 1);
-        if (R() * 100 >= acc) {
-          sfx('miss'); floatText(other, 'Miss', 'miss'); await say(`${label(side, true)}’s attack missed!`);
-          if (ha && ha.blunder && att.hp > 0) { att.mods.spe = (att.mods.spe || 1) * ha.blunder; const n = itemName(att.held); consume(att); await say(`The ${n} sharply raised ${label(side)}’s Speed!`); }
+        // accuracy (0 = never misses); accuracy and evasion stages count
+        if (atFoe && def.hp > 0) {
+          let acc = mv.accuracy || 0;
+          if (sp === 'ohko') { if (att.lv < def.lv) return say(`${label(other, true)} is unaffected!`); acc = 30 + att.lv - def.lv; }
+          if (acc > 0) {
+            acc *= ((ha && ha.acc) || 1) * (ha && ha.zoom && movedFirst ? ha.zoom : 1) * ((hd && hd.evade) || 1) * accMult(stageOf(att, 'acc') - stageOf(def, 'eva'));
+            if (R() * 100 >= acc) {
+              sfx('miss'); floatText(other, 'Miss', 'miss'); await say(`${L}’s attack missed!`);
+              if (ha && ha.blunder && att.hp > 0) { att.mods.spe = (att.mods.spe || 1) * ha.blunder; const n = itemName(att.held); consume(att); await say(`The ${n} sharply raised ${label(side)}’s Speed!`); }
+              if (sp === 'self-ko') await selfKO(side);
+              return;
+            }
+          }
+        }
+        // ---- status moves
+        if (cat === 'status') {
+          let did = false;
+          if (sp === 'rest') {
+            if (att.hp >= att.maxhp) return say('But it failed!');
+            att.status = 'slp'; att.sleepTurns = 2; att.toxN = 0; hud(side);
+            return hpChange(side, att.maxhp - att.hp, `${L} slept and became healthy!`);
+          }
+          if (sp === 'haze') { party.concat(foes).forEach(m => { m.stages = {}; }); return say('All stat changes were eliminated!'); }
+          if (sp === 'focus-energy') { if (att.focus) return say('But it failed!'); att.focus = 2; return say(`${L} is getting pumped!`); }
+          if (SCREEN[sp]) {
+            const [k, name] = SCREEN[sp], s = B.screens[side];
+            if (s[k]) return say('But it failed!');
+            s[k] = 5; return say(`${name} made ${side === 'me' ? 'your team' : 'the foe’s team'} stronger!`);
+          }
+          if (WEATHER[sp]) {
+            if (B.weather && B.weather.kind === sp) return say('But it failed!');
+            B.weather = { kind: sp, turns: 5 }; return say(WEATHER[sp][0]);
+          }
+          if (mv.heal > 0) {
+            did = true;
+            if (att.hp >= att.maxhp) await say(`${L}’s HP is full!`);
+            else await hpChange(side, Math.max(1, Math.floor(att.maxhp * mv.heal / 100)), `${L} restored its HP.`);
+          }
+          if (ail !== 'none') {
+            did = true;
+            if (mv.type === 'electric' && !effect('electric', def)) await say(`It doesn’t affect ${label(other)}…`);   // Thunder Wave and Ground types
+            else await inflict(other, ail, true);
+          }
+          if (mv.stats) { did = true; await changeStats(mv.statTarget === 'self' ? side : other, mv.stats); }
+          if (sp === 'self-ko') { did = true; await selfKO(side); }
+          if (!did) await say('But nothing happened!');
           return;
         }
-        // Ring Target: type immunities don't apply; Air Balloon: Ground moves can't hit
+        // ---- damaging moves. Ring Target: type immunities don't apply; Air Balloon: Ground moves can't hit
         let eff = hd && hd.ring ? def.types.reduce((x, t) => { const v = (CHART[mv.type] || {})[t]; return x * (v == null || v === 0 ? 1 : v); }, 1) : effect(mv.type, def);
         if (hd && hd.balloon && mv.type === 'ground') eff = 0;
-        if (eff === 0) { floatText(other, 'No effect', 'none'); return say(hd && hd.balloon && mv.type === 'ground' ? `${label(other, true)} is floating on its Air Balloon!` : `It doesn’t affect ${label(other)}…`); }
-        const cs = (ha && ha.crit) || 0, critPct = cs >= 2 ? 50 : cs === 1 ? Math.max(12.5, set.critChancePct) : set.critChancePct;
-        const crit = R() * 100 < critPct, stab = att.types.includes(mv.type) ? set.stabMult : 1;      // Game settings → Battles
-        const spc = mv.category === 'special';
-        const A = (spc ? att.spa : att.atk) * statMult(att, spc ? 'spa' : 'atk'), D = (spc ? def.spd : def.def) * statMult(def, spc ? 'spd' : 'def');
+        if (eff === 0) { floatText(other, 'No effect', 'none'); await say(hd && hd.balloon && mv.type === 'ground' ? `${label(other, true)} is floating on its Air Balloon!` : `It doesn’t affect ${label(other)}…`); if (sp === 'self-ko') await selfKO(side); return; }
+        const fixed = sp === 'ohko' ? def.hp : sp === 'level-damage' ? att.lv : sp === 'fixed-20' ? 20 : sp === 'fixed-40' ? 40 : sp === 'half-hp' ? Math.max(1, Math.floor(def.hp / 2)) : 0;
+        const cs = (mv.crit || 0) + (att.focus || 0) + ((ha && ha.crit) || 0);
+        const critPct = cs >= 3 ? 100 : cs === 2 ? 50 : cs === 1 ? Math.max(12.5, set.critChancePct) : set.critChancePct;
+        const stab = att.types.includes(mv.type) ? set.stabMult : 1;      // Game settings → Battles
+        const spc = cat === 'special';
         // the attacker's held item: type boosters, Gems, Life Orb, Muscle Band…
         let pm = 1, gem = false;
         if (ha) {
@@ -541,32 +748,48 @@
           if (ha.metronome) pm *= Math.min(2, 1 + 0.2 * att.streak);
         }
         if (gem) { await say(`The ${itemName(att.held)} strengthened ${label(side)}’s power!`, 300); consume(att); }
-        let dmg = Math.floor(Math.floor(Math.floor(2 * att.lv / 5 + 2) * mv.power * A / D) / 50) + 2;
-        const lo = set.damageRandomMin / 100;
-        dmg = Math.min(def.hp, Math.max(1, Math.floor(dmg * stab * eff * pm * (lo + R() * (1 - lo)) * (crit ? set.critMult : 1))));
-        if (side === 'foe' && o.foeDamageMult && o.foeDamageMult !== 1) dmg = Math.max(1, Math.floor(dmg * o.foeDamageMult));   // beginner protection
-        if (side === 'foe' && o.protect) dmg = Math.min(dmg, Math.max(0, def.hp - 1));   // a battle the player can't lose
-        let saved = '';                                   // Focus Sash / Focus Band: hang on with 1 HP
-        if (dmg >= def.hp && hd && def.hp > 1) {
-          if (hd.sash && def.hp === def.maxhp) saved = def.held;
-          else if (hd.band && R() < hd.band) saved = def.held;
-          if (saved) dmg = def.hp - 1;
+        const W = B.weather && B.weather.kind, wx = W === 'rain' ? ({ water: 1.5, fire: .5 })[mv.type] || 1 : W === 'sun' ? ({ fire: 1.5, water: .5 })[mv.type] || 1 : 1;
+        const scr = B.screens[other] || {}, hits = fixed ? 1 : rollHits(mv);
+        let total = 0, landed = 0, crits = 0, saved = '', endured = false;
+        for (let h = 0; h < hits && def.hp > 0 && att.hp > 0; h++) {
+          const crit = !fixed && R() * 100 < critPct;
+          let dmg;
+          if (fixed) dmg = fixed;
+          else {
+            const A = (spc ? att.spa : att.atk) * statMult(att, spc ? 'spa' : 'atk'), D = (spc ? def.spd : def.def) * statMult(def, spc ? 'spd' : 'def');
+            dmg = Math.floor(Math.floor(Math.floor(2 * att.lv / 5 + 2) * mv.power * A / D) / 50) + 2;
+            const lo = set.damageRandomMin / 100;
+            const burnK = att.status === 'brn' && !spc ? .5 : 1, screenK = !crit && (scr.veil || (spc ? scr.light : scr.reflect)) ? .5 : 1;
+            dmg = Math.max(1, Math.floor(dmg * stab * eff * pm * wx * burnK * screenK * (lo + R() * (1 - lo)) * (crit ? set.critMult : 1)));
+          }
+          dmg = Math.min(def.hp, dmg);
+          if (side === 'foe' && o.foeDamageMult && o.foeDamageMult !== 1) dmg = Math.max(1, Math.floor(dmg * o.foeDamageMult));   // beginner protection
+          if (side === 'foe' && o.protect) dmg = Math.min(dmg, Math.max(0, def.hp - 1));   // a battle the player can't lose
+          if (dmg >= def.hp && def.hp > 1) {              // Endure / Focus Sash / Focus Band: hang on with 1 HP
+            if (def.endure) endured = true;
+            else if (hd && hd.sash && def.hp === def.maxhp) saved = def.held;
+            else if (hd && hd.band && R() < hd.band) saved = def.held;
+            if (endured || saved) dmg = def.hp - 1;
+          }
+          const before = def.hp; def.hp -= dmg; total += dmg; landed++; if (crit) crits++;
+          floatText(other, `−${dmg}` + (eff > 1 ? ' · Super effective!' : eff < 1 ? ' · Not very effective' : '') + (crit ? ' · Critical!' : ''), eff > 1 ? 'super' : eff < 1 ? 'weak' : crit ? 'crit' : 'hit');
+          sfx(eff > 1 ? 'super' : eff < 1 ? 'weak' : crit ? 'crit' : 'hit');
+          play(other, 'Hurt'); V[other].flash = performance.now() / 1000 + .5;
+          await hpTo(other, before);
         }
-        const before = def.hp; def.hp -= dmg;
-        floatText(other, `−${dmg}` + (eff > 1 ? ' · Super effective!' : eff < 1 ? ' · Not very effective' : '') + (crit ? ' · Critical!' : ''), eff > 1 ? 'super' : eff < 1 ? 'weak' : crit ? 'crit' : 'hit');
-        sfx(eff > 1 ? 'super' : eff < 1 ? 'weak' : crit ? 'crit' : 'hit');
-        play(other, 'Hurt'); V[other].flash = performance.now() / 1000 + .5;
-        await hpTo(other, before);
-        if (mv.drain && att.hp < att.maxhp && att.hp > 0) {
-          const b2 = att.hp; att.hp = Math.min(att.maxhp, att.hp + Math.max(1, Math.floor(dmg * mv.drain / 100 * ((ha && ha.bigRoot) || 1))));
+        if (mv.drain && att.hp < att.maxhp && att.hp > 0 && total > 0) {
+          const b2 = att.hp; att.hp = Math.min(att.maxhp, att.hp + Math.max(1, Math.floor(total * mv.drain / 100 * ((ha && ha.bigRoot) || 1))));
           await hpTo(side, b2); await say(`${label(other, true)} had its energy drained!`);
         }
-        if (side === 'foe' && o.protect && def.hp === 1 && !def.hung && !saved) { def.hung = true; await say(`${label(other, true)} is hanging on!`); }
-        if (crit) await say('A critical hit!');
-        if (eff > 1) await say('It’s super effective!'); else if (eff < 1) await say('It’s not very effective…');
+        if (side === 'foe' && o.protect && def.hp === 1 && !def.hung && !saved && !endured) { def.hung = true; await say(`${label(other, true)} is hanging on!`); }
+        if (crits) await say(crits > 1 ? `${crits} critical hits!` : 'A critical hit!');
+        if (eff > 1 && !fixed) await say('It’s super effective!'); else if (eff < 1 && !fixed) await say('It’s not very effective…');
+        if (hits > 1 || landed > 1) await say(`It hit ${landed} time${landed === 1 ? '' : 's'}!`, 500);
+        if (sp === 'ohko' && def.hp <= 0) await say('It’s a one-hit KO!');
         // held items that react to the hit
+        if (endured) await say(`${label(other, true)} endured the hit!`);
         if (saved) { await say(`${label(other, true)} hung on using its ${itemName(saved)}!`); if (hd.sash) consume(def); }
-        if (hd && hd.balloon && dmg > 0) { consume(def); await say(`${label(other, true)}’s Air Balloon popped!`); }
+        if (hd && hd.balloon && total > 0) { consume(def); await say(`${label(other, true)}’s Air Balloon popped!`); }
         if (hd && def.hp > 0 && hd.policy && eff > 1) {
           Object.entries(hd.policy).forEach(([k, x]) => { def.mods[k] = (def.mods[k] || 1) * x; });
           const n = itemName(def.held); consume(def); await say(`The ${n} sharply raised ${label(other)}’s Attack and Sp. Atk!`);
@@ -575,24 +798,71 @@
           def.mods[hd.onHit.stat] = (def.mods[hd.onHit.stat] || 1) * hd.onHit.mult;
           const n = itemName(def.held); consume(def); await say(`The ${n} raised ${label(other)}’s ${({ atk: 'Attack', spa: 'Sp. Atk', spd: 'Sp. Def' })[hd.onHit.stat]}!`);
         }
-        if (ha && ha.shellBell && att.hp > 0 && att.hp < att.maxhp && dmg > 0) await hpChange(side, Math.max(1, Math.floor(dmg * ha.shellBell)), `${label(side, true)} restored a little HP using its Shell Bell!`);
-        if (ha && ha.lifeOrb && att.hp > 0 && dmg > 0) await hpChange(side, -Math.max(1, Math.floor(att.maxhp * ha.recoil)), `${label(side, true)} lost some of its HP!`);
-        if (hd && hd.helmet && !spc && att.hp > 0 && !(ha && ha.pads)) await hpChange(side, -Math.max(1, Math.floor(att.maxhp * hd.helmet)), `${label(side, true)} was hurt by the Rocky Helmet!`);
-        if (def.hp <= 0) await faint(other);
-        if (att.hp <= 0) await faint(side);
-      }
-      /** end of a turn: Leftovers, Black Sludge, Sticky Barb (player a's Pokémon first, so both screens agree) */
-      async function endOfTurn() {
-        for (const side of meA ? ['me', 'foe'] : ['foe', 'me']) {
-          const m = side === 'me' ? cur() : foe(), h = hx(m); if (!h || m.hp <= 0 || B.over) continue;
-          let n = 0;
-          if (h.leftovers && m.hp < m.maxhp) n = Math.max(1, Math.floor(m.maxhp * h.leftovers));
-          else if (h.sludge) n = m.types.includes('poison') ? (m.hp < m.maxhp ? Math.max(1, Math.floor(m.maxhp * h.sludge[0])) : 0) : -Math.max(1, Math.floor(m.maxhp * h.sludge[1]));
-          else if (h.barb) n = -Math.max(1, Math.floor(m.maxhp * h.barb));
-          if (!n) continue;
-          await hpChange(side, n, n > 0 ? `${label(side, true)} restored a little HP using its ${itemName(m.held)}!` : `${label(side, true)} was hurt by its ${itemName(m.held)}!`);
-          if (m.hp <= 0) await faint(side);
+        if (ha && ha.shellBell && att.hp > 0 && att.hp < att.maxhp && total > 0) await hpChange(side, Math.max(1, Math.floor(total * ha.shellBell)), `${L} restored a little HP using its Shell Bell!`);
+        if (ha && ha.lifeOrb && att.hp > 0 && total > 0) await hpChange(side, -Math.max(1, Math.floor(att.maxhp * ha.recoil)), `${L} lost some of its HP!`);
+        if (hd && hd.helmet && !spc && att.hp > 0 && !(ha && ha.pads)) await hpChange(side, -Math.max(1, Math.floor(att.maxhp * hd.helmet)), `${L} was hurt by the Rocky Helmet!`);
+        if (mv.recoil && att.hp > 0 && total > 0) await hpChange(side, -Math.max(1, Math.floor(total * mv.recoil / 100)), `${L} was damaged by the recoil!`);
+        // the move's extra effects: flinch (only before the target has moved), status, stat changes
+        if (def.hp > 0 && total > 0) {
+          if (mv.flinch && !movedFirst && R() * 100 < mv.flinch) def.flinch = true;
+          if (ail !== 'none' && R() * 100 < (mv.ailmentChance || 100)) await inflict(other, ail, false);
+          if (sp === 'haze') { def.stages = {}; await say(`${label(other, true)}’s stat changes were removed!`); }
         }
+        if (mv.stats && att.hp > 0 && total > 0) {
+          const tgt = mv.statTarget === 'self' ? side : other;
+          if (mon(tgt).hp > 0 && R() * 100 < (mv.statChance || 100)) await changeStats(tgt, mv.stats);
+        }
+        if (sp === 'recharge' && total > 0) att.recharge = true;
+        if (sp === 'self-ko') await selfKO(side);
+      }
+      /** end of a turn: weather, Leftovers / Black Sludge / Sticky Barb, burn and poison, Leech Seed, traps, drowsiness,
+       *  screens wearing off (player a's Pokémon first, so both screens of a friend battle agree) */
+      async function endOfTurn() {
+        const order = meA ? ['me', 'foe'] : ['foe', 'me'];
+        if (B.weather) {
+          if (B.weather.kind === 'sandstorm') for (const side of order) {
+            const m = mon(side); if (m.hp <= 0 || B.over || m.types.some(t => t === 'rock' || t === 'ground' || t === 'steel')) continue;
+            await hpChange(side, -Math.max(1, Math.floor(m.maxhp / 16)), `${label(side, true)} is buffeted by the sandstorm!`);
+            if (m.hp <= 0) await faint(side);
+          }
+          if (--B.weather.turns <= 0) { await say(WEATHER[B.weather.kind][1]); B.weather = null; }
+        }
+        for (const side of order) {
+          const m = mon(side), h = hx(m); if (m.hp <= 0 || B.over) continue;
+          if (h) {
+            let n = 0;
+            if (h.leftovers && m.hp < m.maxhp) n = Math.max(1, Math.floor(m.maxhp * h.leftovers));
+            else if (h.sludge) n = m.types.includes('poison') ? (m.hp < m.maxhp ? Math.max(1, Math.floor(m.maxhp * h.sludge[0])) : 0) : -Math.max(1, Math.floor(m.maxhp * h.sludge[1]));
+            else if (h.barb) n = -Math.max(1, Math.floor(m.maxhp * h.barb));
+            if (n) {
+              await hpChange(side, n, n > 0 ? `${label(side, true)} restored a little HP using its ${itemName(m.held)}!` : `${label(side, true)} was hurt by its ${itemName(m.held)}!`);
+              if (m.hp <= 0) { await faint(side); continue; }
+            }
+          }
+          if (m.status === 'brn' || m.status === 'psn' || m.status === 'tox') {
+            const n = m.status === 'tox' ? Math.max(1, Math.floor(m.maxhp * Math.min(15, m.toxN = (m.toxN || 0) + 1) / 16)) : Math.max(1, Math.floor(m.maxhp / (m.status === 'brn' ? 16 : 8)));
+            await hpChange(side, -n, `${label(side, true)} is hurt by its ${m.status === 'brn' ? 'burn' : 'poison'}!`);
+            if (m.hp <= 0) { await faint(side); continue; }
+          }
+          if (m.seeded) {
+            const os = otherSide(side), om = mon(os), n = Math.min(m.hp, Math.max(1, Math.floor(m.maxhp / 8)));
+            await hpChange(side, -n, `${label(side, true)}’s health is sapped by Leech Seed!`);
+            if (om.hp > 0 && om.hp < om.maxhp) { const b = om.hp; om.hp = Math.min(om.maxhp, om.hp + n); await hpTo(os, b); }
+            if (m.hp <= 0) { await faint(side); continue; }
+          }
+          if (m.trap) {
+            m.trap--;
+            await hpChange(side, -Math.max(1, Math.floor(m.maxhp / 8)), `${label(side, true)} is hurt by the trap!`);
+            if (m.hp <= 0) { await faint(side); continue; }
+            if (!m.trap) await say(`${label(side, true)} was freed!`);
+          }
+          if (m.yawn && --m.yawn === 0 && !m.status) { m.status = 'slp'; m.sleepTurns = 1 + Math.floor(R() * 3); hud(side); await say(`${label(side, true)} fell asleep!`); }
+        }
+        for (const side of order) {
+          const s = B.screens[side];
+          for (const k of Object.keys(s)) if (--s[k] <= 0) { delete s[k]; await say(`${side === 'me' ? 'Your team’s' : 'The foe’s'} ${({ reflect: 'Reflect', light: 'Light Screen', veil: 'Aurora Veil' })[k]} wore off!`); }
+        }
+        party.concat(foes).forEach(m => { m.protect = false; m.endure = false; m.flinch = false; });
       }
       async function sendOut() {
         V.me.m = cur(); V.me.dx = V.me.dy = 0;
@@ -602,7 +872,7 @@
         hud('me'); showHud('me', true); await cry(cur());
       }
       async function switchIn(i, forced) {
-        Object.assign(cur(), { lock: null, mods: {}, streak: 0, lastMove: '' });      // switching out ends a Choice lock and stat changes
+        resetVolatile(cur());      // switching out ends a Choice lock, stat changes and short-lived conditions
         if (!forced) { await say(`Come back, ${cur().name}!`, 300); await tween(260, k => { V.me.alpha = 1 - k; V.me.scale = 1 - .7 * k; }); }
         showHud('me', false); B.me = i; await sendOut();
       }
@@ -726,7 +996,7 @@
         return theirs || { type: 'timeout' };
       }
       async function foeSwitch(i, forced) {
-        Object.assign(foe(), { lock: null, mods: {}, streak: 0, lastMove: '' });
+        resetVolatile(foe());
         if (!forced) { await say(`${tName} withdrew ${foe().name}!`, 300); await tween(260, k => { V.foe.alpha = 1 - k; }); }
         showHud('foe', false); B.fi = Math.max(0, Math.min(foes.length - 1, i));
         await say(`${tName} sent out ${foe().name}!`, 300);
@@ -882,7 +1152,12 @@
         hud('foe'); showHud('foe', true);
         await sendOut();
         // a shiny or legendary wild Pokémon: Auto waits this one out, so the player can try to catch it
-        if (auto && B.kind === 'wild' && (foe().shiny || foe().sp.legendary)) { auto = false; paintAuto(); await say('Auto battle paused: this one is worth catching!', 600); }
+        // (wild walks and dungeon floors both come here as 'wild'). Auto stays OFF afterwards until the player turns it back on.
+        if (auto && B.kind === 'wild' && (foe().shiny || foe().sp.legendary)) {
+          auto = false; clearTimeout(autoTimer); paintAuto();
+          try { localStorage.setItem(AUTO_KEY, '0'); } catch (e) {}
+          await say(`Auto battle turned off: ${foe().shiny ? 'a shiny' : 'a legendary'} is worth catching!`, 600);
+        }
         commands();
       })();
       return { box };

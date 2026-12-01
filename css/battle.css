@@ -67,7 +67,7 @@ html, body { height: 100%; }
 .battle .console.full .msg { flex: 1; }
 .battle .menu { flex: 1; display: flex; flex-direction: column; margin-top: 10px; min-height: 0; }
 
-.battle .cmds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; flex: 1; }
+.battle .cmds { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; flex: 1; }
 .battle .cmd {
   display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: var(--r); font-size: var(--fs-md); font-weight: 700;
   border: 1px solid var(--border); background: var(--surface); text-align: left; transition: transform .1s, border-color .15s;
@@ -79,7 +79,7 @@ html, body { height: 100%; }
 .battle .cmd small { display: block; font-size: var(--fs-xs); font-weight: 600; color: var(--text-3); margin-top: 1px; }
 .battle .cmd:disabled { opacity: .45; }
 
-.battle .moves { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; flex: 1; }
+.battle .moves { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; flex: 1; }
 .battle .move {
   display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 8px 12px; border-radius: var(--r); text-align: left;
   border: 1px solid var(--border); border-left: 4px solid var(--c); background: var(--surface); transition: transform .1s;
@@ -302,3 +302,65 @@ html, body { height: 100%; }
 @media (orientation: landscape) and (max-height: 540px), (orientation: landscape) and (min-width: 900px) {
   .battle .auto-btn { bottom: calc(14px + var(--sab)); }
 }
+
+/* the result card scrolls on short screens instead of being cut off (its buttons used to end up off screen) */
+.battle .result { display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain;
+  padding: calc(16px + var(--sat, 0px)) calc(16px + var(--sar, 0px)) calc(16px + var(--sab, 0px)) calc(16px + var(--sal, 0px)); }
+.battle .result-card { margin: auto; flex: none; }
+
+/* ---------- small phones in portrait ----------
+   The arena used to insist on 360 px and the console on 238 px, so on screens under ~600 px of visible height
+   (most phones with the browser bars showing, and iPhone Safari which keeps 64 px free for its toolbar) the
+   bottom row of commands was cut off. The arena now gives up height first, and the console gets tighter. */
+@media (orientation: portrait) {
+  .battle .arena { min-height: 200px; }
+}
+@media (orientation: portrait) and (max-height: 700px) {
+  .battle .console { height: calc(204px + var(--sab)); padding-top: 10px; padding-bottom: calc(10px + var(--sab)); }
+  .battle .msg { min-height: 50px; padding: 9px 12px; }
+  .battle .msg p { font-size: var(--fs-md); line-height: 1.35; }
+  .battle .menu { margin-top: 8px; }
+  .battle .cmds { gap: 6px; }
+  .battle .cmd { gap: 8px; padding: 0 10px; }
+  .battle .cmd .cmd-ic { width: 30px; height: 30px; }
+  .battle .cmd .cmd-ic .ic { width: 17px; height: 17px; }
+  .battle .hud { padding: 8px 10px 9px; }
+  .battle .hud.foe { top: calc(10px + env(safe-area-inset-top)); left: calc(10px + var(--sal)); }
+  .battle .hud.me { bottom: 10px; right: 10px; }
+  .battle .auto-btn { bottom: 10px; left: calc(10px + var(--sal, 0px)); }
+  .battle .turn-chip { top: calc(10px + env(safe-area-inset-top)); right: calc(10px + var(--sar, 0px)); }
+}
+/* narrow phones (320–374 px): HP cards, the turn chip and Auto no longer sit on top of each other */
+@media (orientation: portrait) and (max-width: 374.98px) {
+  .battle .hud { width: min(168px, calc(50% + 4px)); }
+  .battle .hud-name { font-size: var(--fs-sm); }
+  .battle .turn-chip { padding: 3px 8px; font-size: var(--fs-2xs); max-width: calc(50% - 26px); overflow: hidden; text-overflow: ellipsis; }
+  .battle .auto-btn { min-height: 32px; padding: 3px 5px 3px 8px; font-size: var(--fs-xs); gap: 4px; }
+  .battle .cmd { font-size: var(--fs-sm); }
+  .battle .cmd small { font-size: var(--fs-2xs); }
+}
+/* small phones on their side (≈ 568–700 px wide): a slimmer console leaves the arena room for both HP cards,
+   the turn chip and Auto without overlapping */
+@media (orientation: landscape) and (max-height: 540px) and (max-width: 700px) {
+  .battle .console { width: clamp(236px, 42%, 280px); }
+  .battle .hud { width: 150px; padding: 7px 9px; }
+  .battle .hud-name { font-size: var(--fs-sm); }
+  .battle .turn-chip { padding: 3px 8px; font-size: var(--fs-2xs); }
+  .battle .auto-btn { min-height: 32px; padding: 3px 5px 3px 8px; font-size: var(--fs-xs); gap: 4px; }
+  .battle .cmd { gap: 8px; padding: 0 8px; font-size: var(--fs-sm); }
+  .battle .cmd .cmd-ic { width: 28px; height: 28px; }
+  .battle .cmd small { display: none; }
+}
+@media (orientation: landscape) and (max-height: 540px) and (max-width: 700px) {
+  .battle .move { padding-left: 10px; padding-right: 8px; min-width: 0; }
+  .battle .move b { font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .battle .move-meta { flex-wrap: wrap; gap: 2px 6px; font-size: var(--fs-2xs); }
+}
+
+/* status condition badge before the level on each HP card (burned, paralysed…) */
+.battle .hud-st { display: inline-block; margin-right: 5px; padding: 1px 5px; border-radius: var(--r-xs); font-size: 10px; font-weight: 800; letter-spacing: .04em; color: #fff; vertical-align: 1px; background: #8b919c; }
+.battle .hud-st.st-par { background: #c79a00; }
+.battle .hud-st.st-slp { background: #7a7f8c; }
+.battle .hud-st.st-frz { background: #3aa7c9; }
+.battle .hud-st.st-brn { background: #d9541e; }
+.battle .hud-st.st-psn, .battle .hud-st.st-tox { background: #9a3fa0; }

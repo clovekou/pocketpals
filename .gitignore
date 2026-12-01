@@ -44,3 +44,6 @@ assets/Pokemon Sprites/*/portrait/0000/Shiny/*
 
 # design documents, kept on this computer only
 Pokemon_RPG_Complete_Blueprint_and_Maps/
+
+# PokéAPI learnset table (11 MB): only needed to rebuild learnsets with tools/build_moves.py, which says where to download it
+tools/pokeapi/pokemon_moves.csv

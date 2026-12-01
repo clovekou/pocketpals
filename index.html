@@ -16,7 +16,10 @@
     // shorter, which leaves an empty strip at the bottom. Measure it and stretch the game over it.
     (function () {
       const standalone = navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
-      if (!standalone) return;
+      // iPhone/iPad only: on Android, screen.height also counts the status and navigation bars, so the "gap" came out
+      // 70–130 px and pushed the tab bar under the phone's own buttons
+      const ios = /iP(hone|od|ad)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+      if (!standalone || !ios) return;
       document.documentElement.classList.add('ios-standalone');
       const fit = () => {
         const tall = window.innerHeight > window.innerWidth, sh = tall ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width);
@@ -67,9 +70,9 @@
     if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
   </script>
   <title>Pocket Pals</title>
-  <link rel="stylesheet" href="css/base.css?v=141">
-  <link rel="stylesheet" href="css/game.css?v=141">
-  <link rel="stylesheet" href="css/battle.css?v=141">
+  <link rel="stylesheet" href="css/base.css?v=142">
+  <link rel="stylesheet" href="css/game.css?v=142">
+  <link rel="stylesheet" href="css/battle.css?v=142">
 </head>
 <body>
   <div class="app" id="app">
@@ -143,26 +146,27 @@
     </div>
   </div>
 
-  <script src="js/icons.js?v=141"></script>
-  <script src="js/update.js?v=141"></script>
-  <script src="js/catalog-items.js?v=141"></script>
-  <script src="js/catalog-item-text.js?v=141"></script>
-  <script src="js/catalog-pokemon.js?v=141"></script>
-  <script src="js/catalog-evolution.js?v=141"></script>
-  <script src="js/content-lumera.js?v=141"></script>
-  <script src="js/content-gen1.js?v=141"></script>
-  <script src="js/schema.js?v=141"></script>
-  <script src="js/store.js?v=141"></script>
-  <script src="js/sprite.js?v=141"></script>
-  <script src="js/online/firebase-config.js?v=141"></script>
-  <script src="js/online/cloud.js?v=141"></script>
-  <script src="js/online/social.js?v=141"></script>
-  <script src="js/engine/progression.js?v=141"></script>
-  <script src="js/engine/encounters.js?v=141"></script>
-  <script src="js/audio.js?v=141"></script>
-  <script src="js/held.js?v=141"></script>
-  <script src="js/battle.js?v=141"></script>
-  <script src="js/engine/story.js?v=141"></script>
-  <script src="js/game.js?v=141"></script>
+  <script src="js/icons.js?v=142"></script>
+  <script src="js/update.js?v=142"></script>
+  <script src="js/catalog-items.js?v=142"></script>
+  <script src="js/catalog-item-text.js?v=142"></script>
+  <script src="js/catalog-pokemon.js?v=142"></script>
+  <script src="js/catalog-moves.js?v=142"></script>
+  <script src="js/catalog-evolution.js?v=142"></script>
+  <script src="js/content-lumera.js?v=142"></script>
+  <script src="js/content-gen1.js?v=142"></script>
+  <script src="js/schema.js?v=142"></script>
+  <script src="js/store.js?v=142"></script>
+  <script src="js/sprite.js?v=142"></script>
+  <script src="js/online/firebase-config.js?v=142"></script>
+  <script src="js/online/cloud.js?v=142"></script>
+  <script src="js/online/social.js?v=142"></script>
+  <script src="js/engine/progression.js?v=142"></script>
+  <script src="js/engine/encounters.js?v=142"></script>
+  <script src="js/audio.js?v=142"></script>
+  <script src="js/held.js?v=142"></script>
+  <script src="js/battle.js?v=142"></script>
+  <script src="js/engine/story.js?v=142"></script>
+  <script src="js/game.js?v=142"></script>
 </body>
 </html>

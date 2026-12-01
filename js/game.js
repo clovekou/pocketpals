@@ -1898,8 +1898,11 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const need = S.expNeed(save.level, data), pct = save.level >= s.maxLevel ? 100 : Math.min(100, save.exp / need * 100);
     $('pExpText').textContent = save.level >= s.maxLevel ? 'MAX' : `EXP ${Math.floor(pct)}%`;
     const pw = Math.round(pct * 2) / 2 + '%'; if ($('pExpBar').style.width !== pw) $('pExpBar').style.width = pw;
-    $('coins').textContent = fmt(save.coins);
-    $('gems').textContent = fmt(save.gems);
+    // header pills: big amounts in short form (123K, 12.3M) so they don't squeeze the profile card on small phones
+    const short = n => { n = Math.floor(n); if (n < 1e5) return fmt(n); const [d, u] = n >= 1e9 ? [1e9, 'B'] : n >= 1e6 ? [1e6, 'M'] : [1e3, 'K'];
+      const v = n / d; return (v < 100 ? Math.floor(v * 10) / 10 : Math.floor(v)).toLocaleString() + u; };
+    $('coins').textContent = short(save.coins); $('coinPill').title = fmt(save.coins) + ' ' + coinName();
+    $('gems').textContent = short(save.gems); $('gemPill').title = fmt(save.gems) + ' ' + gemName();
 
     document.querySelectorAll('.need').forEach(el => {
       const v = save.needs[el.dataset.need] || 0;
@@ -3457,7 +3460,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         <div class="bd-stats">${stat(natLab('Attack', 'atk', e), m.atk, top)}${stat(natLab('Defense', 'def', e), m.def, top)}${stat(natLab('Sp. Atk', 'spa', e), m.spa, top)}${stat(natLab('Sp. Def', 'spd', e), m.spd, top)}${stat(natLab('Speed', 'spe', e), m.spe, top)}</div>
         <div class="bd-extra bd-nature">${natureHTML(e)}</div>
         ${ivPanel(e)}
-        <div class="bd-moves">${m.moves.map(mv => `<span class="bd-move" style="--c:${(PP.TYPES || {})[mv.type] || '#888'}"><b>${esc(mv.name)}</b><small>${esc(mv.type)} · ${mv.power || '—'} power</small></span>`).join('')}</div>
+        <div class="bd-moves">${m.moves.map(mv => `<span class="bd-move" style="--c:${(PP.TYPES || {})[mv.type] || '#888'}"><b>${esc(mv.name)}</b><small>${esc(mv.type)} · ${mv.category === 'status' ? 'status' : (mv.power || '—') + ' power'}</small></span>`).join('')}</div>
         <div class="bd-extra">
           <div><span>Friendship</span><b>${(e.friendship || 70) >= 220 ? '♥♥♥ Best friends' : (e.friendship || 70) >= 150 ? '♥♥ Close' : (e.friendship || 70) >= 100 ? '♥ Friendly' : 'Getting to know you'}</b></div>
           <div><span>Holding</span><b>${e.held ? esc((itemOf(e.held) || { name: e.held }).name) + ` <button class="link" data-do="take-held" data-id="${esc(e.uid)}">Take</button>` : 'Nothing <small>(give items from the Bag)</small>'}</b>${e.held ? heldInfoHTML(e) : ''}</div>

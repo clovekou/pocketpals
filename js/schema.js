@@ -41,9 +41,16 @@ PP.SCHEMA = {
   version: 1,
   // Bump this when new default rows are added (e.g. a rebuilt item catalogue). Saved game data from
   // an older version gets the new rows merged in; rows the admin already has are left alone.
-  contentVersion: 50,
+  contentVersion: 51,
   // One-time changes to rows of older saved data (e.g. retiring areas that were replaced).
   rowUpdates: [
+    // v51: all 920 moves with their real effects, and every Pokémon's real level-up moves (tools/build_moves.py).
+    // Owned Pokémon relearn from the new learnsets automatically: their moves are worked out from it at each battle.
+    { v: 51, collection: 'moves', ids: '*', reset: ['name', 'type', 'category', 'power', 'accuracy', 'pp', 'priority', 'drain', 'recoil', 'minHits', 'maxHits', 'crit', 'ailment', 'ailmentChance', 'flinch', 'stats', 'statTarget', 'statChance', 'heal', 'special'] },
+    { v: 51, collection: 'pokemon', ids: '*', reset: ['learnset'] },
+    // v51: exploration quests point at the Gen 1 wild areas players can reach (the story areas are hidden while story mode is off)
+    { v: 51, collection: 'quests', ids: ['explore-fernway'], set: { title: 'Meadow walker', description: 'Explore Starter Meadow 10 times.', goal: 'explore:starter-meadow' } },
+    { v: 51, collection: 'quests', ids: ['explore-mossglow'], set: { title: 'Into the woods', description: 'Explore Whispering Forest 10 times.', goal: 'explore:whispering-forest' } },
     // v50: each dungeon walks its own biome's path picture
     { v: 50, collection: 'dungeons', ids: ['meadow-path'], set: { background: 'path-meadow' } },
     { v: 50, collection: 'dungeons', ids: ['verdant-grove'], set: { background: 'path-grove' } },
@@ -519,19 +526,39 @@ PP.SCHEMA = {
 
     moves: {
       label: 'Moves', single: 'Move', icon: 'bolt',
-      desc: 'Every move Pokémon can use in battle. Which Pokémon learn which moves is in each Pokémon’s “Moves learned”.',
-      title: r => r.name, sub: r => `${r.type} · ${r.category} · power ${r.power} · ${r.accuracy}% · PP ${r.pp}${r.priority ? ' · goes first' : ''}${r.drain ? ` · heals ${r.drain}% of damage` : ''}`,
+      desc: 'All 920 moves from the main games (built by tools/build_moves.py) and what each does in battle. Which Pokémon learn which moves is in each Pokémon’s “Moves learned”. A move with no power and no effect the battle engine can act on stays in the list, but Pokémon don’t pick it as one of their four battle moves.',
+      title: r => r.name,
+      sub: r => [r.type, r.category, r.power ? `power ${r.power}` : '', r.accuracy ? `${r.accuracy}%` : 'never misses', `PP ${r.pp}`, r.priority > 0 ? 'goes first' : r.priority < 0 ? 'goes last' : '',
+        r.maxHits > 1 ? `hits ${r.minHits === r.maxHits ? r.minHits : r.minHits + '–' + r.maxHits}×` : '', r.ailment !== 'none' ? `${r.ailment}${r.ailmentChance < 100 ? ' ' + r.ailmentChance + '%' : ''}` : '',
+        r.stats ? `${r.statTarget === 'self' ? 'user' : 'target'} ${r.stats}` : '', r.flinch ? `flinch ${r.flinch}%` : '', r.heal ? `heals ${r.heal}%` : '', r.drain ? `drains ${r.drain}%` : '',
+        r.recoil ? `recoil ${r.recoil}%` : '', r.special !== 'none' ? r.special : ''].filter(Boolean).join(' · '),
       color: r => (PP.TYPES || {})[r.type],
       fields: [
         { key: 'id', label: 'ID', type: 'id' },
-        { key: 'name', label: 'Name', type: 'text', def: 'New move', max: 24 },
+        { key: 'name', label: 'Name', type: 'text', def: 'New move', max: 32 },
         { key: 'type', label: 'Type', type: 'select', optionsFrom: 'types', def: 'normal' },
-        { key: 'category', label: 'Uses', type: 'select', def: 'physical', options: [['physical', 'Attack / Defence (physical)'], ['special', 'Sp. Attack / Sp. Defence (special)']] },
-        { key: 'power', label: 'Power', type: 'int', min: 1, max: 250, def: 40 },
-        { key: 'accuracy', label: 'Accuracy', type: 'int', min: 1, max: 100, def: 100, suffix: '%' },
+        { key: 'category', label: 'Uses', type: 'select', def: 'physical', options: [['physical', 'Attack / Defence (physical)'], ['special', 'Sp. Attack / Sp. Defence (special)'], ['status', 'Status (no damage)']] },
+        { key: 'power', label: 'Power', type: 'int', min: 0, max: 250, def: 40, help: '0 for status moves.' },
+        { key: 'accuracy', label: 'Accuracy', type: 'int', min: 0, max: 100, def: 100, suffix: '%', help: '0 = never misses.' },
         { key: 'pp', label: 'PP (uses per battle)', type: 'int', min: 1, max: 64, def: 20 },
-        { key: 'priority', label: 'Priority', type: 'int', min: -3, max: 3, def: 0, help: 'Higher goes first, whatever the speed.' },
+        { key: 'priority', label: 'Priority', type: 'int', min: -7, max: 5, def: 0, help: 'Higher goes first, whatever the speed.' },
         { key: 'drain', label: 'Heals the user by', type: 'int', min: 0, max: 100, def: 0, suffix: '% of damage' },
+        { key: 'recoil', label: 'Recoil', type: 'int', min: 0, max: 100, def: 0, suffix: '% of damage', help: 'Damage the user takes back.' },
+        { key: 'minHits', label: 'Hits (fewest)', type: 'int', min: 1, max: 10, def: 1 },
+        { key: 'maxHits', label: 'Hits (most)', type: 'int', min: 1, max: 10, def: 1, help: '2–5 hits: 2 or 3 most of the time.' },
+        { key: 'crit', label: 'Critical-hit bonus', type: 'int', min: 0, max: 3, def: 0, help: '1 = high chance, 2 = 50%, 3 = always.' },
+        { key: 'ailment', label: 'Status it causes', type: 'select', def: 'none', options: [['none', 'None'], ['paralysis', 'Paralysis'], ['sleep', 'Sleep'], ['freeze', 'Freeze'], ['burn', 'Burn'], ['poison', 'Poison'], ['toxic', 'Bad poison (Toxic)'], ['confusion', 'Confusion'], ['trap', 'Trap (hurts each turn)'], ['leech-seed', 'Leech Seed'], ['yawn', 'Drowsy (sleeps next turn)']] },
+        { key: 'ailmentChance', label: 'Status chance', type: 'int', min: 0, max: 100, def: 0, suffix: '%' },
+        { key: 'flinch', label: 'Flinch chance', type: 'int', min: 0, max: 100, def: 0, suffix: '%', help: 'Only when it moves first.' },
+        { key: 'stats', label: 'Stat changes', type: 'text', def: '', max: 60, help: 'e.g. atk:+2 or def:-1,spd:-1. Stats: atk, def, spa, spd, spe, acc, eva.' },
+        { key: 'statTarget', label: 'Stat changes go to', type: 'select', def: 'foe', options: [['foe', 'The target'], ['self', 'The user']] },
+        { key: 'statChance', label: 'Stat change chance', type: 'int', min: 0, max: 100, def: 0, suffix: '%' },
+        { key: 'heal', label: 'Heals the user', type: 'int', min: 0, max: 100, def: 0, suffix: '% of max HP' },
+        { key: 'special', label: 'Special effect', type: 'select', def: 'none', options: [['none', 'None'], ['protect', 'Protect (blocks this turn)'], ['endure', 'Endure (keeps 1 HP)'], ['ohko', 'One-hit KO'],
+          ['level-damage', 'Damage = user’s level'], ['fixed-20', '20 damage'], ['fixed-40', '40 damage'], ['half-hp', 'Halves the target’s HP'], ['recharge', 'Must recharge next turn'],
+          ['self-ko', 'User faints'], ['rest', 'Rest (full heal, sleeps)'], ['haze', 'Resets all stat changes'], ['focus-energy', 'Raises critical-hit chance'],
+          ['reflect', 'Reflect (halves physical damage)'], ['light-screen', 'Light Screen (halves special damage)'], ['aurora-veil', 'Aurora Veil (halves all damage)'],
+          ['rain', 'Rain'], ['sun', 'Harsh sunlight'], ['sandstorm', 'Sandstorm'], ['snow', 'Snow'], ['metronome', 'Metronome (a random move)']] },
       ],
       rows: PP.MOVE_CATALOG || [],
     },
@@ -571,7 +598,7 @@ PP.SCHEMA = {
         { key: 'evoTime', label: 'Evolution: time of day', type: 'select', def: 'any', options: [['any', 'Any time'], ['day', 'Day (6:00–17:59)'], ['night', 'Night (18:00–5:59)']] },
         { key: 'evoHappiness', label: 'Evolution: friendship needed', type: 'int', min: 0, max: 255, def: 220 },
         { key: 'evoNote', label: 'Evolution: how it works in the main games', type: 'text', def: '', max: 140, help: 'Shown on the Pokémon’s page when this game uses a stand-in (from pokemondb.net/evolution).' },
-        { key: 'learnset', label: 'Moves learned', type: 'textarea', def: '1:tackle', max: 600, help: 'level:move, separated by commas, e.g. 1:tackle,1:ember,8:quick-attack. A Pokémon knows the last 4 it has reached.' },
+        { key: 'learnset', label: 'Moves learned', type: 'textarea', def: '1:tackle', max: 1200, help: 'level:move, separated by commas, e.g. 1:tackle,1:ember,8:quick-attack. A Pokémon knows the last 4 it has reached.' },
       ],
       // evolution rules from js/catalog-evolution.js (tools/build_evolutions.py), keyed by the evolved Pokémon
       rows: (PP.POKEMON_CATALOG || []).map(p => { const e = (PP.EVOLUTION || {})[p.id];
@@ -1029,8 +1056,11 @@ PP.SCHEMA = {
         { id: 'first-shop', kind: 'daily', title: 'Shopping trip', description: 'Buy something from the shop today.', active: true, goal: 'buy:any', target: 1, rewardCoins: 40, rewardGems: 0, rewardExp: 10, rewardItem: 'none', rewardQty: 0 },
         // exploration
         { id: 'out-and-about', kind: 'explore', title: 'Out and about', description: 'Explore any area 3 times.', active: true, goal: 'explore:any', target: 3, rewardCoins: 100, rewardGems: 5, rewardExp: 20, rewardItem: 'none', rewardQty: 0 },
-        { id: 'explore-fernway', kind: 'explore', title: 'Trail walker', description: 'Explore Fernway Trail 10 times.', active: true, goal: 'explore:fernway-trail', target: 10, rewardCoins: 150, rewardGems: 2, rewardExp: 25, rewardItem: 'poke-ball', rewardQty: 3 },
-        { id: 'explore-mossglow', kind: 'explore', title: 'Into the woods', description: 'Explore Mossglow Woods 10 times.', active: true, goal: 'explore:mossglow-woods', target: 10, rewardCoins: 200, rewardGems: 3, rewardExp: 30, rewardItem: 'great-ball', rewardQty: 2 },
+        { id: 'explore-fernway', kind: 'explore', title: 'Meadow walker', description: 'Explore Starter Meadow 10 times.', active: true, goal: 'explore:starter-meadow', target: 10, rewardCoins: 150, rewardGems: 2, rewardExp: 25, rewardItem: 'poke-ball', rewardQty: 3 },
+        { id: 'explore-mossglow', kind: 'explore', title: 'Into the woods', description: 'Explore Whispering Forest 10 times.', active: true, goal: 'explore:whispering-forest', target: 10, rewardCoins: 200, rewardGems: 3, rewardExp: 30, rewardItem: 'great-ball', rewardQty: 2 },
+        { id: 'explore-creek', kind: 'explore', title: 'Down by the creek', description: 'Explore Crystal Creek 10 times.', active: true, goal: 'explore:crystal-creek', target: 10, rewardCoins: 250, rewardGems: 3, rewardExp: 35, rewardItem: 'super-potion', rewardQty: 2 },
+        { id: 'explore-dungeon', kind: 'explore', title: 'Dungeon diver', description: 'Clear any dungeon 3 times.', active: true, goal: 'dungeon:any', target: 3, rewardCoins: 250, rewardGems: 3, rewardExp: 35, rewardItem: 'great-ball', rewardQty: 2 },
+        { id: 'explore-boss', kind: 'explore', title: 'Boss hunter', description: 'Beat an area boss.', active: true, goal: 'boss:any', target: 1, rewardCoins: 300, rewardGems: 5, rewardExp: 40, rewardItem: 'none', rewardQty: 0 },
         { id: 'explore-seen', kind: 'explore', title: 'Wildlife watcher', description: 'Meet 20 wild Pokémon.', active: true, goal: 'see:any', target: 20, rewardCoins: 150, rewardGems: 2, rewardExp: 25, rewardItem: 'none', rewardQty: 0 },
         { id: 'explore-wild', kind: 'explore', title: 'Wild challenger', description: 'Beat 15 wild Pokémon.', active: true, goal: 'battle:wild', target: 15, rewardCoins: 200, rewardGems: 3, rewardExp: 30, rewardItem: 'super-potion', rewardQty: 2 },
         // achievements
@@ -1039,6 +1069,7 @@ PP.SCHEMA = {
         { id: 'ach-dex-15', kind: 'achievement', title: 'Pokédex keeper', description: 'Catch 15 different Pokémon.', active: true, goal: 'dex:caught', target: 15, rewardCoins: 500, rewardGems: 15, rewardExp: 60, rewardItem: 'ultra-ball', rewardQty: 2 },
         { id: 'ach-seen-25', kind: 'achievement', title: 'Field researcher', description: 'See 25 different Pokémon.', active: true, goal: 'dex:seen', target: 25, rewardCoins: 300, rewardGems: 10, rewardExp: 40, rewardItem: 'none', rewardQty: 0 },
         { id: 'ach-badge-1', kind: 'achievement', title: 'First badge', description: 'Earn your first Gym badge.', active: true, goal: 'badges', target: 1, rewardCoins: 300, rewardGems: 10, rewardExp: 50, rewardItem: 'none', rewardQty: 0 },
+        { id: 'ach-evolve', kind: 'achievement', title: 'All grown up', description: 'Evolve a Pokémon.', active: true, goal: 'evolve', target: 1, rewardCoins: 250, rewardGems: 5, rewardExp: 30, rewardItem: 'none', rewardQty: 0 },
         { id: 'ach-team-6', kind: 'achievement', title: 'Full team', description: 'Own 6 Pokémon.', active: true, goal: 'owned', target: 6, rewardCoins: 200, rewardGems: 5, rewardExp: 30, rewardItem: 'none', rewardQty: 0 },
         { id: 'ach-catches-10', kind: 'achievement', title: 'Ball thrower', description: 'Catch 10 Pokémon.', active: true, goal: 'catch:any', target: 10, rewardCoins: 250, rewardGems: 5, rewardExp: 30, rewardItem: 'poke-ball', rewardQty: 5 },
       ],

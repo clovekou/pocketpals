@@ -161,3 +161,6 @@ body > .update-bar { position: fixed; max-width: 520px; margin: 0 auto; }
 @keyframes pp-pop-in { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
 @keyframes pp-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* title screen on a phone held sideways: let it scroll rather than squeeze the sign-in button off screen */
+@media (max-height: 480px) { .gate { overflow-y: auto; justify-content: flex-start; gap: 16px; } }
