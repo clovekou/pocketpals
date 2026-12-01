@@ -346,7 +346,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   function walkBg(l) {
     const s = data.settings, env = l.environment, img = id => (data.backgrounds.find(b => b.id === id) || {}).image;
     const id = l.walkBackground && l.walkBackground !== 'auto' ? l.walkBackground
-      : env === 'hideout' || env === 'building' ? s.walkBgHideout : env === 'cave' ? s.walkBgCave : env === 'forest' ? s.walkBgForest
+      : env === 'hideout' ? s.walkBgHideout : env === 'building' ? s.walkBgBuilding : env === 'mountain' ? s.walkBgMountain : env === 'cave' ? s.walkBgCave : env === 'forest' ? s.walkBgForest
       : env === 'underwater' ? s.walkBgUnderwater : env === 'water' || env === 'island' ? s.walkBgWater : s.walkBgLand;
     return img(id) || img(s.walkBgLand) || img('path-forest');
   }
@@ -384,7 +384,16 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     requestAnimationFrame(go); setTimeout(go, 50);
   }
   /** draw a wide path picture with the partner walking across it at progress p (0–1); the camera follows it */
+  /** where the path is on a picture (Content → Backgrounds → Path height), or `def` */
+  const groundCache = new Map();
+  function pathGround(im, def) {
+    const src = im && im.src; if (!src) return def;
+    if (!groundCache.has(src)) { let u = src; try { u = decodeURI(src); } catch (e) {}
+      const b = data.backgrounds.find(x => x.ground > 0 && x.image && u.endsWith(x.image)); groundCache.set(src, b ? b.ground : 0); }
+    return groundCache.get(src) || def;
+  }
   function paintPath(cv, im, sp, p, walking, groundPct, now) {
+    groundPct = pathGround(im, groundPct);
     const r = cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
     const cw = Math.round(r.width * dpr), ch = Math.round(r.height * dpr);
     if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }

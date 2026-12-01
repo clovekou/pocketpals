@@ -21,6 +21,10 @@ const AREA_UNLOCKS = { 'fernway-trail': 1, 'willowbank-path': 1, 'mossglow-woods
 // Phase 7 balance: healing and energy items were all one price (300 coins), so the strongest was always the best buy.
 // Prices now rise with what an item does; selling always gives back a quarter. (Admin → Content → Items can change them.)
 const ITEM_PRICES = { 'potion': { buy: 150, sell: 40 }, 'super-potion': { buy: 400, sell: 100 }, 'hyper-potion': { buy: 900, sell: 225 }, 'max-potion': { buy: 1800, sell: 450 }, 'full-restore': { buy: 2500, sell: 625 }, 'revive': { buy: 1200, sell: 300 }, 'max-revive': { buy: 3000, sell: 750 }, 'energy-root': { buy: 500, sell: 125 }, 'tonic': { buy: 150, sell: 40 } };
+// each dungeon walks its own biome's path picture (v50); the others keep their tier's
+const DUNGEON_PATHS = { 'meadow-path': 'path-meadow', 'verdant-grove': 'path-grove', 'buzzing-thicket': 'path-thicket', 'tidepool-cove': 'path-tidepool',
+  'windy-cliffs': 'path-cliffs', 'breakwater-dojo': 'path-dojo', 'boulder-cavern': 'path-boulder', 'sandstone-tunnels': 'path-desert', 'iron-mine': 'path-mine',
+  'toxic-bog': 'path-bog', 'haunted-hollow': 'path-haunted', 'fairy-ring': 'path-fairy', 'frozen-abyss': 'path-ice', 'dragon-trench': 'path-trench', 'midnight-depths': 'path-depths' };
 const DUNGEON_TIERS = [
   { unlockLevel: 10, levelMin: 8,  levelMax: 11, legendChance: 0,   background: 'path-forest',      battleBackground: 'battle-forest' },
   { unlockLevel: 20, levelMin: 18, levelMax: 21, legendChance: 0,   background: 'path-ocean',       battleBackground: 'battle-ocean' },
@@ -37,9 +41,25 @@ PP.SCHEMA = {
   version: 1,
   // Bump this when new default rows are added (e.g. a rebuilt item catalogue). Saved game data from
   // an older version gets the new rows merged in; rows the admin already has are left alone.
-  contentVersion: 49,
+  contentVersion: 50,
   // One-time changes to rows of older saved data (e.g. retiring areas that were replaced).
   rowUpdates: [
+    // v50: each dungeon walks its own biome's path picture
+    { v: 50, collection: 'dungeons', ids: ['meadow-path'], set: { background: 'path-meadow' } },
+    { v: 50, collection: 'dungeons', ids: ['verdant-grove'], set: { background: 'path-grove' } },
+    { v: 50, collection: 'dungeons', ids: ['buzzing-thicket'], set: { background: 'path-thicket' } },
+    { v: 50, collection: 'dungeons', ids: ['tidepool-cove'], set: { background: 'path-tidepool' } },
+    { v: 50, collection: 'dungeons', ids: ['windy-cliffs'], set: { background: 'path-cliffs' } },
+    { v: 50, collection: 'dungeons', ids: ['breakwater-dojo'], set: { background: 'path-dojo' } },
+    { v: 50, collection: 'dungeons', ids: ['boulder-cavern'], set: { background: 'path-boulder' } },
+    { v: 50, collection: 'dungeons', ids: ['sandstone-tunnels'], set: { background: 'path-desert' } },
+    { v: 50, collection: 'dungeons', ids: ['iron-mine'], set: { background: 'path-mine' } },
+    { v: 50, collection: 'dungeons', ids: ['toxic-bog'], set: { background: 'path-bog' } },
+    { v: 50, collection: 'dungeons', ids: ['haunted-hollow'], set: { background: 'path-haunted' } },
+    { v: 50, collection: 'dungeons', ids: ['fairy-ring'], set: { background: 'path-fairy' } },
+    { v: 50, collection: 'dungeons', ids: ['frozen-abyss'], set: { background: 'path-ice' } },
+    { v: 50, collection: 'dungeons', ids: ['dragon-trench'], set: { background: 'path-trench' } },
+    { v: 50, collection: 'dungeons', ids: ['midnight-depths'], set: { background: 'path-depths' } },
     // v47: every item gets its in-game description (js/catalog-item-text.js) where it has none yet
     { v: 47, collection: 'items', ids: '*', fill: ['description'] },
     // the legendary altar pictures: every event's map and battle background
@@ -171,7 +191,8 @@ PP.SCHEMA = {
     { v: 29, set: { petScale: 3.5, buddyScale: 55 } },
     { v: 34, set: { dungeonFloorSeconds: 12 } },
     { v: 43, set: { shinyOdds: 4096, shinyCharmMult: 3 } },
-    { v: 46, set: { centerCooldownMin: 0 } },                     // the Pokémon Center heals any time      // shiny odds as in the main games (1/4096; 3/4096 with the Shiny Charm)
+    { v: 46, set: { centerCooldownMin: 0 } },
+    { v: 50, set: { walkBgLand: 'path-route', walkBgWater: 'path-beach', walkBgUnderwater: 'path-coral' } },   // the new biome paths                     // the Pokémon Center heals any time      // shiny odds as in the main games (1/4096; 3/4096 with the Shiny Charm)
     { v: 35, set: { expBase: 60, expGrowth: 1.045 } },
     { v: 37, set: { maxLevel: 50 } },
     { v: 39, set: { expCurve: 'power', expBase: 12, expPower: 1.7, trainerExpCatch: 2 } },   // Phase 7 balance (README → Game balance)                              // trainer level cap (Phase 5); players above it keep their level             // a gentler trainer curve: dungeon tiers at Lv 10–60 are reachable                  // a dungeon floor now walks the whole picture
@@ -229,12 +250,14 @@ PP.SCHEMA = {
       { key: 'walkSeconds', label: 'Time to walk the whole path', type: 'int', min: 4, max: 120, def: 16, suffix: 'sec' },
       { key: 'walkStops', label: 'Places a wild Pokémon can appear', type: 'int', min: 1, max: 10, def: 4, help: 'Each place rolls the area’s wild Pokémon chance.' },
       { key: 'walkMaxBattles', label: 'Most wild battles per walk', type: 'int', min: 0, max: 10, def: 2 },
-      { key: 'walkBgLand', label: 'Path picture: grassland & routes', type: 'select', optionsFrom: 'backgrounds', def: 'path-forest' },
+      { key: 'walkBgLand', label: 'Path picture: grassland & routes', type: 'select', optionsFrom: 'backgrounds', def: 'path-route' },
       { key: 'walkBgForest', label: 'Path picture: forests', type: 'select', optionsFrom: 'backgrounds', def: 'path-deep-forest' },
       { key: 'walkBgCave', label: 'Path picture: caves', type: 'select', optionsFrom: 'backgrounds', def: 'path-cave' },
-      { key: 'walkBgWater', label: 'Path picture: beaches, water & islands', type: 'select', optionsFrom: 'backgrounds', def: 'path-ocean' },
-      { key: 'walkBgUnderwater', label: 'Path picture: underwater', type: 'select', optionsFrom: 'backgrounds', def: 'path-underwater' },
-      { key: 'walkBgHideout', label: 'Path picture: buildings & villain hideouts', type: 'select', optionsFrom: 'backgrounds', def: 'path-lab' },
+      { key: 'walkBgWater', label: 'Path picture: beaches, water & islands', type: 'select', optionsFrom: 'backgrounds', def: 'path-beach' },
+      { key: 'walkBgUnderwater', label: 'Path picture: underwater', type: 'select', optionsFrom: 'backgrounds', def: 'path-coral' },
+      { key: 'walkBgHideout', label: 'Path picture: villain hideouts', type: 'select', optionsFrom: 'backgrounds', def: 'path-lab' },
+      { key: 'walkBgBuilding', label: 'Path picture: buildings', type: 'select', optionsFrom: 'backgrounds', def: 'path-building' },
+      { key: 'walkBgMountain', label: 'Path picture: mountains', type: 'select', optionsFrom: 'backgrounds', def: 'path-mountain' },
     ] },
     { id: 'story', label: 'Welcome & tutorial', icon: 'megaphone', desc: 'What the Professor says to new players. One line per paragraph; each line is a new text box. You can use {name}, {pokemon}, {professor}, {coins} and {gems}. Tutorial steps are under Content → Tutorial.', fields: [
       { key: 'professorName', label: 'Professor’s name', type: 'text', def: 'Professor Kou', max: 30 },
@@ -403,6 +426,7 @@ PP.SCHEMA = {
         { key: 'imageWide', label: 'Wide image (computers)', type: 'image', def: '', max: 300, help: 'Optional landscape picture (about 16:9, e.g. 1920 × 1080) used on computers, tablets and phones on their side. Without it, the portrait image is shown whole with a blurred fill beside it.' },
         { key: 'position', label: 'Focus', type: 'select', options: [['center', 'Centre'], ['top', 'Top'], ['bottom', 'Bottom']], def: 'center', help: 'Which part stays in view when the screen crops the picture.' },
         { key: 'dim', label: 'Darken', type: 'int', min: 0, max: 80, def: 0, suffix: '%', help: 'Darkens the picture so the interface is easier to read.' },
+        { key: 'ground', label: 'Path height (walking pictures)', type: 'int', min: 0, max: 95, def: 0, suffix: '% down', help: 'For a wide path picture: how far down the walkable path is. 0 = use the area’s or dungeon’s own setting.' },
       ],
       rows: [
         { id: 'green-meadow', name: 'Green Meadow', image: 'assets/backgrounds/green-meadow.jpg', imageWide: 'assets/backgrounds/green-meadow-wide.jpg', position: 'bottom', dim: 0 },
@@ -423,6 +447,27 @@ PP.SCHEMA = {
         { id: 'path-treasure', name: 'Path: Treasure vault', image: 'assets/backgrounds/path-treasure.jpg', position: 'bottom', dim: 0 },
         { id: 'path-legendary', name: 'Path: Legendary altar', image: 'assets/backgrounds/path-legendary.jpg', position: 'bottom', dim: 0 },
         { id: 'sakura-meadow', name: 'Sakura Meadow', image: 'assets/backgrounds/sakura-meadow.jpg', position: 'bottom', dim: 0 },
+        // v50: a walking path for every biome and dungeon type (1800 × 600); `ground` = where the path is on each picture
+        { id: 'path-route', name: 'Path: Open route', image: 'assets/backgrounds/path-route.jpg', position: 'bottom', dim: 0, ground: 71 },
+        { id: 'path-meadow', name: 'Path: Flower meadow', image: 'assets/backgrounds/path-meadow.jpg', position: 'bottom', dim: 0, ground: 70 },
+        { id: 'path-grove', name: 'Path: Jungle grove', image: 'assets/backgrounds/path-grove.jpg', position: 'bottom', dim: 0, ground: 72 },
+        { id: 'path-thicket', name: 'Path: Bramble thicket', image: 'assets/backgrounds/path-thicket.jpg', position: 'bottom', dim: 0, ground: 71 },
+        { id: 'path-beach', name: 'Path: Sunny beach', image: 'assets/backgrounds/path-beach.jpg', position: 'bottom', dim: 0, ground: 78 },
+        { id: 'path-tidepool', name: 'Path: Tide pools', image: 'assets/backgrounds/path-tidepool.jpg', position: 'bottom', dim: 0, ground: 71 },
+        { id: 'path-cliffs', name: 'Path: Windy cliffs', image: 'assets/backgrounds/path-cliffs.jpg', position: 'bottom', dim: 0, ground: 80 },
+        { id: 'path-dojo', name: 'Path: Seaside dojo', image: 'assets/backgrounds/path-dojo.jpg', position: 'bottom', dim: 0, ground: 78 },
+        { id: 'path-mountain', name: 'Path: Mountain pass', image: 'assets/backgrounds/path-mountain.jpg', position: 'bottom', dim: 0, ground: 69 },
+        { id: 'path-boulder', name: 'Path: Crystal cavern', image: 'assets/backgrounds/path-boulder.jpg', position: 'bottom', dim: 0, ground: 80 },
+        { id: 'path-desert', name: 'Path: Desert canyon', image: 'assets/backgrounds/path-desert.jpg', position: 'bottom', dim: 0, ground: 79 },
+        { id: 'path-mine', name: 'Path: Iron mine', image: 'assets/backgrounds/path-mine.jpg', position: 'bottom', dim: 0, ground: 78 },
+        { id: 'path-building', name: 'Path: Tower hall', image: 'assets/backgrounds/path-building.jpg', position: 'bottom', dim: 0, ground: 72 },
+        { id: 'path-bog', name: 'Path: Toxic bog', image: 'assets/backgrounds/path-bog.jpg', position: 'bottom', dim: 0, ground: 80 },
+        { id: 'path-haunted', name: 'Path: Haunted forest', image: 'assets/backgrounds/path-haunted.jpg', position: 'bottom', dim: 0, ground: 81 },
+        { id: 'path-fairy', name: 'Path: Fairy glade', image: 'assets/backgrounds/path-fairy.jpg', position: 'bottom', dim: 0, ground: 79 },
+        { id: 'path-ice', name: 'Path: Ice cave', image: 'assets/backgrounds/path-ice.jpg', position: 'bottom', dim: 0, ground: 78 },
+        { id: 'path-trench', name: 'Path: Dragon trench', image: 'assets/backgrounds/path-trench.jpg', position: 'bottom', dim: 0, ground: 78 },
+        { id: 'path-depths', name: 'Path: Midnight depths', image: 'assets/backgrounds/path-depths.jpg', position: 'bottom', dim: 0, ground: 80 },
+        { id: 'path-coral', name: 'Path: Coral seafloor', image: 'assets/backgrounds/path-coral.jpg', position: 'bottom', dim: 0, ground: 70 },
       ],
     },
 
@@ -898,7 +943,7 @@ PP.SCHEMA = {
         [5, 'power-plant', 'Power Plant', 'electric', 'zapdos', 'Sparking machines that Electric Pokémon feed on.'],
         [5, 'reactor-core', 'Reactor Core', 'fire', 'entei', 'The burning heart of the lab, home to Fire Pokémon.'],
       ].map(([tier, id, name, type, legend, description]) => ({
-        id, name, description, types: [type], legend, enabled: true, ...DUNGEON_TIERS[tier], ground: 67, energyCost: 15 + tier * 2, floors: 5 + tier,
+        id, name, description, types: [type], legend, enabled: true, ...DUNGEON_TIERS[tier], ...(DUNGEON_PATHS[id] ? { background: DUNGEON_PATHS[id] } : {}), ground: 67, energyCost: 15 + tier * 2, floors: 5 + tier,
         levelPerFloor: 1, wildMin: 1, wildMax: 3, rareBoost: 30, chestChance: 30, chestCoinsMin: 20 + tier * 15, chestCoinsMax: 60 + tier * 30, chestItemChance: 70,
         boss: 'auto', bossLevelBonus: 4, floorExp: 15 + tier * 15, clearCoins: 150 + tier * 100, clearGems: 2 + tier, clearExp: 60 + tier * 40,
       })).concat([
