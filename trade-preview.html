@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Trade Preview</title>
+  <link rel="stylesheet" href="css/base.css?v=159">
+  <link rel="stylesheet" href="css/game.css?v=159">
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 12px; background: #1b2030; }
+    .pv-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+    .pv-bar button { font: inherit; font-weight: 700; padding: 8px 12px; border: 0; border-radius: 10px; background: #fff; color: #15171c; cursor: pointer; }
+    .pv-bar button.on { background: #2f62e8; color: #fff; }
+    .pv-phone { position: relative; width: min(400px, 100vw); min-height: 720px; border-radius: 22px; overflow: hidden; background: var(--bg); padding: 16px; box-sizing: border-box; }
+    .pv-phone .sec-label { margin-top: 0; }
+  </style>
+</head>
+<body>
+  <!-- A sandbox for the trade table and the trade animation (sample Pokémon, nothing is sent). Same markup as js/game.js. -->
+  <div class="pv-bar">
+    <button data-pv="offered">They offered</button>
+    <button data-pv="picked">You picked one</button>
+    <button data-pv="waiting">Waiting for them</button>
+    <button data-pv="anim">Trade animation</button>
+  </div>
+  <div class="pv-phone" id="phone"></div>
+
+  <script src="js/icons.js?v=159"></script>
+  <script src="js/catalog-items.js?v=159"></script>
+  <script src="js/catalog-pokemon.js?v=159"></script>
+  <script src="js/sprite.js?v=159"></script>
+  <script src="js/audio.js?v=159"></script>
+  <script>
+    (function () {
+      PP.ICONS.swap = '<path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>';
+      PP.TYPES = PP.TYPES || { normal: '#9fa19f', fire: '#e62829', water: '#2980ef', grass: '#3fa129', electric: '#fac000', ghost: '#704170', poison: '#9141cb', psychic: '#ef4179', dragon: '#5060e1', flying: '#81b9ef' };
+      const I = PP.icon, sp = id => PP.POKEMON_CATALOG.find(p => p.id === id), cap = x => x[0].toUpperCase() + x.slice(1);
+      const FRIEND = 'MistyBlue';
+      const theirs = { species: 'gengar', level: 31, nature: 'sassy', shiny: false, held: 'leftovers' };
+      const mine = [{ uid: 'a', species: 'charizard', level: 28, nature: 'brave' }, { uid: 'b', species: 'eevee', level: 24, nature: 'jolly', shiny: true },
+        { uid: 'c', species: 'pikachu', level: 19, nature: 'hasty' }, { uid: 'd', species: 'snorlax', level: 30, nature: 'lax' }, { uid: 'e', species: 'dragonite', level: 35, nature: 'adamant' }];
+      let state = 'offered', sel = null;
+      const ava = id => `<span class="f-ava"><img src="${PP.Sprite.portrait(sp(id).folder)}" alt=""></span>`;
+      const chip = t => `<span class="type-chip" style="--c:${PP.TYPES[t] || '#888'}">${t}</span>`;
+      const monHTML = e => { const s = sp(e.species), held = e.held && (PP.ITEM_CATALOG || []).find(i => i.id === e.held);
+        return `<div class="tr-mon${e.shiny ? ' is-shiny' : ''}"><div class="tr-stage"><canvas class="trade-cv" data-sp="${e.species}"${e.shiny ? ' data-shiny="1"' : ''}></canvas>${e.shiny ? '<i class="shiny-star">✦</i>' : ''}</div>
+          <b>${s.name}</b><small>Lv ${e.level} · ${cap(e.nature)}</small><div class="tr-types">${chip(s.type1)}${s.type2 !== 'none' ? chip(s.type2) : ''}</div>
+          ${e.held ? `<small class="tr-held">${I('bag')}${held ? held.name : 'Leftovers'}</small>` : ''}</div>`; };
+      const empty = (text, wait) => `<div class="tr-mon empty${wait ? ' wait' : ''}"><div class="tr-stage">${I('pokeball')}</div><b>${text}</b></div>`;
+      function render() {
+        document.querySelectorAll('[data-pv]').forEach(b => b.classList.toggle('on', b.dataset.pv === state));
+        const phone = document.getElementById('phone');
+        if (state === 'anim') return anim();
+        const s = mine.find(e => e.uid === sel), waiting = state === 'waiting', offered = !waiting;
+        const left = waiting ? monHTML(mine[0]) : s ? monHTML(s) : empty('Pick one below');
+        const right = offered ? monHTML(theirs) : empty(`Waiting for ${FRIEND}…`, true);
+        const picker = waiting ? '' : `<p class="tr-hint">Choose what to give ${FRIEND} in return:</p><div class="t-grid">${mine.map(e =>
+          `<button class="t-pick${e.uid === sel ? ' on' : ''}" data-sel="${e.uid}">${ava(e.species)}<b>${sp(e.species).name}</b><small>Lv ${e.level}</small></button>`).join('')}</div>`;
+        const acts = waiting ? `<button class="btn">Take it back</button>`
+          : `<button class="btn">Decline</button><button class="btn btn-primary" data-go${s ? '' : ' disabled'}>${I('swap')}Trade!</button>`;
+        phone.innerHTML = `<div class="sec-label">Trade</div><div class="f-box trade-box"><div class="trade live"><div class="tr-side"><span class="tr-label">You</span>${left}</div>
+          <div class="tr-mid">${I('swap')}</div><div class="tr-side"><span class="tr-label">${FRIEND}</span>${right}</div></div>${picker}<div class="f-actions">${acts}</div></div>`;
+      }
+      function anim() {
+        const gave = mine.find(e => e.uid === sel) || mine[0], gs = sp(theirs.species), phone = document.getElementById('phone');
+        phone.innerHTML = `<div class="trade-anim"><div class="ta-scrim"></div><div class="ta-stage">
+            <div class="ta-mon ta-out"><canvas class="trade-cv" data-sp="${gave.species}"${gave.shiny ? ' data-shiny="1"' : ''}></canvas></div>
+            <div class="ta-ball">${I('pokeball')}</div><div class="ta-ball back">${I('pokeball')}</div><div class="ta-flash"></div>
+            <div class="ta-mon ta-in"><canvas class="trade-cv" data-sp="${theirs.species}"></canvas></div></div>
+          <div class="ta-text"><span class="inc-kicker" style="--c:#2f86eb">${I('swap')}Trade complete</span>
+            <h3>${gs.name} joined you!</h3><p>You sent ${sp(gave.species).name} to ${FRIEND}. Take good care of each other!</p>
+            <button class="btn btn-primary" data-pv="offered">Welcome, ${gs.name}!</button></div></div>`;
+        try { PP.Audio.sfx('trade'); setTimeout(() => PP.Audio.sfx('catch'), 2500); } catch (e) {}
+      }
+      // the moving sprites, as drawTradeCvs in js/game.js
+      function frame(ms) {
+        const t = ms / 1000;
+        document.querySelectorAll('.trade-cv').forEach((cv, i) => {
+          const s = sp(cv.dataset.sp); if (!s) return;
+          const dpr = devicePixelRatio || 1, W = cv.offsetWidth, H = cv.offsetHeight; if (!W) return;
+          if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+          const g = cv.getContext('2d'), box = PP.Sprite.idleBox(s.folder);
+          g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+          const k = Math.max(1, Math.min(3, (H * .78) / Math.max(1, box.h), (W * .8) / Math.max(1, box.w)));
+          PP.Sprite.draw(g, s.folder, { x: W / 2, y: H * .9, scale: k, t: t + i * .37, anim: 'Idle', dir: 'down', shiny: cv.dataset.shiny === '1' });
+        });
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+      document.addEventListener('click', e => {
+        const pv = e.target.closest('[data-pv]'), pick = e.target.closest('[data-sel]'), go = e.target.closest('[data-go]');
+        if (pv) { state = pv.dataset.pv; if (state === 'offered') sel = null; if (state === 'picked') { state = 'offered'; sel = 'b'; } render(); }
+        else if (pick) { sel = sel === pick.dataset.sel ? null : pick.dataset.sel; render(); }
+        else if (go) { state = 'anim'; render(); }
+      });
+      if (location.hash === '#picked') sel = 'b'; if (location.hash === '#waiting') state = 'waiting';
+      render();
+    })();
+  </script>
+</body>
+</html>

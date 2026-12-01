@@ -47,31 +47,7 @@
   const cry = (m, slow) => { try { return PP.Audio && m ? Promise.resolve(PP.Audio.cry(m.folder, slow, m.id)).catch(() => {}) : Promise.resolve(); } catch (e) { return Promise.resolve(); } };   // by sprite folder number
   const TACKLE = { id: 'tackle', name: 'Tackle', type: 'normal', category: 'physical', power: 40, accuracy: 100, pp: 35, priority: 0, drain: 0 };
 
-  // ---- a legendary's aura: a pulsing glow, rising wisps and a ring on the ground, in its type's colour
-  const rgba = (hex, a) => { const n = parseInt(String(hex).replace('#', ''), 16) || 0x9b51e0; return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
-  function drawAura(g, x, y, w, h, t, color, alpha) {
-    g.save(); g.globalCompositeOperation = 'lighter';
-    const pulse = .85 + .15 * Math.sin(t * 3), cy = y - h * .5, R = Math.max(w, h) * 1.15 * pulse;
-    // a pillar of light behind it
-    const pil = g.createLinearGradient(x, y, x, y - h * 2.6);
-    pil.addColorStop(0, rgba(color, .55 * alpha)); pil.addColorStop(1, rgba(color, 0));
-    g.fillStyle = pil; g.beginPath(); g.ellipse(x, y - h * 1.1, w * (.42 + .06 * Math.sin(t * 5)), h * 1.5, 0, 0, Math.PI * 2); g.fill();
-    // the glow
-    const grd = g.createRadialGradient(x, cy, R * .05, x, cy, R);
-    grd.addColorStop(0, rgba(color, .8 * alpha)); grd.addColorStop(.45, rgba(color, .35 * alpha)); grd.addColorStop(1, rgba(color, 0));
-    g.fillStyle = grd; g.beginPath(); g.ellipse(x, cy, R * .8, R, 0, 0, Math.PI * 2); g.fill();
-    // wisps rising like flames
-    for (let i = 0; i < 28; i++) {
-      const ph = (t * .55 + i / 28) % 1, sx = x + Math.sin(i * 7.3 + t * 1.6) * w * .62 * (1 - ph * .3), sy = y - ph * h * 1.8;
-      g.globalAlpha = alpha * Math.sin(ph * Math.PI); g.fillStyle = rgba(color, 1);
-      g.beginPath(); g.arc(sx, sy, Math.max(2, (1 - ph) * Math.max(4, w * .1)), 0, Math.PI * 2); g.fill();
-      if (i % 3 === 0) { g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.arc(sx, sy, Math.max(1, (1 - ph) * 2.2), 0, Math.PI * 2); g.fill(); }
-    }
-    // two rings on the ground
-    [0, .5].forEach(o => { const k = (t * .8 + o) % 1; g.globalAlpha = alpha * (1 - k) * .9; g.strokeStyle = rgba(color, 1); g.lineWidth = 3;
-      g.beginPath(); g.ellipse(x, y + 2, w * (.5 + k * .7), w * (.13 + k * .17), 0, 0, Math.PI * 2); g.stroke(); });
-    g.restore();
-  }
+  // a legendary's colour (its type's), for the title card and the screen glow
   const auraColor = m => { const t = m.types.find(x => x !== 'normal') || m.types[0]; return t === 'normal' || !(PP.TYPES || {})[t] ? '#b197fc' : PP.TYPES[t]; };
 
   /** can the battle engine do anything with this move? Moves whose only effect it doesn't know (Transform, Trick Room…)
@@ -503,15 +479,20 @@
       const cv = o.root.querySelector('.field'), g = cv.getContext('2d');
       // wide screens show the whole tall picture in the middle (css/battle.css): the Pokémon stand on that picture
       const wideMq = window.matchMedia('(orientation: landscape) and (max-height: 540px), (orientation: landscape) and (min-width: 900px)');
+      // the arena's size, measured only when it changes (reading it every frame makes the browser redo the page layout)
+      let arena = cv.parentElement.getBoundingClientRect();
+      const arenaWatch = window.ResizeObserver ? new ResizeObserver(() => { arena = cv.parentElement.getBoundingClientRect(); }) : null;
+      if (arenaWatch) arenaWatch.observe(cv.parentElement);
+      const arenaSize = () => (arenaWatch ? arena : cv.parentElement.getBoundingClientRect());
       const pos = side => {
-        const r = cv.parentElement.getBoundingClientRect();
+        const r = arenaSize();
         const pw = wideMq.matches && !box.closest('.pv-frame') ? Math.min(r.width, r.height * 788 / 1400) : r.width, x0 = (r.width - pw) / 2;
         return side === 'me' ? { x: x0 + pw * .28, y: r.height * .86, scale: 3.4, dir: 'upright' } : { x: x0 + pw * .70, y: r.height * .47, scale: 2.6, dir: 'downleft' };
       };
       function frame(ms) {
-        if (!B.alive) return;
+        if (!B.alive) { if (arenaWatch) arenaWatch.disconnect(); return; }
         requestAnimationFrame(frame);
-        const t = ms / 1000, dpr = window.devicePixelRatio || 1, r = cv.parentElement.getBoundingClientRect();
+        const t = ms / 1000, dpr = Math.min(2, window.devicePixelRatio || 1), r = arenaSize();
         const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
         if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
         g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -522,10 +503,6 @@
           g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1.5; g.stroke(); g.restore();
           if (!s.m || s.alpha <= 0) return;
           if (s.flash > t && Math.floor(t * 14) % 2) return;
-          if (s.m.sp.legendary) {                         // legendaries burn with an aura
-            const k = p.scale * s.scale * (s.m.sp.size || 100) / 100, bx = PP.Sprite.idleBox(s.m.folder);
-            drawAura(g, p.x + s.dx, p.y + s.dy, bx.w * k, bx.h * k, t, auraColor(s.m), s.alpha);
-          }
           g.save(); g.globalAlpha = s.alpha;
           let name = 'Idle', at = t + (side === 'me' ? 0 : .7), once = false;
           if (s.anim) { name = s.anim.name; at = t - s.anim.t0; once = true; }
@@ -1165,9 +1142,14 @@
         $('resultMore').innerHTML = more;
         $('result').classList.toggle('lost', outcome === 'lost');
         setTimeout(() => { $('result').hidden = false; try { $('resultGo').focus({ preventScroll: true }); } catch (e) {} }, 250);
-        let ended = false;                                  // one tap only: rewards are given exactly once
+        let ended = false, autoGo = null;                   // one tap only: rewards are given exactly once
+        if (auto && !PVP) {                                 // Auto: press Continue by itself after a short countdown
+          let left = 3; const go = $('resultGo');
+          const tick = () => { if (ended) return; if (left <= 0) return go.click(); go.textContent = `Continue (${left})`; left--; autoGo = setTimeout(tick, 1000); };
+          autoGo = setTimeout(tick, 250);
+        }
         $('resultGo').onclick = () => {
-          if (ended) return; ended = true; $('resultGo').disabled = true;
+          if (ended) return; ended = true; clearTimeout(autoGo); $('resultGo').disabled = true;
           B.alive = false; document.removeEventListener('keydown', onKey);
           if (o.onEnd) o.onEnd(result);
         };

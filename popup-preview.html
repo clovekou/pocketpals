@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Pop-up Preview</title>
+  <link rel="stylesheet" href="css/base.css?v=159">
+  <link rel="stylesheet" href="css/game.css?v=159">
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 12px; background: #1b2030; }
+    .pv-bar { display: flex; gap: 8px; }
+    .pv-bar button { font: inherit; font-weight: 700; padding: 8px 14px; border: 0; border-radius: 10px; background: #fff; color: #15171c; cursor: pointer; }
+    .pv-bar button.on { background: #2f62e8; color: #fff; }
+    .pv-phone { position: relative; width: min(400px, 100vw); aspect-ratio: 9 / 17; border-radius: 22px; overflow: hidden;
+      background: url("assets/backgrounds/sakura-meadow.jpg") center / cover; }
+  </style>
+</head>
+<body>
+  <!-- A sandbox for the battle challenge / trade offer pop-up (sample players, nothing is sent). -->
+  <div class="pv-bar"><button data-pv="battle" class="on">Battle challenge</button><button data-pv="trade">Trade offer</button></div>
+  <div class="pv-phone" id="phone"></div>
+
+  <script src="js/icons.js?v=159"></script>
+  <script src="js/catalog-pokemon.js?v=159"></script>
+  <script src="js/sprite.js?v=159"></script>
+  <script src="js/audio.js?v=159"></script>
+  <script>
+    (function () {
+      PP.ICONS.swords = PP.ICONS.swords || '<path d="M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M9.5 17.5L21 6V3h-3L6.5 14.5M11 19l-6-6M8 16l-4 4M5 21l-2-2"/>';   // as in js/battle.js
+      const I = PP.icon, sp = id => PP.POKEMON_CATALOG.find(p => p.id === id);
+      const ava = id => `<span class="f-ava"><img src="${PP.Sprite.portrait(sp(id).folder)}" alt=""></span>`;
+      const mon = (id, lv) => `<div class="t-mon">${ava(id)}<div><b>${sp(id).name}</b><small>Lv ${lv}</small></div></div>`;
+      function show(kind) {
+        document.querySelectorAll('[data-pv]').forEach(b => b.classList.toggle('on', b.dataset.pv === kind));
+        const battle = kind === 'battle';
+        document.getElementById('phone').innerHTML = `<div class="incoming"><div class="inc-scrim"></div><div class="inc-card" style="--c:${battle ? '#e8590c' : '#2f86eb'}">
+          <span class="inc-kicker">${I(battle ? 'swords' : 'box')}${battle ? 'Battle challenge' : 'Trade offer'}</span>
+          <div class="inc-who">${ava(battle ? 'charizard' : 'gengar')}<p><b>${battle ? 'AshKetchup' : 'MistyBlue'}</b> ${battle ? 'challenges you to a live battle!' : 'wants to trade with you. They offer:'}</p></div>
+          ${battle ? '' : mon('eevee', 24)}
+          <div class="inc-actions">${battle
+            ? `<button class="btn">Not now</button><button class="btn btn-primary">${I('swords')}Battle!</button>`
+            : `<button class="btn">Decline</button><button class="btn btn-primary">${I('box')}Pick one to give</button>`}</div>
+          <button class="inc-later">Decide later</button></div></div>`;
+        try { PP.Audio.sfx(battle ? 'alert' : 'trade'); } catch (e) {}
+      }
+      document.querySelectorAll('[data-pv]').forEach(b => b.addEventListener('click', () => show(b.dataset.pv)));
+      show(location.hash === '#trade' ? 'trade' : 'battle');
+    })();
+  </script>
+</body>
+</html>

@@ -41,9 +41,11 @@ PP.SCHEMA = {
   version: 1,
   // Bump this when new default rows are added (e.g. a rebuilt item catalogue). Saved game data from
   // an older version gets the new rows merged in; rows the admin already has are left alone.
-  contentVersion: 51,
+  contentVersion: 52,
   // One-time changes to rows of older saved data (e.g. retiring areas that were replaced).
   rowUpdates: [
+    // v52: Hoopa, very rarely, waits at the bottom of the Golden Vault instead of its boss (0.2% of runs that reach it)
+    { v: 52, collection: 'dungeons', ids: ['treasure-vault'], set: { legend: 'hoopa', legendChance: 0.2 } },
     // v51: all 920 moves with their real effects, and every Pokémon's real level-up moves (tools/build_moves.py).
     // Owned Pokémon relearn from the new learnsets automatically: their moves are worked out from it at each battle.
     { v: 51, collection: 'moves', ids: '*', reset: ['name', 'type', 'category', 'power', 'accuracy', 'pp', 'priority', 'drain', 'recoil', 'minHits', 'maxHits', 'crit', 'ailment', 'ailmentChance', 'flinch', 'stats', 'statTarget', 'statChance', 'heal', 'special'] },
@@ -294,6 +296,7 @@ PP.SCHEMA = {
       { key: 'petWalkSpeed', label: 'Walking speed', type: 'int', min: 5, max: 100, def: 30 },
       { key: 'petRestMin', label: 'Rests at least', type: 'int', min: 0, max: 120, def: 5, suffix: 'sec', help: 'How long it stands still after each walk (1.5× longer at the sides).' },
       { key: 'petRestMax', label: 'Rests at most', type: 'int', min: 0, max: 300, def: 12, suffix: 'sec' },
+      { key: 'talkOn', label: 'Talks in a dialogue box', type: 'bool', def: true, help: 'Mystery Dungeon style: when tapped, cared for, levelling up or when a need is low, the Pokémon says something that fits its nature, with its face beside the words.' },
       { key: 'reactOn', label: 'Show reaction portraits', type: 'bool', def: true, help: 'A speech bubble with the Pokémon’s face pops up above it when something happens.' },
       { key: 'reactGapSec', label: 'At most one reaction every', type: 'int', min: 2, max: 600, def: 10, suffix: 'sec' },
       { key: 'reactShowSec', label: 'Each reaction stays for', type: 'int', min: 1, max: 30, def: 3, suffix: 'sec' },
@@ -941,7 +944,7 @@ PP.SCHEMA = {
         { key: 'boss', label: 'Floor boss', type: 'select', optionsFrom: 'pokemonOrAuto', def: 'auto', help: 'Auto picks a fully evolved Pokémon of the dungeon’s types.' },
         { key: 'bossLevelBonus', label: 'Boss: levels above the last floor', type: 'int', min: 0, max: 50, def: 4 },
         { key: 'legend', label: 'Legendary', type: 'select', optionsFrom: 'pokemonOrNoneLegend', def: 'none', help: 'Sometimes waits on the last floor instead of the boss.' },
-        { key: 'legendChance', label: 'Legendary chance', type: 'number', min: 0, max: 100, step: 0.5, def: 3, suffix: '%' },
+        { key: 'legendChance', label: 'Legendary chance', type: 'number', min: 0, max: 100, step: 0.1, def: 3, suffix: '%' },
         { key: 'clearCoins', label: 'Reward for clearing: coins', type: 'int', min: 0, max: 1e9, def: 150 },
         { key: 'clearGems', label: 'Reward for clearing: gems', type: 'int', min: 0, max: 1e6, def: 2 },
         { key: 'floorExp', label: 'Trainer EXP for each floor finished', type: 'int', min: 0, max: 1e6, def: 15 },
@@ -978,7 +981,7 @@ PP.SCHEMA = {
           background: 'path-treasure', battleBackground: 'battle-treasure', ground: 80, unlockLevel: 5, energyCost: 15, floors: 5, types: [],
           species: ['meowth', 'persian', 'sableye', 'mawile', 'carbink', 'bronzor', 'bronzong', 'klink', 'klang', 'roggenrola', 'nosepass', 'magnemite', 'pawniard', 'tinkatink'],
           levelMin: 10, levelMax: 14, levelPerFloor: 2, wildMin: 1, wildMax: 3, rareBoost: 30, chestChance: 100, chestCoinsMin: 80, chestCoinsMax: 200, chestItemChance: 25,
-          battleCoinsMin: 30, battleCoinsMax: 60, boss: 'gholdengo', bossLevelBonus: 4, legend: 'none', legendChance: 0, clearCoins: 600, clearGems: 3, floorExp: 20, clearExp: 80 },
+          battleCoinsMin: 30, battleCoinsMax: 60, boss: 'gholdengo', bossLevelBonus: 4, legend: 'hoopa', legendChance: 0.2, clearCoins: 600, clearGems: 3, floorExp: 20, clearExp: 80 },
       ]),
     },
 

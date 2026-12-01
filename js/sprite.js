@@ -55,6 +55,21 @@
       for (let r = 0; r < a.rows; r++) a.feet[r] = Math.round(a.fh * 0.8);
     }
   }
+  // recoloured copies of sprite sheets, made once per sheet and filter (null where the browser can't filter a canvas)
+  const tintCache = new Map();
+  function tinted(im, filter) {
+    const key = im.src + '|' + filter;
+    if (tintCache.has(key)) return tintCache.get(key);
+    let c = null;
+    try {
+      c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+      const g = c.getContext('2d');
+      if (!('filter' in g)) c = null;
+      else { g.filter = filter; g.drawImage(im, 0, 0); }
+    } catch (e) { c = null; }
+    tintCache.set(key, c);
+    return c;
+  }
   function frameAt(a, t, once) {
     let tick = Math.floor(Math.max(0, t) * 60);
     if (once && tick >= a.total) return { f: a.frames - 1, done: true };
@@ -72,10 +87,11 @@
       const ang = i * 2.1 + Math.floor(t * 0.55 + i / 3) * 1.7;                    // and shows up somewhere new each time
       const sx = x + Math.cos(ang) * w * 0.42, sy = top + (bottom - top) * (0.25 + 0.5 * ((Math.sin(ang * 1.3) + 1) / 2));
       const r = Math.max(3, w * 0.07) * (0.6 + 0.4 * a);
-      ctx.globalAlpha = a * 0.95; ctx.fillStyle = '#fff6c2'; ctx.shadowColor = '#ffd43b'; ctx.shadowBlur = r * 1.5;
-      ctx.beginPath();
-      ctx.moveTo(sx, sy - r); ctx.quadraticCurveTo(sx, sy, sx + r, sy); ctx.quadraticCurveTo(sx, sy, sx, sy + r);
-      ctx.quadraticCurveTo(sx, sy, sx - r, sy); ctx.quadraticCurveTo(sx, sy, sx, sy - r); ctx.fill();
+      const star = k => { const q = r * k; ctx.beginPath();
+        ctx.moveTo(sx, sy - q); ctx.quadraticCurveTo(sx, sy, sx + q, sy); ctx.quadraticCurveTo(sx, sy, sx, sy + q);
+        ctx.quadraticCurveTo(sx, sy, sx - q, sy); ctx.quadraticCurveTo(sx, sy, sx, sy - q); ctx.fill(); };
+      ctx.globalAlpha = a * 0.35; ctx.fillStyle = '#ffd43b'; star(1.9);          // the glow (a canvas shadow blur is slow)
+      ctx.globalAlpha = a * 0.95; ctx.fillStyle = '#fff6c2'; star(1);
     }
     ctx.restore();
   }
@@ -131,7 +147,10 @@
       const r = a.rows === 1 ? 0 : Math.min(a.rows - 1, DIR[o.dir] != null ? DIR[o.dir] : 0);
       const s = o.scale, w = a.fw * s, h = a.fh * s;
       ctx.imageSmoothingEnabled = false;
-      if (filter) { ctx.save(); ctx.filter = filter; }          // e.g. a shiny Pokémon without shiny sprites
+      // a filter (e.g. a shiny Pokémon without shiny sprites): recolour the whole sheet once, then draw from that copy.
+      // A canvas filter on every frame is slow; a stored copy costs nothing after the first time.
+      if (filter) { const c = tinted(sheet, filter); if (c) { sheet = c; filter = ''; } }
+      if (filter) { ctx.save(); ctx.filter = filter; }
       ctx.drawImage(sheet, f * a.fw, r * a.fh, a.fw, a.fh, Math.round(o.x - w / 2), Math.round(o.y - a.feet[r] * s), Math.round(w), Math.round(h));
       if (filter) ctx.restore();
       if (shiny && o.sparkle !== false) sparkle(ctx, o.x, o.y - a.feet[r] * s * 0.95, o.y, Math.max(w * 0.6, 24), (o.t || 0) + (o.x % 7));

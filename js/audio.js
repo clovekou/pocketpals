@@ -3,7 +3,8 @@
 //   PP.Audio.configure(data)    read volumes, switches and tracks from the admin's settings
 //   PP.Audio.play(trackId)      start a music track (Content → Music); the same id keeps playing
 //   PP.Audio.sfx(name)          hit, super, weak, crit, miss, faint, throw, shake, catch, breakout,
-//                               heal, levelup, run, victory, lose, coin, click, pop
+//                               heal, levelup, run, victory, lose, coin, click, pop, talkopen, talknext,
+//                               buy, sell, message, friend, trade
 //   PP.Audio.prefs()/setPrefs() this player's own music / sound switches (kept on this device)
 //
 // Each track in Content → Music either plays one of the built-in pieces below or the player's own
@@ -341,6 +342,19 @@ window.PP = window.PP || {};
     alert: t => { tone(sfxBus, hz(84), t, .08, { wave: 'square', vol: .14 }); tone(sfxBus, hz(91), t + .09, .16, { wave: 'square', vol: .14 }); },
     click: t => tone(sfxBus, 1200, t, .03, { wave: 'square', vol: .06 }),
     pop: t => tone(sfxBus, 500, t, .09, { wave: 'sine', slide: 900, vol: .16 }),
+    // shop: a "ka-ching" when buying, coins dropping into the wallet when selling
+    buy: t => { hit(sfxBus, t, { type: 'highpass', freq: 4000, dur: .04, vol: .25 });
+      tone(sfxBus, hz(88), t + .02, .06, { wave: 'square', vol: .1 }); tone(sfxBus, hz(95), t + .08, .28, { wave: 'square', vol: .1, release: .2 });
+      tone(sfxBus, hz(100), t + .08, .28, { wave: 'sine', vol: .06, release: .2 }); },
+    sell: t => [91, 88, 95].forEach((m, k) => tone(sfxBus, hz(m), t + k * .07, .09, { wave: 'pulse25', vol: .1 })),
+    // online notifications: a message, a friend (request or new friend), a trade offer
+    message: t => { tone(sfxBus, hz(84), t, .1, { wave: 'sine', vol: .2 }); tone(sfxBus, hz(91), t + .1, .22, { wave: 'sine', vol: .2, release: .18 }); },
+    friend: t => [76, 81, 84, 88].forEach((m, k) => tone(sfxBus, hz(m), t + k * .08, k === 3 ? .3 : .1, { wave: 'triangle', vol: .2, release: k === 3 ? .2 : .05 })),
+    trade: t => { [[79, 0], [84, .09], [79, .18], [84, .27]].forEach(([m, d]) => tone(sfxBus, hz(m), t + d, .08, { wave: 'pulse25', vol: .1 }));
+      tone(sfxBus, hz(91), t + .38, .3, { wave: 'pulse25', vol: .1, vib: true, release: .2 }); },
+    // dialogue box: a soft rising chime when it opens, a short click when the next page starts
+    talkopen: t => { tone(sfxBus, hz(79), t, .06, { wave: 'pulse25', vol: .08, cutoff: 3500 }); tone(sfxBus, hz(86), t + .06, .1, { wave: 'pulse25', vol: .08, cutoff: 3500 }); },
+    talknext: t => tone(sfxBus, hz(84), t, .04, { wave: 'pulse50', vol: .06, cutoff: 3000 }),
     // a shiny Pokémon appears: a bright, twinkling run up
     shiny: t => { [84, 88, 91, 96, 100, 103].forEach((m, k) => tone(sfxBus, hz(m), t + k * .06, .3, { wave: 'sine', vol: .12 }));
       [96, 103, 108].forEach((m, k) => tone(sfxBus, hz(m), t + .45 + k * .12, .25, { wave: 'pulse12', vol: .05 })); },

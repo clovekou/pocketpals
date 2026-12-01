@@ -126,7 +126,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       e.level = lv;
       S.log('pokemon', `${labelOf(e)} grew to Lv ${e.level}`);
       toast(`${labelOf(e)} grew to Lv ${e.level}!`);
-      setTimeout(() => { playAnim('Hop'); react(data.settings.emoLevel); }, 0);
+      setTimeout(() => { playAnim('Hop'); talk('level', data.settings.emoLevel); }, 0);
     }
   }
   function rewardText(coins, gems) {
@@ -269,7 +269,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     }
     commit();
     playAnim(a.anim); PP.Audio.sfx('pop'); friendUp(partnerEntry(), 2);
-    react(a.emotion);
+    talk(a.id, a.emotion);
   }
 
   function randomDrop() {
@@ -394,7 +394,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   }
   function paintPath(cv, im, sp, p, walking, groundPct, now) {
     groundPct = pathGround(im, groundPct);
-    const r = cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    const r = sizeOf(cv), dpr = Math.min(2, window.devicePixelRatio || 1);
     const cw = Math.round(r.width * dpr), ch = Math.round(r.height * dpr);
     if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
     const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.imageSmoothingEnabled = false;
@@ -569,6 +569,14 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     commit(); PP.Audio.sfx('heal'); toast('Your team is fully healed!');
     renderSheet();
   }
+
+  // Explore → Wild battles / Dungeons: the Auto battle switch, so it can be on before the battle starts.
+  // The same setting as the Auto button inside battles (kept on this device; js/battle.js reads it).
+  const AUTO_KEY = 'pp2.autoBattle';
+  const autoOn = () => { try { return localStorage.getItem(AUTO_KEY) === '1'; } catch (e) { return false; } };
+  const autoRowHTML = () => `<label class="row toggle-row auto-row"><span class="row-ic" style="--c:var(--gold)">${I('bolt')}</span>
+      <div class="row-main"><div class="row-title">Auto battle</div><div class="row-sub">Your Pokémon pick their own moves. It stops for a shiny or legendary so you can catch it.</div></div>
+      <span class="switch"><input type="checkbox" data-autobattle ${autoOn() ? 'checked' : ''}><span></span></span></label>`;
 
   // ---------------- dungeons ----------------
   // Explore → Dungeons (Admin → Content → Dungeons). Floor by floor, the partner walks a stretch of the dungeon's
@@ -1037,13 +1045,13 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     save[w] -= it.buy; addItem(it.id, 1);
     S.log('shop', `Bought ${it.name} for ${fmt(it.buy)} ${curName(w)}`);
     bump('buy:any');
-    commit(); toast(`Bought ${it.name}`); PP.Audio.sfx('coin');
+    commit(); toast(`Bought ${it.name}`); PP.Audio.sfx('buy');
   }
   function sell(it) {
     if (!(save.inventory[it.id] > 0)) return;
     addItem(it.id, -1); addCoins(it.sell);
     S.log('shop', `Sold ${it.name} for ${fmt(it.sell)} ${coinName()}`);
-    commit(); toast(`Sold ${it.name} · +${fmt(it.sell)}`);
+    commit(); toast(`Sold ${it.name} · +${fmt(it.sell)}`); PP.Audio.sfx('sell');
   }
   function useItem(it) {
     if (!(save.inventory[it.id] > 0) || it.effectNeed === 'none') return;
@@ -1253,8 +1261,14 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   const sizeWatch = window.ResizeObserver ? new ResizeObserver(list => list.forEach(en => {
     const r = en.target.getBoundingClientRect(); canvasSize.set(en.target, { width: r.width, height: r.height });
   })) : null;
+  /** an element's size, measured once and then only when it changes (no layout work in the drawing loop) */
+  function sizeOf(el) {
+    let r = sizeWatch && canvasSize.get(el);
+    if (!r) { r = el.getBoundingClientRect(); if (sizeWatch) { r = { width: r.width, height: r.height }; canvasSize.set(el, r); sizeWatch.observe(el); } }
+    return r;
+  }
   function fitCanvas(cv) {
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);   // pixel art: 2x is as sharp, and a 3x canvas is over twice the pixels to draw
     if (!cv.style.width) { cv.style.width = '100%'; cv.style.height = cv.dataset.h || '100%'; }
     const box = cv.dataset.h ? cv : cv.parentElement;
     let r = sizeWatch && canvasSize.get(box);
@@ -1290,11 +1304,21 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const { width: W, height: H } = petCanvas.getBoundingClientRect();
     return petXY(W, H);
   }
+  // add ?fps to the address to see frames per second (and the slowest frame) in the corner, for checking smoothness
+  if (/[?&]fps\b/.test(location.search)) {
+    const el = document.createElement('div'); el.className = 'fps-meter'; document.body.appendChild(el);
+    let n = 0, worst = 0, last = performance.now(), t0 = last;
+    const loop = now => { n++; worst = Math.max(worst, now - last); last = now;
+      if (now - t0 >= 1000) { el.textContent = `${Math.round(n * 1000 / (now - t0))} fps · slowest ${Math.round(worst)} ms`; n = 0; worst = 0; t0 = now; }
+      requestAnimationFrame(loop); };
+    requestAnimationFrame(loop);
+  }
   function petFrame(ms) {
     requestAnimationFrame(petFrame);              // schedule first, so one bad frame never stops it
     if (document.hidden || !$('battleLayer').hidden || !$('walkLayer').hidden || !$('visitLayer').hidden) return;   // covered: save the battery
     const t = ms / 1000, dt = Math.min(0.05, t - (P.last || t)); P.last = t;
     if (sheetKind === 'starter') drawStarters(t);
+    if (sheetKind === 'party' || tradeAnimOn()) drawTradeCvs(t);
     const sp = petSpecies();
     if (P.slotShown !== !sp) { P.slotShown = !sp; $('palSlot').hidden = !!sp; }    // touch the page only when it changes
     const { dpr, W, H } = fitCanvas(petCanvas);
@@ -1338,8 +1362,9 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (s.mainMarker && !talking && !gd && $('react').hidden) {                // a gold triangle bobbing above the main Pokémon
       const top = y - box.h * scale - 14 + Math.sin(t * 3) * 3;
       petCtx.beginPath(); petCtx.moveTo(x - 12, top - 16); petCtx.lineTo(x + 12, top - 16); petCtx.lineTo(x, top); petCtx.closePath();
+      petCtx.fillStyle = 'rgba(0,0,0,.18)'; petCtx.save(); petCtx.translate(0, 2); petCtx.fill(); petCtx.restore();   // a soft drop shadow (no slow canvas blur)
       petCtx.fillStyle = '#ffcf3f'; petCtx.strokeStyle = 'rgba(60,40,0,.55)'; petCtx.lineWidth = 2; petCtx.lineJoin = 'round';
-      petCtx.shadowColor = 'rgba(0,0,0,.25)'; petCtx.shadowBlur = 4; petCtx.fill(); petCtx.shadowBlur = 0; petCtx.stroke();
+      petCtx.fill(); petCtx.stroke();
     }
     if (s.nameplateOn && !talking && !gd) drawNameplate(x, y, H);
     if (P.act && (P.act.loop ? at > P.act.dur : done)) P.act = null;
@@ -1433,6 +1458,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       }
     });
   }
+  const tradeAnimOn = () => !!document.getElementById('tradeAnim');
   function drawStarters(t) {
     document.querySelectorAll('.starter-cv').forEach(cv => {
       const sp = data.pokemon.find(p => p.id === cv.dataset.id); if (!sp) return;
@@ -1445,11 +1471,12 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   }
   // tap the Pokémon: it hops
   petCanvas.addEventListener('click', e => {
+    if (D.lines) { talkNext(); return; }                    // a dialogue is open: tapping moves it along
     const sp = petSpecies(); if (!sp || P.act) return;
     const r = petCanvas.getBoundingClientRect(), { x, y } = petPos();
     const box = PP.Sprite.idleBox(sp.folder), sc = data.settings.petScale * petZoom() * sp.size / 100;
     const px = e.clientX - r.left, py = e.clientY - r.top;
-    if (Math.abs(px - x) < box.w * sc * 0.6 && py < y + 10 && py > y - box.h * sc - 10) { playAnim('Hop'); react(data.settings.emoTap); return; }
+    if (Math.abs(px - x) < box.w * sc * 0.6 && py < y + 10 && py > y - box.h * sc - 10) { playAnim('Hop'); talk('tap', data.settings.emoTap); return; }
     if (!data.settings.buddiesOn) return;
     const W = r.width, H = r.height, t = performance.now() / 1000;
     for (const b of budList()) {
@@ -1461,6 +1488,56 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       }
     }
   });
+
+  // ---------------- dialogue (Mystery Dungeon style) ----------------
+  // The partner says something that fits its nature (js/dialogs.js), one page at a time, with the matching face.
+  // Tap the box (or the Pokémon) to finish the line / go to the next page. It closes by itself if left alone.
+  const D = { lines: null, page: 0, shown: 0, timer: 0, closeAt: 0, last: {}, lastAuto: -1e9 };
+  function talk(ev, emotion, auto) {
+    const s = data.settings, e = partnerEntry(), sp = petSpecies();
+    const nat = e && S.natureOf(e), D_ = PP.DIALOGS || {};
+    const set = nat && ((D_[nat] || D_[(PP.DIALOG_FALLBACK || {})[nat]] || {})[ev]);
+    if (!s.talkOn || !set || !set.length || storyOn() || sheetKind === 'starter') return react(emotion);
+    const now = performance.now() / 1000;
+    if (auto && (D.lines || now - D.lastAuto < Math.max(60, s.reactIdleSec * 3))) return;   // don't nag
+    if (auto) D.lastAuto = now;
+    let i = Math.floor(Math.random() * set.length);
+    if (set.length > 1 && i === D.last[ev]) i = (i + 1) % set.length;   // not the same one twice in a row
+    D.last[ev] = i; D.lines = set[i]; D.page = 0;
+    R.lastIdle = now; $('react').hidden = true;
+    $('pmd').hidden = false; $('pmd').classList.remove('pop'); void $('pmd').offsetWidth; $('pmd').classList.add('pop');
+    PP.Audio.sfx('talkopen'); talkPage();
+  }
+  function talkPage() {
+    const e = partnerEntry(), sp = petSpecies(); if (!e || !sp) return talkClose();
+    const [emo, raw] = D.lines[D.page];
+    const text = raw.replace(/\{name\}/g, labelOf(e)).replace(/\{trainer\}/g, save.name || 'Trainer');
+    const img = $('pmdImg'), normal = PP.Sprite.portrait(sp.folder, emo) || '';
+    img.classList.remove('shiny', 'shiny-fb'); img.onerror = null;
+    if (e.shiny) { img.classList.add('shiny'); img.onerror = () => { img.onerror = null; img.src = normal; img.classList.add('shiny-fb'); }; img.src = PP.Sprite.portrait(sp.folder, emo, true); }
+    else img.src = normal;
+    const f = $('pmdFace'); f.classList.remove('bump'); void f.offsetWidth; f.classList.add('bump');
+    $('pmdWho').textContent = labelOf(e) + ':';
+    $('pmdNext').classList.remove('on'); clearInterval(D.timer); D.shown = 0; D.full = text; D.closeAt = 0;
+    D.timer = setInterval(() => {                               // typewriter
+      D.shown++; $('pmdTxt').textContent = text.slice(0, D.shown);
+      if (/[\p{L}\p{N}]/u.test(text[D.shown - 1])) PP.Audio.blip(sp.name);   // the story's "pip"; each species has its own pitch
+      if (D.shown >= text.length) talkDone();
+    }, 28);
+  }
+  function talkDone() {
+    clearInterval(D.timer); D.timer = 0; $('pmdTxt').textContent = D.full; $('pmdNext').classList.add('on');
+    clearTimeout(D.closeAt); D.closeAt = setTimeout(talkNext, 6000);   // left alone: move on by itself
+  }
+  function talkNext() {
+    if (!D.lines) return;
+    if (D.timer) return talkDone();
+    clearTimeout(D.closeAt);
+    if (++D.page < D.lines.length) { PP.Audio.sfx('talknext'); return talkPage(); }
+    talkClose();
+  }
+  function talkClose() { clearInterval(D.timer); clearTimeout(D.closeAt); D.timer = 0; D.lines = null; $('pmd').hidden = true; }
+  $('pmd').addEventListener('click', e => { e.stopPropagation(); talkNext(); });
 
   // ---------------- reaction bubbles ----------------
   // The Pokémon's emotion portrait pops up above it, at most once every `reactGapSec` seconds.
@@ -1483,7 +1560,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const s = data.settings, now = performance.now() / 1000;
     if (!s.reactIdleSec || now - R.lastIdle < s.reactIdleSec) return;
     R.lastIdle = now;
-    react(data.needs.some(n => save.needs[n.id] < s.lowNeed) ? s.emoLow : s.emoContent);
+    if (data.needs.some(n => save.needs[n.id] < s.lowNeed)) talk('low', s.emoLow, true); else react(s.emoContent);
   }
   function placeReact(t, x, y, h, W) {
     const el = $('react'); if (el.hidden) return;
@@ -2125,7 +2202,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       if ((exploreTab === 'story' && !s.storyMode) || (exploreTab === 'dungeons' && !dunOn)) exploreTab = 'wild';   // switched off in the admin
       const TABS = [s.storyMode && ['story', 'flag', 'Story'], ['wild', 'paw', 'Wild battles'], dunOn && ['dungeons', 'compass', 'Dungeons'], ['events', 'sparkle', 'Events']].filter(Boolean);
       const tabs = TABS.length < 2 ? '' : `<div class="seg">${TABS.map(([id, ic, label]) => `<button class="seg-btn${exploreTab === id ? ' on' : ''}" data-do="explore-tab" data-id="${id}">${I(ic)}${label}</button>`).join('')}</div>`;
-      if (exploreTab === 'dungeons') { const dv = dunView && dunOf(dunView); return { title: s.tabExplore, body: tabs + centerHTML() + (dv && dv.enabled ? dungeonDetailHTML(dv) : dungeonsHTML()) }; }
+      if (exploreTab === 'dungeons') { const dv = dunView && dunOf(dunView); return { title: s.tabExplore, body: tabs + centerHTML() + autoRowHTML() + (dv && dv.enabled ? dungeonDetailHTML(dv) : dungeonsHTML()) }; }
       if (exploreTab === 'story') return { title: s.tabExplore, body: tabs + centerHTML() + storyHTML() };
       if (exploreTab === 'events') return { title: s.tabExplore, body: tabs + centerHTML() + eventsHTML() };
       // story mode off: the Gen 1 wild battle areas, plus any older area the player has already played (still replayable).
@@ -2207,7 +2284,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       };
       const cards = list.map(areaCard).join('');
       const oldCards = older.length ? `<details class="old-areas"><summary>${I('pin')}<span>Areas you’ve played before (${older.length})</span>${I('chevron')}</summary>${older.map(areaCard).join('')}</details>` : '';
-      return { title: s.tabExplore, body: tabs + centerHTML() + res
+      return { title: s.tabExplore, body: tabs + centerHTML() + autoRowHTML() + res
         + (s.wildLabel ? `<div class="cat-tabs"><button class="cat-tab on" aria-pressed="true">${esc(s.wildLabel)}</button></div>` : '')
         + (() => { const f = featuredArea(); return f ? `<div class="today-chal">${I('star')}<div><b>Today’s challenge: ${esc(f.name)}</b><small>+${s.featuredBonusPct}% coins and EXP there today · a new area every day</small></div></div>` : ''; })()
         + `<div class="sec-label">Wild areas${nd ? ` · ${esc(nd.label)} ${Math.round(save.needs[nd.id])}/100` : ''}${s.dailyFullTrips ? ` · full rewards ${Math.min(tripsToday(), s.dailyFullTrips)}/${s.dailyFullTrips} today` : ''}</div>`
@@ -2409,7 +2486,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   };
   // ---------------- friends (online only; data in js/online/social.js) ----------------
   const SO = PP.Social || { on: false };
-  let friendView = null, friendQuery = '', friendResults = null, friendSuggest = null, suggestBusy = false, chatPair = null, chatUnsub = null, chatMsgs = [], tradePicking = false;
+  let friendView = null, friendQuery = '', friendResults = null, friendSuggest = null, suggestBusy = false, chatPair = null, chatUnsub = null, chatMsgs = [], tradePicking = false, tradeSel = null;
   const handled = new Set();              // trades and battles this tab already acted on
   let pvpOn = null;
   const portraitOf = sp => { const p = speciesOf(sp); return p ? PP.Sprite.portrait(p.folder) : null; };
@@ -2432,6 +2509,63 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   const tradeable = () => save.box.length > 1 ? save.box.filter(e => e.uid !== save.partner) : [];
   const entryCard = (e, extra) => { const sp = speciesOf(e.species) || { name: e.species };
     return `<div class="t-mon">${avatarImg(e.species)}<div><b>${esc(e.nickname || sp.name)}</b><small>Lv ${e.level}${extra ? ' · ' + extra : ''}</small></div></div>`; };
+
+  // ---- the trade table: your Pokémon on the left, your friend's on the right, both moving (drawn in petFrame)
+  PP.ICONS.swap = PP.ICONS.swap || '<path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>';
+  function tradeMonHTML(e) {
+    const sp = speciesOf(e.species) || { name: e.species, type1: 'normal', type2: 'none' }, nat = S.natureById(e.nature), held = e.held && itemOf(e.held);
+    const chip = t => `<span class="type-chip" style="--c:${(PP.TYPES || {})[t] || '#888'}">${esc(t)}</span>`;
+    return `<div class="tr-mon${e.shiny ? ' is-shiny' : ''}"><div class="tr-stage"><canvas class="trade-cv" data-sp="${esc(sp.id || '')}"${e.shiny ? ' data-shiny="1"' : ''}></canvas>${e.shiny ? '<i class="shiny-star" title="Shiny">✦</i>' : ''}</div>
+      <b>${esc(e.nickname || sp.name)}</b><small>Lv ${e.level}${nat ? ` · ${esc(nat.name)}` : ''}</small>
+      <div class="tr-types">${chip(sp.type1)}${sp.type2 && sp.type2 !== 'none' ? chip(sp.type2) : ''}</div>
+      ${held ? `<small class="tr-held">${I('bag')}${esc(held.name)}</small>` : ''}</div>`;
+  }
+  const tradeEmptyHTML = (text, wait) => `<div class="tr-mon empty${wait ? ' wait' : ''}"><div class="tr-stage">${I('pokeball')}</div><b>${text}</b></div>`;
+  function tradeHTML(f, inOffer, outOffer) {
+    const mine = tradeable(), sel = mine.find(e => e.uid === tradeSel);
+    const picking = !!inOffer || (!outOffer && tradePicking);
+    const left = outOffer ? tradeMonHTML(outOffer.offer) : sel ? tradeMonHTML(sel) : tradeEmptyHTML(picking ? 'Pick one below' : 'Your Pokémon');
+    const right = inOffer ? tradeMonHTML(inOffer.offer) : tradeEmptyHTML(outOffer ? `Waiting for ${esc(f.name)}…` : `${esc(f.name)} picks after you`, !!outOffer);
+    const table = `<div class="trade${inOffer || outOffer ? ' live' : ''}"><div class="tr-side"><span class="tr-label">You</span>${left}</div>
+      <div class="tr-mid">${I('swap')}</div><div class="tr-side"><span class="tr-label">${esc(f.name)}</span>${right}</div></div>`;
+    const picker = !picking ? '' : mine.length ? `<p class="tr-hint">${inOffer ? `Choose what to give ${esc(f.name)} in return:` : 'Which Pokémon do you want to offer?'}</p><div class="t-grid">${mine.map(e => { const sp = speciesOf(e.species) || { name: e.species };
+        return `<button class="t-pick${e.uid === tradeSel ? ' on' : ''}" data-do="t-sel" data-id="${esc(e.uid)}">${avatarImg(e.species)}<b>${esc(e.nickname || sp.name)}</b><small>Lv ${e.level}</small></button>`; }).join('')}</div>`
+      : '<p class="muted" style="text-align:left">You need at least 2 Pokémon to trade (your partner on the home screen stays with you).</p>';
+    const acts = inOffer ? `<button class="btn" data-do="t-decline" data-id="${esc(inOffer.id)}">Decline</button><button class="btn btn-primary" data-do="t-accept" data-id="${esc(inOffer.id)}" data-uid="${esc(sel ? sel.uid : '')}"${sel ? '' : ' disabled'}>${I('swap')}Trade!</button>`
+      : outOffer ? `<button class="btn" data-do="t-cancel" data-id="${esc(outOffer.id)}">Take it back</button>`
+      : tradePicking ? `<button class="btn" data-do="t-pick" data-id="0">Cancel</button><button class="btn btn-primary" data-do="t-offer" data-id="${esc(f.uid)}" data-uid="${esc(sel ? sel.uid : '')}"${sel ? '' : ' disabled'}>${I('swap')}Send offer</button>`
+      : `<button class="btn btn-primary" data-do="t-pick" data-id="1">${I('box')}Offer a Pokémon</button>`;
+    return `<div class="f-box trade-box">${table}${picker}<div class="f-actions">${acts}</div></div>`;
+  }
+  function drawTradeCvs(t) {
+    document.querySelectorAll('.trade-cv').forEach((cv, i) => {
+      const sp = speciesOf(cv.dataset.sp); if (!sp) return;
+      const dpr = window.devicePixelRatio || 1, W = cv.offsetWidth, H = cv.offsetHeight; if (!W) return;   // layout size: the trade animation scales these
+      if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+      const g = cv.getContext('2d'), box = PP.Sprite.idleBox(sp.folder);
+      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const k = Math.max(1, Math.min(3, (H * 0.78) / Math.max(1, box.h), (W * 0.8) / Math.max(1, box.w)));
+      PP.Sprite.draw(g, sp.folder, { x: W / 2, y: H * 0.9, scale: k, t: t + i * .37, anim: 'Idle', dir: 'down', shiny: cv.dataset.shiny === '1' });
+    });
+  }
+  /** the trade itself: yours leaves in its Poké Ball, theirs arrives */
+  function tradeAnim(gave, got, name) {
+    if (!$('battleLayer').hidden || !$('walkLayer').hidden) return false;   // busy: a toast instead
+    const old = $('tradeAnim'); if (old) old.remove();
+    const gs = speciesOf(got.species), el = document.createElement('div');
+    el.id = 'tradeAnim'; el.className = 'trade-anim';
+    el.innerHTML = `<div class="ta-scrim"></div><div class="ta-stage">
+        <div class="ta-mon ta-out"><canvas class="trade-cv" data-sp="${esc(gave.species)}"${gave.shiny ? ' data-shiny="1"' : ''}></canvas></div>
+        <div class="ta-ball">${I('pokeball')}</div><div class="ta-ball back">${I('pokeball')}</div><div class="ta-flash"></div>
+        <div class="ta-mon ta-in"><canvas class="trade-cv" data-sp="${esc(got.species)}"${got.shiny ? ' data-shiny="1"' : ''}></canvas></div></div>
+      <div class="ta-text"><span class="inc-kicker" style="--c:#2f86eb">${I('swap')}Trade complete</span>
+        <h3>${esc(labelOf(got))} joined you!</h3><p>You sent ${esc(labelOf(gave))} to ${esc(name)}. Take good care of each other!</p>
+        <button class="btn btn-primary" data-do="ta-close">Welcome, ${esc(labelOf(got))}!</button></div>`;
+    $('walkLayer').parentNode.appendChild(el);
+    PP.Audio.sfx('trade');
+    setTimeout(() => { PP.Audio.sfx('catch'); if (gs) PP.Audio.cry(gs.folder, false, gs.id); }, 2500);
+    return true;
+  }
 
   function friendsListHTML() {
     const st = SO.state;
@@ -2495,16 +2629,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       : myInvite ? `<div class="f-box"><p>Waiting for <b>${esc(f.name)}</b> to accept your battle…</p><div class="f-actions"><button class="btn" data-do="b-cancel" data-id="${esc(myInvite.id)}">Cancel</button></div></div>`
       : `<button class="btn btn-primary f-big" data-do="b-invite" data-id="${esc(f.uid)}">${I('swords')}Challenge to a live battle</button>${online ? '' : `<p class="muted" style="margin:6px 0 0">${esc(f.name)} is offline, so they’ll see it next time they play.</p>`}`;
     const inOffer = offersIn().find(t => t.from === f.uid), outOffer = offersOut().find(t => t.to === f.uid);
-    const mine = tradeable();
-    const picker = (act, id) => mine.length ? `<div class="t-grid">${mine.map(e => { const sp = speciesOf(e.species) || { name: e.species };
-        return `<button class="t-pick" data-do="${act}" data-id="${esc(id)}" data-uid="${esc(e.uid)}">${avatarImg(e.species)}<b>${esc(e.nickname || sp.name)}</b><small>Lv ${e.level}</small></button>`; }).join('')}</div>`
-      : '<p class="muted" style="text-align:left">You need at least 2 Pokémon to trade (your partner on the home screen stays with you).</p>';
-    const trade = inOffer ? `<div class="f-box"><p><b>${esc(f.name)}</b> offers:</p>${entryCard(inOffer.offer)}<p style="margin-top:10px">Pick one of yours to give back:</p>${picker('t-accept', inOffer.id)}
-        <div class="f-actions"><button class="btn" data-do="t-decline" data-id="${esc(inOffer.id)}">Decline</button></div></div>`
-      : outOffer ? `<div class="f-box"><p>You offered:</p>${entryCard(outOffer.offer)}<p class="muted" style="text-align:left">Waiting for ${esc(f.name)} to pick one of theirs…</p>
-        <div class="f-actions"><button class="btn" data-do="t-cancel" data-id="${esc(outOffer.id)}">Take it back</button></div></div>`
-      : tradePicking ? `<div class="f-box"><p>Which Pokémon do you want to offer?</p>${picker('t-offer', f.uid)}<div class="f-actions"><button class="btn" data-do="t-pick" data-id="0">Cancel</button></div></div>`
-      : `<button class="btn f-big" data-do="t-pick" data-id="1">${I('box')}Offer a Pokémon to trade</button>`;
+    const trade = tradeHTML(f, inOffer, outOffer);
     return `<button class="f-back" data-do="friend" data-id="">${I('chevron')}Friends</button>
       <div class="f-head">${avatarImg(p.avatar)}<div><b>${esc(f.name)}</b><span>${dot(f.uid)}${esc(statusText(f.uid))}${p.level ? ` · Trainer Lv ${p.level}` : ''}</span>
         <small>${p.caught ? `${p.caught} Pokémon caught` : ''}${p.badges ? ` · ${p.badges} badge${p.badges === 1 ? '' : 's'}` : ''}</small></div></div>
@@ -2526,7 +2651,11 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   function openChat(pair) {
     if (chatUnsub) chatUnsub();
     chatPair = pair; chatMsgs = [];
+    let loaded = false;
     chatUnsub = SO.openChat(pair, list => {
+      const last = list[list.length - 1];                 // a new message from them while the chat is open: a soft ding
+      if (loaded && list.length > chatMsgs.length && last && last.from !== PP.Cloud.user.uid) PP.Audio.sfx('message');
+      loaded = true;
       chatMsgs = list; SO.markRead(pair);
       const log = $('chatLog');
       if (log) { log.innerHTML = chatHTML(); log.scrollTop = log.scrollHeight; }
@@ -2789,7 +2918,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       const ref = await SO.offerTrade(f.uid, f.name, plain(e));
       handled.add(ref.id); takeOut(e.uid); save.tradesDone[ref.id] = 'offered';
       S.log('pokemon', `Offered ${labelOf(e)} to ${f.name} in a trade`);
-      tradePicking = false; commit(); toast(`Offer sent to ${f.name}`);
+      tradePicking = false; tradeSel = null; commit(); toast(`Offer sent to ${f.name}`);
     } catch (err) { toast('Couldn’t send the offer. Try again.'); }
   }
   async function acceptTrade(id, entryUid) {
@@ -2801,8 +2930,8 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     takeOut(e.uid); const got = putIn(t.offer, `Traded from ${t.fromName}`);
     save.tradesDone[id] = 'received';
     S.log('pokemon', `Traded ${labelOf(e)} to ${t.fromName} for ${got ? labelOf(got) : t.offer.species}`);
-    commit(); PP.Audio.sfx('catch'); if (got) setTimeout(() => { const gs = speciesOf(got.species); if (gs) PP.Audio.cry(gs.folder, false, gs.id); }, 700);
-    toast(`Trade complete! ${got ? labelOf(got) : 'Your new Pokémon'} joined you.`);
+    commit(); tradeSel = null; renderSheet();
+    if (!got || !tradeAnim(e, got, t.fromName)) { PP.Audio.sfx('catch'); toast(`Trade complete! ${got ? labelOf(got) : 'Your new Pokémon'} joined you.`); }
   }
   async function cancelTrade(id) {
     const t = SO.state.tradesOut.find(x => x.id === id); if (!t) return;
@@ -2821,7 +2950,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         const got = putIn(t.give, `Traded from ${t.toName}`);
         save.tradesDone[t.id] = 'done'; changed = true;
         S.log('pokemon', `Trade with ${t.toName} complete: got ${got ? labelOf(got) : t.give.species}`);
-        toast(`${t.toName} accepted your trade! ${got ? labelOf(got) : 'A new Pokémon'} joined you.`); PP.Audio.sfx('catch');
+        if (!got || !tradeAnim(t.offer, got, t.toName)) { toast(`${t.toName} accepted your trade! ${got ? labelOf(got) : 'A new Pokémon'} joined you.`); PP.Audio.sfx('catch'); }
         SO.closeTrade(t.id, 'done').catch(() => {});
       } else if (t.status === 'declined' && done !== 'returned' && done !== 'cancelled') {
         putIn(t.offer, 'Returned from a trade'); save.tradesDone[t.id] = 'returned'; changed = true;
@@ -2846,7 +2975,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       root: layer, data, kind: 'pvp', bag: {}, trainer: { name, prize: 0 },
       team: (b.teams[side] || []).map(e => Object.assign({}, e, { hp: null, uid: newUid() })),
       foes: (b.teams[other] || []).map(e => ({ species: e.species, level: e.level, ivs: e.ivs, held: e.held || '', nature: e.nature, mint: e.mint, shiny: !!e.shiny, ...(Array.isArray(e.moves) ? { moves: e.moves } : {}) })),
-      backgrounds: [pick(data.settings.battleBgGym), pick(data.settings.battleBgLand)].filter(Boolean),
+      backgrounds: [pick('battle-gym'), pick(data.settings.battleBgGym), pick(data.settings.battleBgLand)].filter(Boolean),   // friend battles: always the gym
       pvp: { side, seed: b.seed, exchange: (turn, choice) => SO.exchange(b.id, side, turn, choice) },
       onEnd: r => {
         layer.hidden = true; layer.innerHTML = ''; pvpOn = null;
@@ -2872,23 +3001,51 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   }
   /** react to friends' requests, trades and battles */
   const seenAlerts = new Set();
+  // ---------------- a pop-up for a battle challenge or a trade offer ----------------
+  // One at a time, never over a battle, walk or story scene. It goes away by itself if the other player takes it back.
+  const popQ = []; let popCur = null;
+  const popItem = p => (p.kind === 'battle' ? invitesIn() : offersIn()).find(x => x.id === p.id);
+  function queuePop(kind, id) { if ((!popCur || popCur.id !== id) && !popQ.some(p => p.id === id)) popQ.push({ kind, id }); }
+  function closePop() { popCur = null; const el = $('incoming'); if (el) el.remove(); setTimeout(showPop, 400); }
+  function showPop() {
+    if (popCur && !popItem(popCur)) closePop();
+    if (popCur || !popQ.length || !$('battleLayer').hidden || !$('walkLayer').hidden || storyOn()) return;
+    let p; while ((p = popQ.shift()) && !popItem(p));
+    if (!p) return;
+    popCur = p; const x = popItem(p), battle = p.kind === 'battle';
+    const uid = battle ? x.a : x.from, name = battle ? x.names.a : x.fromName, prof = SO.state.profiles[uid] || {};
+    const el = document.createElement('div'); el.id = 'incoming'; el.className = 'incoming';
+    el.innerHTML = `<div class="inc-scrim" data-do="pop-close"></div><div class="inc-card" role="dialog" aria-modal="true" style="--c:${battle ? '#e8590c' : '#2f86eb'}">
+      <span class="inc-kicker">${I(battle ? 'swords' : 'box')}${battle ? 'Battle challenge' : 'Trade offer'}</span>
+      <div class="inc-who">${avatarImg(prof.avatar)}<p><b>${esc(name)}</b> ${battle ? 'challenges you to a live battle!' : 'wants to trade with you. They offer:'}</p></div>
+      ${battle ? '' : entryCard(x.offer)}
+      <div class="inc-actions">${battle
+        ? `<button class="btn" data-do="b-decline" data-id="${esc(x.id)}">Not now</button><button class="btn btn-primary" data-do="b-accept" data-id="${esc(x.id)}">${I('swords')}Battle!</button>`
+        : `<button class="btn" data-do="t-decline" data-id="${esc(x.id)}">Decline</button><button class="btn btn-primary" data-do="pop-trade" data-id="${esc(uid)}">${I('box')}Pick one to give</button>`}</div>
+      <button class="inc-later" data-do="pop-close">Decide later</button></div>`;
+    $('walkLayer').parentNode.appendChild(el);
+  }
+  setInterval(() => { if (SO.on) showPop(); }, 2000);   // shows a waiting one once a battle or walk is over
+
   function onSocial() {
     settleTrades();
     SO.state.battlesOut.forEach(b => {      // your challenge was accepted: start
       if (b.status === 'active' && !handled.has(b.id) && fresh(b, 2)) startPvp(b, 'a');
       if (b.status === 'declined' && !seenAlerts.has('d' + b.id) && fresh(b, 5)) { seenAlerts.add('d' + b.id); toast(`${b.names.b} can’t battle right now.`); }
     });
-    const note = (key, text) => { if (!seenAlerts.has(key)) { seenAlerts.add(key); if (!firstSocial) { toast(text); PP.Audio.sfx('pop'); } } };
-    SO.state.reqIn.forEach(r => note('r' + r.id, `${r.fromName} sent you a friend request`));
-    invitesIn().forEach(b => note('b' + b.id, `${b.names.a} challenges you to a battle!`));
-    offersIn().forEach(t => note('t' + t.id, `${t.fromName} offered you a trade`));
+    const note = (key, text, sound) => { if (!seenAlerts.has(key)) { seenAlerts.add(key); if (!firstSocial) { toast(text); PP.Audio.sfx(sound || 'pop'); } } };
+    SO.state.reqIn.forEach(r => note('r' + r.id, `${r.fromName} sent you a friend request`, 'friend'));
+    SO.state.friends.forEach(f => { if (f.since && Date.now() - SO.ms(f.since) < 120000) note('f' + f.id, `You and ${f.name} are now friends!`, 'friend'); });   // only just made
+    invitesIn().forEach(b => { if (!seenAlerts.has('b' + b.id)) queuePop('battle', b.id); note('b' + b.id, `${b.names.a} challenges you to a battle!`, 'alert'); });
+    offersIn().forEach(t => { if (!seenAlerts.has('t' + t.id)) queuePop('trade', t.id); note('t' + t.id, `${t.fromName} offered you a trade`, 'trade'); });
+    showPop();
     SO.state.friends.forEach(f => {                  // a friend's Pokémon came to visit: it shows up on your home screen
       const vis = f.visit, me = PP.Cloud.user.uid;
       if (!vis || vis.from === me || !vis.at || Date.now() - SO.ms(vis.at) > 120000) return;
       const key = 'v' + f.id + SO.ms(vis.at); if (seenAlerts.has(key)) return;
       seenAlerts.add(key); welcomeGuest(f, vis);
     });
-    SO.state.friends.forEach(f => { if (SO.unread(f) && f.id !== chatPair) note('m' + f.id + SO.ms(f.last.at), `${f.name}: ${f.last.text.slice(0, 60)}`); });
+    SO.state.friends.forEach(f => { if (SO.unread(f) && f.id !== chatPair) note('m' + f.id + SO.ms(f.last.at), `${f.name}: ${f.last.text.slice(0, 60)}`, 'message'); });
     firstSocial = false;
     updateFriendsBadge();
     if (sheetKind === 'party') renderSheet();
@@ -3686,6 +3843,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       return;
     }
     const b = e.target.closest('[data-do]'); if (!b) { if (e.target.closest('.rv-scrim')) closeReveal(); return; }
+    if (b.closest('#incoming') && b.dataset.do !== 'pop-close') setTimeout(() => { if (popCur) { popCur = null; const el = $('incoming'); if (el) el.remove(); } }, 0);   // answered
     const id = b.dataset.id;
     if (b.dataset.do === 'reveal-close') { closeReveal(); return; }
     if (b.closest('#reveal')) closeReveal(true);              // another button on the reveal (e.g. Hatch now) closes it first
@@ -3759,7 +3917,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'dun-home': if (dun && !dun.over) dunEnd('home'); break;
       case 'dun-leave': if (dun && !dun.over && !dun.fight && confirm('Head home now? You keep everything you found.')) dunEnd('home'); break;
       case 'dun-close': dunClose(); break;
-      case 'friend': friendView = id || null; tradePicking = false; if (!friendView) closeChat(); renderSheet(); $('sheetBody').scrollTop = 0; break;
+      case 'friend': friendView = id || null; tradePicking = false; tradeSel = null; if (!friendView) closeChat(); renderSheet(); $('sheetBody').scrollTop = 0; break;
       case 'f-suggest': friendSuggest = null; renderSheet(); loadSuggestions(); break;
       case 'f-add': SO.sendRequest(id, b.dataset.name).then(() => toast('Friend request sent'), () => toast('Couldn’t send the request. Try again.')); break;
       case 'r-accept': { const r = SO.state.reqIn.find(x => x.id === id); if (r) SO.accept(r).then(() => toast(`You and ${r.fromName} are now friends!`), () => toast('Couldn’t accept. Try again.')); break; }
@@ -3769,9 +3927,13 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'f-visit': startVisit(id); break;
       case 'visit-leave': leaveVisit(); break;
       case 'b-accept': acceptBattle(id); break;
+      case 'pop-close': closePop(); break;
+      case 'pop-trade': friendView = id; tradePicking = false; tradeSel = null; openSheet('party'); break;
       case 'b-decline': SO.declineBattle(id).catch(() => {}); break;
       case 'b-cancel': SO.cancelBattle(id).catch(() => {}); break;
-      case 't-pick': tradePicking = id === '1'; renderSheet(); break;
+      case 't-pick': tradePicking = id === '1'; tradeSel = null; renderSheet(); break;
+      case 't-sel': tradeSel = tradeSel === id ? null : id; renderSheet(); break;
+      case 'ta-close': { const el = $('tradeAnim'); if (el) el.remove(); break; }
       case 't-offer': offerTrade(id, b.dataset.uid); break;
       case 't-accept': acceptTrade(id, b.dataset.uid); break;
       case 't-decline': SO.declineTrade(id).catch(() => {}); break;
@@ -3785,6 +3947,10 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     }
   });
   document.addEventListener('change', e => {
+    if (e.target.dataset && 'autobattle' in e.target.dataset) {
+      const on = e.target.checked; try { localStorage.setItem(AUTO_KEY, on ? '1' : '0'); } catch (err) {}
+      toast(on ? 'Auto battle on: your Pokémon will battle by themselves' : 'Auto battle off'); return;
+    }
     if (e.target.dataset && 'expshare' in e.target.dataset) { save.expShareOn = e.target.checked; S.log('item', `EXP Share turned ${save.expShareOn ? 'on' : 'off'}`); commit(); toast(`EXP Share ${save.expShareOn ? 'on' : 'off'}`); return; }
     // a sound-effects volume change plays a short sound at the new volume
     if (e.target.dataset && e.target.dataset.vol === 'sfx' && +e.target.value > 0) PP.Audio.move('normal');

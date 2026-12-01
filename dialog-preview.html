@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Dialogue Preview</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #1b2030; font: 15px/1.4 system-ui, -apple-system, sans-serif; color: #15171c; }
+    .frame { width: min(420px, 100vw); display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+    .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: #fff; border-radius: 14px; padding: 10px; }
+    .bar label { font-size: 12px; font-weight: 700; color: #5a606c; display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 120px; }
+    .bar select, .bar input[type=text] { font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid #cfd3da; border-radius: 8px; background: #fff; }
+    .bar .chk { flex-direction: row; align-items: center; flex: none; min-width: 0; gap: 6px; }
+    .scene { position: relative; aspect-ratio: 3 / 4; border-radius: 18px; overflow: hidden; background: #8fc27a center / cover; user-select: none; -webkit-user-select: none; }
+    .scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+    .hint { position: absolute; top: 10px; left: 0; right: 0; text-align: center; font-size: 12px; font-weight: 700; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.6); pointer-events: none; }
+    .acts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .acts button { font: inherit; font-weight: 700; font-size: 14px; padding: 10px 6px; border: 0; border-radius: 12px; background: #fff; color: #15171c; cursor: pointer; }
+    .acts button:active { transform: scale(.97); }
+
+    /* ---- the Mystery Dungeon style dialogue box ---- */
+    .pmd { position: absolute; left: 10px; right: 10px; bottom: 12px; display: none; cursor: pointer; }
+    .pmd.on { display: block; animation: pmdIn .18s ease-out; }
+    @keyframes pmdIn { from { opacity: 0; transform: translateY(8px); } }
+    .pmd-face { position: absolute; left: 4px; bottom: calc(100% + 6px); width: 84px; height: 84px; padding: 3px; border-radius: 6px;
+      background: #0d1a3d; border: 3px solid #e9eefc; box-shadow: 0 0 0 2px #0d1a3d, 0 6px 14px rgba(0,0,0,.35); }
+    .pmd-face img { width: 100%; height: 100%; display: block; image-rendering: pixelated; border-radius: 2px; }
+    .pmd-face img.shiny { filter: hue-rotate(150deg) saturate(1.25); }
+    .pmd-face.bump { animation: bump .22s ease-out; }
+    @keyframes bump { 40% { transform: scale(1.08); } }
+    .pmd-box { position: relative; min-height: 96px; padding: 12px 16px 18px; border-radius: 10px;
+      background: linear-gradient(180deg, rgba(22, 38, 92, .94), rgba(10, 20, 58, .96));
+      border: 3px solid #e9eefc; box-shadow: 0 0 0 2px #0d1a3d, 0 8px 20px rgba(0,0,0,.4); color: #fff; }
+    .pmd-name { font-weight: 800; color: #ffd84a; margin-right: 6px; }
+    .pmd-text { font-weight: 600; font-size: 16px; line-height: 1.45; text-shadow: 0 1px 0 rgba(0,0,0,.5); letter-spacing: .01em; }
+    .pmd-next { position: absolute; right: 12px; bottom: 6px; font-size: 12px; color: #ffd84a; animation: blink .8s steps(2) infinite; visibility: hidden; }
+    .pmd-next.on { visibility: visible; }
+    @keyframes blink { 50% { opacity: 0; } }
+    .note { color: #aab3c8; font-size: 12px; text-align: center; }
+  </style>
+</head>
+<body>
+  <!-- A sandbox for the home-screen dialogue (js/dialogs.js). It never touches your save. -->
+  <div class="frame">
+    <div class="bar">
+      <label>Pokémon <input type="text" id="mon" list="monList" value="Eevee" autocomplete="off"></label>
+      <datalist id="monList"></datalist>
+      <label>Nature <select id="nature"></select></label>
+      <label class="chk"><input type="checkbox" id="shiny"> Shiny</label>
+      <label>Trainer name <input type="text" id="trainer" value="Kou"></label>
+    </div>
+    <div class="scene" id="scene">
+      <canvas id="cv"></canvas>
+      <div class="hint" id="hint">Tap the Pokémon, or use the buttons below</div>
+      <div class="pmd" id="pmd">
+        <div class="pmd-face" id="face"><img id="faceImg" alt=""></div>
+        <div class="pmd-box"><div class="pmd-text"><span class="pmd-name" id="who"></span><span id="txt"></span></div><span class="pmd-next" id="next">▼</span></div>
+      </div>
+    </div>
+    <div class="acts">
+      <button data-ev="feed">🍎 Feed</button>
+      <button data-ev="play">⭐ Play</button>
+      <button data-ev="wash">💧 Wash</button>
+      <button data-ev="rest">🌙 Rest</button>
+      <button data-ev="level">⬆️ Level up</button>
+      <button data-ev="low">💔 Need low</button>
+    </div>
+    <div class="note">Preview: 8 of the 25 natures have lines so far.</div>
+  </div>
+
+  <script src="js/catalog-pokemon.js?v=159"></script>
+  <script src="js/sprite.js?v=159"></script>
+  <script src="js/dialogs.js?v=159"></script>
+  <script>
+    (function () {
+      const $ = id => document.getElementById(id);
+      const mons = PP.POKEMON_CATALOG.filter(p => PP.Sprite.has(p.folder) && PP.Sprite.portrait(p.folder));
+      $('monList').innerHTML = mons.map(p => `<option value="${p.name}">`).join('');
+      $('nature').innerHTML = Object.keys(PP.DIALOGS).map(n => `<option value="${n}">${n[0].toUpperCase() + n.slice(1)}</option>`).join('');
+      $('scene').style.backgroundImage = 'url("assets/backgrounds/sakura-meadow.jpg")';
+
+      let sp = mons.find(p => p.name === 'Eevee') || mons[0];
+      $('mon').addEventListener('change', () => { const m = mons.find(p => p.name.toLowerCase() === $('mon').value.trim().toLowerCase()); if (m) { sp = m; PP.Sprite.preload(sp.folder); close(); } });
+      $('nature').addEventListener('change', close);
+
+      // ---- the Pokémon on the canvas ----
+      const cv = $('cv'), g = cv.getContext('2d');
+      let anim = 'Idle', animAt = 0, once = false;
+      const playAnim = (a, loop) => { anim = a; animAt = performance.now() / 1000; once = !loop; };
+      const scale = () => 3 * (sp.size || 100) / 100;
+      function frame(now) {
+        const t = now / 1000, dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+        if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+        g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+        const x = W / 2, y = H * 0.62, box = PP.Sprite.idleBox(sp.folder), s = scale();
+        g.fillStyle = 'rgba(0,0,0,.16)'; g.beginPath(); g.ellipse(x, y - 1, box.w * s * .3, box.w * s * .08, 0, 0, Math.PI * 2); g.fill();
+        const done = PP.Sprite.draw(g, sp.folder, { x, y, scale: s, t: once ? t - animAt : t, anim, dir: 'down', once, shiny: $('shiny').checked });
+        if (once && done) { anim = 'Idle'; once = false; }
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+      cv.addEventListener('click', e => {
+        if (dlg) return advance();
+        const r = cv.getBoundingClientRect(), box = PP.Sprite.idleBox(sp.folder), s = scale();
+        const px = e.clientX - r.left, py = e.clientY - r.top, x = r.width / 2, y = r.height * 0.62;
+        if (Math.abs(px - x) < box.w * s * .7 && py < y + 12 && py > y - box.h * s - 12) say('tap');
+      });
+
+      // ---- the dialogue ----
+      const ANIM = { tap: 'Hop', feed: 'Eat', play: 'Hop', wash: 'Nod', rest: 'Sleep', level: 'Pose', low: 'Idle' };
+      const last = {};                         // don't repeat the same dialog twice in a row
+      let dlg = null, page = 0, shown = 0, timer = 0;
+      function say(ev) {
+        const set = (PP.DIALOGS[$('nature').value] || {})[ev]; if (!set || !set.length) return;
+        let i = Math.floor(Math.random() * set.length);
+        if (set.length > 1 && i === last[ev]) i = (i + 1) % set.length;
+        last[ev] = i; dlg = set[i]; page = 0;
+        playAnim(ANIM[ev], ev === 'rest');
+        $('hint').style.visibility = 'hidden';
+        $('pmd').classList.add('on'); show();
+      }
+      function show() {
+        const [emo, raw] = dlg[page], name = sp.name;
+        const text = raw.replace(/\{name\}/g, name).replace(/\{trainer\}/g, $('trainer').value.trim() || 'Trainer');
+        const img = $('faceImg'), shiny = $('shiny').checked, normal = PP.Sprite.portrait(sp.folder, emo);
+        img.className = ''; img.onerror = null;
+        if (shiny) { img.onerror = () => { img.onerror = null; img.src = normal; img.className = 'shiny'; }; img.src = PP.Sprite.portrait(sp.folder, emo, true); }
+        else img.src = normal;
+        const f = $('face'); f.classList.remove('bump'); void f.offsetWidth; f.classList.add('bump');
+        $('who').textContent = name + ':';
+        $('next').classList.remove('on'); shown = 0; clearInterval(timer);
+        timer = setInterval(() => {                // typewriter
+          shown++; $('txt').textContent = text.slice(0, shown);
+          if (shown >= text.length) { clearInterval(timer); timer = 0; $('next').classList.add('on'); }
+        }, 28);
+        $('txt').dataset.full = text;
+      }
+      function advance() {
+        if (timer) { clearInterval(timer); timer = 0; $('txt').textContent = $('txt').dataset.full; $('next').classList.add('on'); return; }
+        if (++page < dlg.length) return show();
+        close();
+      }
+      function close() { clearInterval(timer); timer = 0; dlg = null; $('pmd').classList.remove('on'); $('hint').style.visibility = ''; if (anim === 'Sleep') playAnim('Idle', true); }
+      $('pmd').addEventListener('click', e => { e.stopPropagation(); advance(); });
+      document.querySelectorAll('[data-ev]').forEach(b => b.addEventListener('click', () => { close(); say(b.dataset.ev); }));
+    })();
+  </script>
+</body>
+</html>

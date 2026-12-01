@@ -69,7 +69,11 @@ body { background: #0e1630; -webkit-tap-highlight-color: transparent; overscroll
 .need-ic { display: grid; color: var(--c); }
 .need-ic .ic { width: 15px; height: 15px; stroke-width: 2; }
 .need-val { margin-left: auto; font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); }
-.need .bar { height: 3px; background: color-mix(in srgb, var(--c) 16%, var(--track)); }
+.need .bar { height: 6px; background: color-mix(in srgb, var(--c) 16%, var(--track)); }
+.need:nth-child(2) .bar > i::after { animation-delay: .35s; }   /* each need's light starts a little after the last */
+.need:nth-child(3) .bar > i::after { animation-delay: .7s; }
+.need:nth-child(4) .bar > i::after { animation-delay: 1.05s; }
+.need.low .bar > i::before { animation-duration: .9s; }        /* a low need's tip pulses faster, to catch the eye */
 .need.low .need-val { color: var(--warn); }
 .need.low .need-ic { animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .35; } }
@@ -84,6 +88,7 @@ body { background: #0e1630; -webkit-tap-highlight-color: transparent; overscroll
 /* ---------- play area ---------- */
 .stage { position: relative; flex: 1; min-height: 340px; margin: 0 16px; }
 .actions { position: absolute; left: 0; top: 6px; display: flex; flex-direction: column; gap: 10px; z-index: 2; }
+.actions.open { z-index: 4; }                 /* the opened care menu goes over the quest icon */
 .act {
   position: relative; overflow: hidden; width: 62px; height: 62px; border-radius: var(--r-lg);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
@@ -133,7 +138,10 @@ body { background: #0e1630; -webkit-tap-highlight-color: transparent; overscroll
 .pal-shadow { width: 92px; height: 12px; border-radius: 50%; background: color-mix(in srgb, var(--text) 7%, transparent); margin-top: 14px; }
 .pal-caption { margin-top: 10px; font-size: var(--fs-sm); color: var(--text-3); }
 
-.quest-card { position: absolute; right: 0; bottom: 14px; width: min(244px, 70%); padding: 12px 12px 12px 14px; cursor: pointer; z-index: 2; }
+.quest-card { position: absolute; right: 0; top: 6px; width: min(244px, 70%); padding: 12px 12px 12px 14px; cursor: pointer; z-index: 3; }
+/* folded to its round icon, it sits in the top row beside the place card, level with the Daily button */
+.quest-card.mini { right: 158px; top: 10px; z-index: 2; }
+#locCard[hidden] ~ .quest-card.mini { right: 0; }   /* no place card: the right-hand corner is free */
 .q-head { display: flex; align-items: center; gap: 7px; font-size: var(--fs-xs); font-weight: 650; color: var(--text-2); text-transform: uppercase; letter-spacing: .04em; }
 .q-head .q-ic { width: 22px; height: 22px; border-radius: var(--r-xs); display: grid; place-items: center; background: color-mix(in srgb, var(--gold) 16%, transparent); color: var(--gold); }
 .q-head .q-ic .ic { width: 14px; height: 14px; stroke-width: 2.2; }
@@ -1063,7 +1071,6 @@ img.shiny-fb { filter: hue-rotate(150deg) saturate(1.25); animation: none; }
   .tab-fab { width: 46px; height: 46px; }
   .tab.center { min-height: 60px; }
   .tabbar { gap: 2px; padding-left: calc(6px + env(safe-area-inset-left)); padding-right: 6px; }
-  .quest-card { bottom: 6px; }
   .actions { flex-direction: row; }               /* care actions open in a row beside the button */
   .act-menu { flex-direction: row; }
   .act-menu .act { transform: translateX(-14px) scale(.92); }
@@ -1129,6 +1136,9 @@ img.shiny-fb { filter: hue-rotate(150deg) saturate(1.25); animation: none; }
   .has-bg.bg-wide .act-menu .act { transform: translateX(-14px) scale(.92); }
   .has-bg.bg-wide .actions.open .act-menu .act { transform: none; }
   .has-bg.bg-wide .loc-card { right: max(0px, calc(50% - 8px - var(--col, 1040px) / 2)); top: 2px; }
+  .has-bg.bg-wide .quest-card { right: max(0px, calc(50% - 8px - var(--col, 1040px) / 2)); top: 2px; }
+  .has-bg.bg-wide .quest-card.mini { right: calc(max(0px, calc(50% - 8px - var(--col, 1040px) / 2)) + 158px); top: 6px; }
+  .has-bg.bg-wide #locCard[hidden] ~ .quest-card.mini { right: max(0px, calc(50% - 8px - var(--col, 1040px) / 2)); }
 }
 
 /* Explore → Events: limited-time legendary hunts */
@@ -1426,3 +1436,97 @@ img.shiny-fb { filter: hue-rotate(150deg) saturate(1.25); animation: none; }
   .p-meta { flex-wrap: nowrap; white-space: nowrap; gap: 4px; }
   .pill { min-width: 84px; gap: 4px; padding: 0 5px 0 8px; }
 }
+
+/* ---- home-screen dialogue, Mystery Dungeon style (js/dialogs.js) ---- */
+.pmd { position: absolute; left: 0; right: 0; bottom: 14px; z-index: 4; cursor: pointer; -webkit-user-select: none; user-select: none; }
+.pmd[hidden] { display: none; }
+.pmd.pop { animation: pmd-in .18s ease-out; }
+@keyframes pmd-in { from { opacity: 0; transform: translateY(8px); } }
+.pmd-face { position: absolute; left: 4px; bottom: calc(100% + 6px); width: 84px; height: 84px; padding: 3px; border-radius: 6px;
+  background: #0d1a3d; border: 3px solid #e9eefc; box-shadow: 0 0 0 2px #0d1a3d, 0 6px 14px rgba(0, 0, 0, .35); }
+.pmd-face img { width: 100%; height: 100%; display: block; image-rendering: pixelated; border-radius: 2px; }
+.pmd-face.bump { animation: pmd-bump .22s ease-out; }
+@keyframes pmd-bump { 40% { transform: scale(1.08); } }
+.pmd-box { position: relative; min-height: 92px; padding: 12px 16px 18px; border-radius: 10px;
+  background: linear-gradient(180deg, rgba(22, 38, 92, .94), rgba(10, 20, 58, .96));
+  border: 3px solid #e9eefc; box-shadow: 0 0 0 2px #0d1a3d, 0 8px 20px rgba(0, 0, 0, .4); color: #fff; }
+.pmd-text { margin: 0; font-weight: 600; font-size: 16px; line-height: 1.45; text-shadow: 0 1px 0 rgba(0, 0, 0, .5); }
+.pmd-name { font-weight: 800; color: #ffd84a; margin-right: 6px; }
+.pmd-next { position: absolute; right: 12px; bottom: 6px; font-size: 12px; color: #ffd84a; visibility: hidden; animation: pmd-blink .8s steps(2) infinite; }
+.pmd-next.on { visibility: visible; }
+@keyframes pmd-blink { 50% { opacity: 0; } }
+
+/* Explore: the Auto battle switch above the areas / dungeons */
+.auto-row { margin-bottom: 12px; }
+
+/* a friend's battle challenge or trade offer pops up over the game */
+.incoming { position: absolute; inset: 0; z-index: 78; display: grid; place-items: center; padding: 20px; }
+.inc-scrim { position: absolute; inset: 0; background: rgba(8, 10, 20, .6); animation: rv-fade .25s ease both; }
+.inc-card { position: relative; width: min(340px, 100%); padding: 20px 18px 12px; border-radius: 22px; background: var(--surface); color: var(--text); text-align: center;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 55%, transparent), 0 20px 50px rgba(0, 0, 0, .45); animation: rv-pop .45s cubic-bezier(.2, 1.5, .4, 1) both; }
+.inc-kicker { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 99px; font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase;
+  color: #fff; background: var(--c); }
+.inc-kicker .ic { width: 15px; height: 15px; }
+.inc-who { display: flex; align-items: center; gap: 12px; margin: 16px 0 10px; text-align: left; }
+.inc-who .f-ava { width: 56px; height: 56px; }
+.inc-who p { margin: 0; font-size: var(--fs-md); line-height: 1.35; }
+.inc-card .t-mon { justify-content: center; margin-bottom: 4px; }
+.inc-actions { display: flex; gap: 8px; margin-top: 14px; }
+.inc-actions .btn { flex: 1; justify-content: center; }
+.inc-later { margin-top: 8px; padding: 8px; font-size: var(--fs-sm); font-weight: 650; color: var(--text-2); }
+
+/* ---------- trading: a table with your Pokémon on the left and your friend's on the right ---------- */
+.trade-box { padding: 12px; }
+.trade { display: grid; grid-template-columns: 1fr 34px 1fr; align-items: stretch; gap: 6px; }
+.tr-side { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tr-label { font-size: var(--fs-2xs); font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-mon { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 6px 10px; border-radius: var(--r); text-align: center;
+  background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow); min-width: 0; }
+.tr-mon b { font-size: var(--fs-sm); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-mon small { font-size: var(--fs-xs); color: var(--text-2); }
+.tr-stage { position: relative; width: 100%; height: 104px; border-radius: var(--r-sm); display: grid; place-items: center;
+  background: radial-gradient(ellipse at 50% 88%, rgba(0, 0, 0, .14) 0 22%, transparent 23%), linear-gradient(180deg, color-mix(in srgb, var(--accent) 10%, var(--surface-2)), var(--surface-2)); }
+.tr-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+.tr-types { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; }
+.tr-held { display: inline-flex; align-items: center; gap: 3px; }
+.tr-held .ic { width: 12px; height: 12px; }
+.tr-mon.is-shiny { border-color: color-mix(in srgb, #ffcf3f 60%, var(--border)); box-shadow: 0 0 0 1px color-mix(in srgb, #ffcf3f 40%, transparent), var(--shadow); }
+.tr-mon.empty { background: transparent; border-style: dashed; box-shadow: none; justify-content: center; }
+.tr-mon.empty .tr-stage { background: none; color: var(--text-3); }
+.tr-mon.empty .tr-stage .ic { width: 34px; height: 34px; opacity: .5; }
+.tr-mon.empty b { font-weight: 600; color: var(--text-2); white-space: normal; }
+.tr-mon.wait .tr-stage .ic { animation: tr-wobble 1.4s ease-in-out infinite; transform-origin: 50% 90%; opacity: .75; }
+@keyframes tr-wobble { 0%, 60%, 100% { transform: rotate(0); } 70% { transform: rotate(-14deg); } 85% { transform: rotate(14deg); } }
+.tr-mid { display: grid; place-items: center; color: var(--accent); }
+.tr-mid .ic { width: 26px; height: 26px; padding: 4px; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow); box-sizing: content-box; }
+.trade.live .tr-mid .ic { animation: tr-pulse 1.6s ease-in-out infinite; }
+@keyframes tr-pulse { 50% { transform: scale(1.12); } }
+.tr-hint { margin: 12px 0 8px !important; text-align: left; }
+.t-pick.on { border-color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); background: var(--accent-soft); }
+
+/* the trade itself: yours shrinks into its ball and flies off, the other ball flies in and opens */
+.trade-anim { position: absolute; inset: 0; z-index: 85; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px; }
+.ta-scrim { position: absolute; inset: 0; background: radial-gradient(circle at 50% 40%, #24366e, #0b0f1a 75%); animation: rv-fade .3s ease both; }
+.ta-stage { position: relative; width: min(320px, 90vw); height: 220px; }
+.ta-mon { position: absolute; left: 50%; top: 50%; width: 180px; height: 180px; margin: -90px 0 0 -90px; }
+.ta-mon canvas { width: 100%; height: 100%; image-rendering: pixelated; }
+.ta-out { animation: ta-out 1.1s ease-in .5s both; }
+.ta-in { animation: ta-in .6s cubic-bezier(.2, 1.6, .4, 1) 2.45s both; }
+@keyframes ta-out { 0% { transform: none; opacity: 1; filter: none; } 60% { transform: scale(.5); opacity: 1; filter: brightness(3); } 100% { transform: scale(0); opacity: 0; filter: brightness(3); } }
+@keyframes ta-in { from { transform: scale(0); opacity: 0; filter: brightness(3); } to { transform: none; opacity: 1; filter: none; } }
+.ta-ball { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px 0 0 -20px; color: #fff; opacity: 0; }
+.ta-ball .ic { width: 40px; height: 40px; filter: drop-shadow(0 0 8px rgba(255, 255, 255, .7)); }
+.ta-ball { animation: ta-leave .8s ease-in 1.4s both; }
+.ta-ball.back { animation: ta-come .7s ease-out 1.9s both; }
+@keyframes ta-leave { 0% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translate(170px, -140px) rotate(540deg) scale(.6); } }
+@keyframes ta-come { 0% { opacity: 0; transform: translate(-170px, -140px) rotate(-540deg) scale(.6); } 15% { opacity: 1; } 90% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
+.ta-flash { position: absolute; left: 50%; top: 50%; width: 220px; height: 220px; margin: -110px 0 0 -110px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, #fff, rgba(255, 255, 255, .6) 30%, transparent 65%); opacity: 0; animation: ta-flash .6s ease-out 2.4s both; }
+@keyframes ta-flash { 0% { opacity: 0; transform: scale(.3); } 30% { opacity: 1; } 100% { opacity: 0; transform: scale(1.4); } }
+.ta-text { position: relative; text-align: center; color: #fff; max-width: 320px; animation: rv-fade .5s ease 2.9s both; }
+.ta-text h3 { margin: 12px 0 4px; font-size: 22px; }
+.ta-text p { margin: 0 0 16px; color: rgba(255, 255, 255, .75); font-size: var(--fs-sm); }
+@media (prefers-reduced-motion: reduce) { .ta-out, .ta-in, .ta-ball, .ta-flash, .ta-text, .tr-mon.wait .tr-stage .ic, .trade.live .tr-mid .ic { animation-duration: .01s; animation-delay: 0s; } .ta-out { opacity: 0; } }
+
+/* ?fps: the frame-rate meter */
+.fps-meter { position: fixed; left: 6px; top: calc(6px + env(safe-area-inset-top)); z-index: 999; padding: 3px 8px; border-radius: 6px; background: rgba(0, 0, 0, .7); color: #7CFC8A; font: 700 11px ui-monospace, Menlo, monospace; pointer-events: none; }
