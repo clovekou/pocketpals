@@ -45,6 +45,9 @@
       // the welcome gift's choices: basic (first-stage), non-legendary Pokémon with sprites
       case 'giftPokemon': return (d.pokemon || []).filter(p => !p.legendary && PP.SPRITES && PP.SPRITES[p.folder] && !(p.evolvesFrom && d.pokemon.some(x => x.dex === p.evolvesFrom)))
         .sort((a, b) => a.dex - b.dex).map(p => [p.id, `#${String(p.dex).padStart(3, '0')} ${p.name}`]);
+      // the Version 2 gift's choices: legendaries and Ultra Beasts with sprites
+      case 'v2Pokemon': return (d.pokemon || []).filter(p => (p.legendary || (PP.ULTRA_BEASTS || []).includes(p.id)) && PP.SPRITES && PP.SPRITES[p.folder])
+        .sort((a, b) => a.dex - b.dex).map(p => [p.id, `#${String(p.dex).padStart(3, '0')} ${p.name}`]);
       case 'legendaries': return (d.pokemon || []).filter(p => p.legendary).map(p => [p.id, `#${String(p.dex).padStart(3, '0')} ${p.name}`]);
       case 'pokemonOrNoneLegend': return [['none', 'None']].concat((d.pokemon || []).filter(p => p.legendary).map(p => [p.id, `#${String(p.dex).padStart(3, '0')} ${p.name}`]));
       case 'pokemonOrNoBoss': return [['none', 'No boss']].concat((d.pokemon || []).map(p => [p.id, `#${String(p.dex).padStart(3, '0')} ${p.name}`]));
@@ -355,6 +358,7 @@
     out.login = { days: num(rl.days, 0, 366, 0, true), last: String(rl.last || '').slice(0, 10), rounds: num(rl.rounds, 0, 1e6, 0, true), seen: String(rl.seen || '').slice(0, 10),
       streak: num(rl.streak, 0, 1e6, 0, true), best: num(rl.best, 0, 1e6, 0, true) };   // days in a row, and the longest run
     out.welcome = raw.welcome === 'pending' || raw.welcome === 'claimed' ? raw.welcome : '';
+    out.v2gift = raw.v2gift === 'claimed' ? 'claimed' : '';                       // the Version 2 gift (one legendary)
     out.daily = { day: String(rdy.day || '').slice(0, 10), ids: (Array.isArray(rdy.ids) ? rdy.ids : []).filter(id => d.quests.some(q => q.id === id)) };
     out.lastTown = d.locations.some(l => l.id === raw.lastTown) ? raw.lastTown : '';
     out.named = !!raw.named;

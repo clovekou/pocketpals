@@ -29,6 +29,8 @@ const DUNGEON_TIERS = [
   { unlockLevel: 45, levelMin: 48, levelMax: 51, legendChance: 4,   background: 'path-underwater',  battleBackground: 'battle-ocean' },
   { unlockLevel: 50, levelMin: 58, levelMax: 61, legendChance: 6,   background: 'path-lab',         battleBackground: 'battle-hideout' },
 ];
+// The Ultra Beasts: not legendary in the data, but offered with the legendaries in the Version 2 gift
+PP.ULTRA_BEASTS = ['nihilego', 'buzzwole', 'pheromosa', 'xurkitree', 'celesteela', 'kartana', 'guzzlord', 'poipole', 'naganadel', 'stakataka', 'blacephalon'];
 PP.TYPES = { normal: '#9a9a7a', fire: '#ee7f30', water: '#4f8ff0', grass: '#5fb544', electric: '#d9ad00', ice: '#5fc4c4', fighting: '#c03028', poison: '#a040a0', ground: '#c9a046', flying: '#8f7fe8', psychic: '#f85888', bug: '#98ac20', rock: '#b49d3c', ghost: '#705898', dragon: '#6f3cf0', dark: '#705848', steel: '#9a9abb', fairy: '#e898c8' };
 
 PP.SCHEMA = {
@@ -371,6 +373,16 @@ PP.SCHEMA = {
       { key: 'welcomeExclude', label: 'Pokémon players can choose', type: 'multi', optionsFrom: 'giftPokemon', def: [], invert: true, pics: true,
         help: 'Ticked = offered. Untick any you don’t want in the welcome gift. Pokémon added to the game later are offered automatically.' },
       { key: 'welcomeExisting', label: 'Also offer it to players who started before it existed', type: 'bool', def: false, help: 'Off: only players who start a new game get it. Each player can claim it once.' },
+    ] },
+    { id: 'v2gift', label: 'Version 2 gift', icon: 'star', desc: 'A one-time celebration gift for every player (new and old): one free Legendary Pokémon of their choice, Ultra Beasts included. Each player can claim it once.', fields: [
+      { key: 'v2On', label: 'Version 2 gift on', type: 'bool', def: true },
+      { key: 'v2Title', label: 'Banner title', type: 'text', def: 'Pocket Pals Version 2', max: 40 },
+      { key: 'v2Level', label: 'Legendary’s level', type: 'int', min: 1, max: 100, def: 30 },
+      { key: 'v2Coins', label: 'Bonus coins', type: 'int', min: 0, max: 1e9, def: 0 },
+      { key: 'v2Gems', label: 'Bonus gems', type: 'int', min: 0, max: 1e9, def: 0 },
+      { key: 'v2Until', label: 'Last day to claim', type: 'date', def: '', help: 'Empty = until you turn it off.' },
+      { key: 'v2Exclude', label: 'Legendaries players can choose', type: 'multi', optionsFrom: 'v2Pokemon', def: [], invert: true, pics: true,
+        help: 'Ticked = offered. Untick any you don’t want in the gift.' },
     ] },
     { id: 'system', label: 'System', icon: 'database', desc: 'Housekeeping.', fields: [
       { key: 'logLimit', label: 'Activity log keeps', type: 'int', min: 20, max: 5000, def: 500, suffix: 'entries' },

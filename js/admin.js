@@ -329,7 +329,8 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   function settingsView(id) {
     const g = SC.settings.find(x => x.id === id);
     if (!g) return notFound();
-    const extra = id === 'welcome' ? btn('Preview', 'preview-welcome', { icon: 'external', title: 'Open the game on the welcome gift screen. Nothing is given.' }) : '';
+    const extra = id === 'welcome' ? btn('Preview', 'preview-welcome', { icon: 'external', title: 'Open the game on the welcome gift screen. Nothing is given.' })
+      : id === 'v2gift' ? btn('Preview', 'preview-v2', { icon: 'external', title: 'Open the game on the Version 2 gift screen. Nothing is given.' }) : '';
     return page(g.label, g.desc, extra + btn('Reset to defaults', 'defaults', { icon: 'reset' }), `
       <form data-form="settings" onsubmit="return false">${panel('', `<div class="form-grid">${g.fields.map(f => fieldHTML(f, data.settings[f.key])).join('')}</div>`)}</form>`, true);
   }
@@ -922,6 +923,9 @@ This can’t be undone. Type RESET to confirm.`);
       case 'save': saveCurrent(); break;
       case 'discard': draft = null; render(); break;
       case 'open-game': window.open('index.html', '_blank'); break;
+      case 'preview-v2':
+        if (dirty) toast('Save your changes first: the preview uses the saved settings');
+        window.open('index.html?open=v2-preview', '_blank'); break;
       case 'preview-welcome':
         if (dirty) toast('Save your changes first: the preview uses the saved settings');
         window.open('index.html?open=welcome-preview', '_blank'); break;

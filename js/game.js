@@ -1083,7 +1083,8 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       </div>`).join('');
     const acts = data.actions.filter(a => a.enabled);
     // the welcome gift (while it's unclaimed) and the daily login calendar, always one tap away
-    const extras = `<button class="act act-gift" data-do="sheet" data-kind="welcome" style="--c:var(--gold)" hidden>${I('gift')}<span class="act-label">Gift</span><span class="act-dot"></span></button>
+    const extras = `<button class="act act-v2" data-do="gift-open" data-id="v2" style="--c:#b57cff" hidden>${I('star')}<span class="act-label">V2 gift</span><span class="act-dot"></span></button>
+      <button class="act act-gift" data-do="gift-open" data-id="welcome" style="--c:var(--gold)" hidden>${I('gift')}<span class="act-label">Gift</span><span class="act-dot"></span></button>
       <button class="act act-daily" data-do="sheet" data-kind="login" style="--c:#9b51e0" hidden>${I('calendar')}<span class="act-label">Daily</span><span class="act-dot" hidden></span></button>`;
     $('actions').innerHTML = extras + (!acts.length ? '' : `
       <button class="act act-toggle" data-do="care" aria-expanded="false" aria-controls="actMenu" style="--c:var(--accent)">
@@ -1915,6 +1916,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       dl.querySelector('.act-dot').hidden = !data.items.some(i => isEgg(i) && save.inventory[i.id] > 0);
     }
     const gf = document.querySelector('.act-gift'); if (gf) gf.hidden = !welcomeDue();
+    const v2b = document.querySelector('.act-v2'); if (v2b) v2b.hidden = !v2Due();
 
     applyScene();
 
@@ -2000,28 +2002,41 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
 
   const SHEETS = {
     welcome() {
+      giftKind = 'welcome';
       const s = data.settings;
       if (!welcomeDue() && !giftPreview) return { title: 'Welcome gift', body: empty('gift', save.welcome === 'claimed' ? 'Gift claimed' : 'No gift right now', save.welcome === 'claimed' ? 'You already chose your free Pokémon. Enjoy!' : '') };
-      const pool = giftPool(), sel = giftPick && speciesOf(giftPick);
+      const pool = giftPool('welcome');
       if (!pool.length) return { title: 'Welcome gift', body: empty('gift', 'No Pokémon to choose from', 'The welcome gift has no Pokémon set right now. Check back soon!') };
-      const kit = [s.welcomeCoins ? rwCoin(s.welcomeCoins) : null, s.welcomeGems ? rwGem(s.welcomeGems) : null, ...giftItems().map(([id, n]) => rwItem(id, n))].filter(Boolean);
-      const types = p => [p.type1, p.type2].filter(t => t && t !== 'none');
-      const allTypes = Object.keys(PP.TYPES || {}).filter(t => pool.some(p => types(p).includes(t)));
-      const stage = giftStageHTML(sel);
+      const kit = kitRewards('welcome');
       return { title: giftPreview ? 'Welcome gift · Preview' : 'Welcome gift', body: `
         ${giftPreview ? `<div class="wg-preview">${I('search')}<span><b>Preview.</b> This is what new players see. Choosing a Pokémon here shows the celebration but gives nothing.</span></div>` : ''}
         <div class="wg-hero"><div class="wg-sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
           <div class="wg-box">${I('gift')}</div>
           <div class="wg-kicker">Welcome, ${esc(save.name)}!</div>
           <h3>Pick ANY Pokémon. It’s free!</h3>
-          <p>${pool.length} basic Pokémon to choose from, at Lv ${s.welcomeLevel}. Plus a starter kit:</p>
+          <p>${pool.length} basic Pokémon to choose from, at Lv ${giftLevel('welcome')}. Plus a starter kit:</p>
           <div class="wg-kit">${kit.map((r, i) => `<div class="rv-rw" style="--i:${i}">${r.icon}<span>${esc(r.label)}</span></div>`).join('')}</div></div>
-        ${stage}
-        <div class="shop-tools"><input type="search" id="giftSearch" placeholder="Search ${pool.length} Pokémon" value="${esc(giftQuery)}" autocomplete="off"></div>
-        <div class="wg-types"><button class="wg-type${giftType ? '' : ' on'}" data-do="gift-type" data-id="">All</button>${allTypes.map(t => `<button class="wg-type${giftType === t ? ' on' : ''}" data-do="gift-type" data-id="${t}" style="--c:${PP.TYPES[t]}">${t}</button>`).join('')}</div>
-        <div class="sec-label" id="giftCount">${pool.length} Pokémon</div>
-        <div class="gift-grid" id="giftGrid">${pool.map(p => `<button class="gift-mon${p.id === giftPick ? ' on' : ''}" data-do="gift-pick" data-id="${esc(p.id)}" data-name="${esc(p.name.toLowerCase())}" data-types="${types(p).join(' ')}" style="--c:${(PP.TYPES || {})[p.type1] || '#888'}">
-          ${PP.Sprite.portraitImg(p.folder, false, 'pix', 'loading="lazy" decoding="async"')}<span>${esc(p.name)}</span></button>`).join('')}</div>` };
+        ${giftPickerHTML(pool)}` };
+    },
+    v2() {
+      giftKind = 'v2';
+      const s = data.settings, title = s.v2Title || 'Pocket Pals Version 2';
+      if (!v2Due() && !giftPreview) return { title, body: empty('star', save.v2gift === 'claimed' ? 'Gift claimed' : 'Not available right now', save.v2gift === 'claimed' ? 'You already chose your legendary. Thank you for playing!' : '') };
+      const pool = giftPool('v2'), kit = kitRewards('v2'), UB = new Set(PP.ULTRA_BEASTS || []);
+      if (!pool.length) return { title, body: empty('star', 'No Pokémon to choose from', 'Check back soon!') };
+      const nUB = pool.filter(p => UB.has(p.id)).length;
+      const last = s.v2Until ? new Date(s.v2Until + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'long' }) : '';
+      return { title: giftPreview ? title + ' · Preview' : title, body: `
+        ${giftPreview ? `<div class="wg-preview">${I('search')}<span><b>Preview.</b> This is what players see. Choosing a Pokémon here shows the celebration but gives nothing.</span></div>` : ''}
+        <div class="v2-hero"><div class="v2-stars" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => `<i style="left:${(i * 53) % 100}%;top:${(i * 37) % 100}%;--d:${(i * .27) % 2.4}s"></i>`).join('')}</div>
+          <div class="v2-rays" aria-hidden="true"></div>
+          <div class="v2-badge"><span>VERSION</span><b>2</b></div>
+          <div class="wg-kicker">${esc(title)}</div>
+          <h3>Choose ONE Legendary Pokémon!</h3>
+          <p>To celebrate Version 2, every trainer gets a legendary of their choice${nUB ? ', Ultra Beasts included' : ''}. ${pool.length} to choose from, at Lv ${giftLevel('v2')}.</p>
+          ${kit.length ? `<div class="wg-kit">${kit.map((r, i) => `<div class="rv-rw" style="--i:${i}">${r.icon}<span>${esc(r.label)}</span></div>`).join('')}</div>` : ''}
+          ${last ? `<div class="v2-until">${I('clock')}Available until ${esc(last)}</div>` : ''}</div>
+        ${giftPickerHTML(pool, nUB ? [['ub', 'Ultra Beasts']] : [])}` };
     },
     login() {
       const s = data.settings, L = save.login, gifts = loginGifts(), n = s.loginDays, today = L.last === dayKey();
@@ -2919,58 +2934,85 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   }
 
   // ---------------- welcome gift (Game settings → Welcome gift): a free Pokémon of their choice + a starter kit ----------------
-  let giftPick = '', giftQuery = '', giftType = '', giftShown = false;
-  let giftPreview = false;                           // admin preview (index.html?open=welcome-preview): looks real, gives nothing
-  /** the starter kit's items: [[item id, how many]] */
-  const giftItems = () => { const s = data.settings; return [['poke-ball', s.welcomePokeBalls], ['ultra-ball', s.welcomeUltraBalls]].filter(([id, n]) => n > 0 && itemOf(id)); };
+  // Two one-time gifts share the picker: 'welcome' (new players: a basic Pokémon + starter kit) and
+  // 'v2' (Game settings → Version 2 gift: everyone picks one legendary or Ultra Beast).
+  let giftKind = 'welcome', giftPick = '', giftQuery = '', giftType = '';
+  const giftShownFor = {};                          // offered once per session each
+  let giftPreview = false;                           // admin preview (index.html?open=welcome-preview / v2-preview): looks real, gives nothing
+  /** the starter kit's items: [[item id, how many]] (welcome gift only) */
+  const giftItems = (kind = 'welcome') => { const s = data.settings; return kind !== 'welcome' ? [] : [['poke-ball', s.welcomePokeBalls], ['ultra-ball', s.welcomeUltraBalls]].filter(([id, n]) => n > 0 && itemOf(id)); };
+  const giftCoins = (kind = giftKind) => (kind === 'v2' ? data.settings.v2Coins : data.settings.welcomeCoins) || 0;
+  const giftGems = (kind = giftKind) => (kind === 'v2' ? data.settings.v2Gems : data.settings.welcomeGems) || 0;
+  const giftLevel = (kind = giftKind) => Math.max(1, Math.min(100, (kind === 'v2' ? data.settings.v2Level : data.settings.welcomeLevel) || 5));
   /** "5,000 coins, 200 gems, 20 Poké Balls and 5 Ultra Balls" */
-  function kitText() {
-    const s = data.settings, p = [s.welcomeCoins ? `${fmt(s.welcomeCoins)} ${coinName()}` : '', s.welcomeGems ? `${fmt(s.welcomeGems)} ${gemName()}` : '',
-      ...giftItems().map(([id, n]) => `${n} ${itemOf(id).name}${n > 1 ? 's' : ''}`)].filter(Boolean);
+  function kitText(kind = 'welcome') {
+    const c = giftCoins(kind), g = giftGems(kind), p = [c ? `${fmt(c)} ${coinName()}` : '', g ? `${fmt(g)} ${gemName()}` : '',
+      ...giftItems(kind).map(([id, n]) => `${n} ${itemOf(id).name}${n > 1 ? 's' : ''}`)].filter(Boolean);
     return p.length > 1 ? p.slice(0, -1).join(', ') + ' and ' + p[p.length - 1] : p[0] || '';
   }
+  const kitRewards = kind => [giftCoins(kind) ? rwCoin(giftCoins(kind)) : null, giftGems(kind) ? rwGem(giftGems(kind)) : null, ...giftItems(kind).map(([id, n]) => rwItem(id, n))].filter(Boolean);
   const welcomeDue = () => { const s = data.settings; return s.welcomeOn && save.tutorialDone && !!petSpecies() && (save.welcome === 'pending' || (save.welcome === '' && s.welcomeExisting)); };
-  /** every basic (first-stage), non-legendary Pokémon with sprites */
-  const giftPool = () => { const off = new Set(data.settings.welcomeExclude || []);      // Admin → Welcome gift: Pokémon not offered
-    return data.pokemon.filter(p => !p.legendary && !off.has(p.id) && PP.Sprite.has(p.folder) && !(p.evolvesFrom && data.pokemon.some(x => x.dex === p.evolvesFrom)))
-      .sort((a, b) => a.dex - b.dex); };
-  /** offer the gift once a session, when nothing else is going on */
+  /** the Version 2 gift: everyone once, until its last day (if it has one) */
+  const v2Due = () => { const s = data.settings; return s.v2On && save.tutorialDone && !!petSpecies() && save.v2gift !== 'claimed' && !(s.v2Until && dayKey() > s.v2Until); };
+  const giftDue = kind => (kind === 'v2' ? v2Due() : welcomeDue());
+  /** the Pokémon a gift offers (minus the ones the admin unticked) */
+  function giftPool(kind = giftKind) {
+    const s = data.settings, off = new Set((kind === 'v2' ? s.v2Exclude : s.welcomeExclude) || []), UB = new Set(PP.ULTRA_BEASTS || []);
+    return data.pokemon.filter(p => !off.has(p.id) && PP.Sprite.has(p.folder) && (kind === 'v2' ? p.legendary || UB.has(p.id)
+      : !p.legendary && !(p.evolvesFrom && data.pokemon.some(x => x.dex === p.evolvesFrom)))).sort((a, b) => a.dex - b.dex);
+  }
+  /** open a gift's picker (fresh when switching between the two) */
+  function openGift(kind, preview) {
+    if (giftKind !== kind) { giftPick = ''; giftQuery = ''; giftType = ''; }
+    giftKind = kind; giftPreview = !!preview; giftShownFor[kind] = true;
+    openSheet(kind === 'v2' ? 'v2' : 'welcome');
+  }
+  /** offer each gift once a session, when nothing else is going on (the welcome gift first) */
   function welcomeShow() {
-    if (giftShown || !welcomeDue() || sheetKind || storyOn() || dun || walk || !$('battleLayer').hidden || pvpOn) return;
-    giftShown = true; openSheet('welcome');
+    if (sheetKind || storyOn() || dun || walk || !$('battleLayer').hidden || pvpOn || $('reveal')) return;
+    const kind = ['welcome', 'v2'].find(k => !giftShownFor[k] && giftDue(k)); if (kind) openGift(kind);
   }
   function claimWelcome() {
-    const sp = speciesOf(giftPick), s = data.settings;
+    const kind = giftKind, sp = speciesOf(giftPick), s = data.settings, v2 = kind === 'v2';
+    const look = v2 ? { kicker: s.v2Title || 'Pocket Pals Version 2', color: '#9b51e0', sound: 'legend', intro: `<div class="rv-ball legend">${I('star')}</div>`, introMs: 1700 }
+      : { kicker: 'Welcome gift', color: '#ffc93c', sound: 'catch', intro: `<div class="rv-ball">${I('pokeball')}</div>`, introMs: 1300 };
+    const hero = sp && `<div class="rv-mon${v2 ? ' legend' : ''}">${sprCanvas(sp.folder, false, 'Hop', 'big')}</div>`;
     if (giftPreview && sp) {                          // preview: the same celebration, but nothing is given or saved
       giftPreview = false; giftPick = ''; closeSheet();
-      reveal({ kicker: 'Preview · Welcome gift', color: '#ffc93c', sound: 'catch',
-        intro: `<div class="rv-ball">${I('pokeball')}</div>`, introMs: 1300,
-        hero: `<div class="rv-mon">${sprCanvas(sp.folder, false, 'Hop', 'big')}</div>`,
-        title: `${sp.name} is yours!`, sub: 'This is a preview: nothing was given and your game wasn’t changed.',
-        rewards: [s.welcomeCoins ? rwCoin(s.welcomeCoins) : null, s.welcomeGems ? rwGem(s.welcomeGems) : null, ...giftItems().map(([id, n]) => rwItem(id, n))].filter(Boolean),
-        button: 'Let’s go!' });
-      setTimeout(() => { try { PP.Audio.cry(sp.folder, false, sp.id); } catch (err) {} }, 1400);
+      reveal(Object.assign({}, look, { kicker: 'Preview · ' + look.kicker, hero, title: `${sp.name} is yours!`, sub: 'This is a preview: nothing was given and your game wasn’t changed.',
+        rewards: kitRewards(kind), button: v2 ? 'Legendary!' : 'Let’s go!' }));
+      setTimeout(() => { try { PP.Audio.cry(sp.folder, false, sp.id); } catch (err) {} }, look.introMs + 100);
       return;
     }
-    if (!welcomeDue() || !sp || !giftPool().some(p => p.id === sp.id)) return;
-    const level = Math.max(1, Math.min(100, s.welcomeLevel)), now = Date.now();
-    const e = { uid: newUid(), species: sp.id, nickname: '', since: now, level, exp: S.expForLevel(sp.growth, level), caughtAt: 'Welcome gift', ivs: S.randomIvs(), nature: S.randomNature() };
+    if (!giftDue(kind) || !sp || !giftPool(kind).some(p => p.id === sp.id)) return;
+    const level = giftLevel(kind), now = Date.now();
+    const e = { uid: newUid(), species: sp.id, nickname: '', since: now, level, exp: S.expForLevel(sp.growth, level), caughtAt: v2 ? 'Version 2 gift' : 'Welcome gift', ivs: S.randomIvs(), nature: S.randomNature() };
     save.box.push(e);
     const toTeam = save.team.length < s.teamMax; if (toTeam) save.team.push(e.uid);
     save.dex.seen[sp.id] = save.dex.seen[sp.id] || now; save.dex.caught[sp.id] = save.dex.caught[sp.id] || now;
-    if (s.welcomeCoins) addCoins(s.welcomeCoins);
-    save.gems += s.welcomeGems;
-    giftItems().forEach(([id, n]) => addItem(id, n));
-    save.welcome = 'claimed'; giftPick = '';
-    S.log('pokemon', `Welcome gift: chose ${sp.name} (Lv ${level})` + (kitText() ? `, plus ${kitText()}` : ''));
+    if (giftCoins(kind)) addCoins(giftCoins(kind));
+    save.gems += giftGems(kind);
+    giftItems(kind).forEach(([id, n]) => addItem(id, n));
+    if (v2) save.v2gift = 'claimed'; else save.welcome = 'claimed';
+    giftPick = '';
+    S.log('pokemon', `${v2 ? 'Version 2 gift' : 'Welcome gift'}: chose ${sp.name} (Lv ${level})` + (kitText(kind) ? `, plus ${kitText(kind)}` : ''));
     commit(); closeSheet();
-    reveal({ kicker: 'Welcome gift', color: '#ffc93c', sound: 'catch',
-      intro: `<div class="rv-ball">${I('pokeball')}</div>`, introMs: 1300,
-      hero: `<div class="rv-mon">${sprCanvas(sp.folder, false, 'Hop', 'big')}</div>`,
-      title: `${sp.name} is yours!`, sub: toTeam ? 'It joined your team. Your adventure starts now!' : 'It’s waiting in your PC box.',
-      rewards: [s.welcomeCoins ? rwCoin(s.welcomeCoins) : null, s.welcomeGems ? rwGem(s.welcomeGems) : null, ...giftItems().map(([id, n]) => rwItem(id, n))].filter(Boolean),
-      button: 'Let’s go!' });
-    setTimeout(() => { try { PP.Audio.cry(sp.folder, false, sp.id); } catch (err) {} }, 1400);
+    reveal(Object.assign({}, look, { hero, title: v2 ? `${sp.name} answers your call!` : `${sp.name} is yours!`,
+      sub: v2 ? `Thank you for playing Pocket Pals! ${toTeam ? 'It joined your team.' : 'It’s waiting in your PC box.'}` : toTeam ? 'It joined your team. Your adventure starts now!' : 'It’s waiting in your PC box.',
+      rewards: kitRewards(kind), button: v2 ? 'Legendary!' : 'Let’s go!' }));
+    setTimeout(() => { try { PP.Audio.cry(sp.folder, false, sp.id); } catch (err) {} }, look.introMs + 100);
+  }
+  /** the gift picker: the preview card, search, type filters and the grid. extra: more filter chips, e.g. [['ub', 'Ultra Beasts']] */
+  function giftPickerHTML(pool, extra = []) {
+    const types = p => [p.type1, p.type2].filter(t => t && t !== 'none'), UB = new Set(PP.ULTRA_BEASTS || []);
+    const allTypes = Object.keys(PP.TYPES || {}).filter(t => pool.some(p => types(p).includes(t)));
+    const sel = giftPick && pool.find(p => p.id === giftPick);
+    return `${giftStageHTML(sel)}
+      <div class="shop-tools"><input type="search" id="giftSearch" placeholder="Search ${pool.length} Pokémon" value="${esc(giftQuery)}" autocomplete="off"></div>
+      <div class="wg-types"><button class="wg-type${giftType ? '' : ' on'}" data-do="gift-type" data-id="">All</button>${extra.map(([id, label]) => `<button class="wg-type special${giftType === id ? ' on' : ''}" data-do="gift-type" data-id="${id}">${esc(label)}</button>`).join('')}${allTypes.map(t => `<button class="wg-type${giftType === t ? ' on' : ''}" data-do="gift-type" data-id="${t}" style="--c:${PP.TYPES[t]}">${t}</button>`).join('')}</div>
+      <div class="sec-label" id="giftCount">${pool.length} Pokémon</div>
+      <div class="gift-grid" id="giftGrid">${pool.map(p => `<button class="gift-mon${p.id === giftPick ? ' on' : ''}${UB.has(p.id) ? ' ub' : ''}" data-do="gift-pick" data-id="${esc(p.id)}" data-name="${esc(p.name.toLowerCase())}" data-types="${types(p).join(' ')}${UB.has(p.id) ? ' ub' : ''}" style="--c:${(PP.TYPES || {})[p.type1] || '#888'}">
+        ${PP.Sprite.portraitImg(p.folder, false, 'pix', 'loading="lazy" decoding="async"')}<span>${esc(p.name)}</span></button>`).join('')}</div>`;
   }
   /** the welcome gift's preview card for the picked Pokémon (or the "Who will it be?" placeholder) */
   function giftStageHTML(sel) {
@@ -2981,7 +3023,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         <div class="wg-spot">${sprCanvas(sel.folder, false, 'Idle', 'spot')}</div>
         <div class="wg-info"><small>#${String(sel.dex).padStart(3, '0')}</small><b>${esc(sel.name)}</b><div class="bd-types">${types(sel).map(chip).join('')}</div>
           <div class="wg-stats">${STATS.map(([k, l]) => `<span><em>${l}</em><i style="width:${Math.min(100, sel[k] / 1.6)}%"></i></span>`).join('')}</div>
-          <button class="btn btn-primary wg-cta" data-do="gift-claim">${I('gift')}Choose ${esc(sel.name)}!</button></div></div>`
+          <button class="btn btn-primary wg-cta" data-do="gift-claim">${I(giftKind === 'v2' ? 'star' : 'gift')}Choose ${esc(sel.name)}!</button></div></div>`
       : `<div class="wg-stage empty"><div class="wg-mystery">${I('pokeball')}<b>?</b></div><div class="wg-info"><b>Who will it be?</b><small>Tap any Pokémon below to meet it. You can change your mind until you choose.</small></div></div>`;
   }
   /** pick a Pokémon in the welcome gift: update the card and the highlight in place (no redraw, so a quick second tap can't zoom) */
@@ -3059,8 +3101,10 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       button: g ? 'Collect!' : 'Nice!' });
   }
   function loginCardHTML() {
-    const gift = welcomeDue() ? `<button class="row login-row gift-row" data-do="sheet" data-kind="welcome"><span class="row-ic" style="--c:var(--gold)">${I('sparkle')}</span>
-      <div class="row-main"><div class="row-title">Welcome gift ready!</div><div class="row-sub">Choose 1 free Pokémon and get your starter kit</div></div>${I('chevron')}</button>` : '';
+    const gift = (v2Due() ? `<button class="row login-row gift-row v2-row" data-do="gift-open" data-id="v2"><span class="row-ic" style="--c:#b57cff">${I('star')}</span>
+      <div class="row-main"><div class="row-title">${esc(data.settings.v2Title || 'Pocket Pals Version 2')}</div><div class="row-sub">Choose 1 free Legendary Pokémon!</div></div>${I('chevron')}</button>` : '')
+      + (welcomeDue() ? `<button class="row login-row gift-row" data-do="gift-open" data-id="welcome"><span class="row-ic" style="--c:var(--gold)">${I('sparkle')}</span>
+      <div class="row-main"><div class="row-title">Welcome gift ready!</div><div class="row-sub">Choose 1 free Pokémon and get your starter kit</div></div>${I('chevron')}</button>` : '');
     if (!data.settings.loginOn) return gift;
     const L = save.login, gifts = loginGifts(), next = Object.keys(gifts).map(Number).filter(d => d > L.days).sort((a, b) => a - b)[0];
     const nx = next && { name: giftText(gifts[next]) };
@@ -3305,7 +3349,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   /** close the open sheet; the starter screen only closes once a Pokémon is chosen (force) */
   function closeSheet(force) {
     if (sheetKind === 'starter' && force !== true) return;
-    if (sheetKind === 'welcome') giftPreview = false;
+    if (sheetKind === 'welcome' || sheetKind === 'v2') giftPreview = false;
     if (sheetKind === 'party') closeChat();
     sheetKind = null; $('sheet').hidden = true; $('sheet').classList.remove('locked');
     lightTab(null);
@@ -3319,7 +3363,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (a && (a.id === 'nameInput' || a.id === 'petNameInput' || a.id === 'nickInput' || a.id === 'resetName')) return;   // don't wipe what's being typed
     if (sheetKind === 'party' && a && (a.id === 'chatInput' || a.id === 'friendSearch')) return;
     if (sheetKind === 'shop' && a && a.id === 'shopSearch' && $('shopGrid')) { refreshShop(); return; }
-    if (sheetKind === 'welcome' && a && a.id === 'giftSearch') return;           // don't wipe the search being typed
+    if ((sheetKind === 'welcome' || sheetKind === 'v2') && a && a.id === 'giftSearch') return;           // don't wipe the search being typed
     const v = SHEETS[sheetKind](), g = groupOf(sheetKind);
     if (g) {                                            // Bag → Items / Shop, Profile → Trainer / Friends / Settings
       v.title = g === 'bag' ? data.settings.tabBag : data.settings.tabProfile;
@@ -3415,6 +3459,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'hatch': hatchEgg(itemOf(id)); break;
       case 'gift-pick': giftPickTo(id); break;
       case 'gift-claim': claimWelcome(); break;
+      case 'gift-open': openGift(id === 'v2' ? 'v2' : 'welcome'); break;
       case 'gift-type': giftType = id; document.querySelectorAll('.wg-type').forEach(x => x.classList.toggle('on', x.dataset.id === id)); filterGift(); break;
       case 'iv-up': raiseIv(id, b.dataset.stat); boxDetail = id; renderSheet(); break;
       case 'walk-leave': if (walk && !walk.done && confirm('Head back now? You won’t get this trip’s rewards.')) { S.log('explore', `Left ${walk.l.name} early`); endWalk(true); } break;
@@ -3592,8 +3637,9 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const want = new URLSearchParams(location.search).get('open');
     if (!want) return;
     try { const u = new URL(location.href); u.searchParams.delete('open'); history.replaceState(null, '', u); } catch (e) {}
-    if (want === 'welcome-preview') {                // Admin → Welcome gift → Preview
-      const go = () => { if (storyOn() || sheetKind === 'starter') return setTimeout(go, 500); closeReveal(true); giftPreview = true; giftShown = true; giftPick = ''; openSheet('welcome'); };
+    if (want === 'welcome-preview' || want === 'v2-preview') {      // Admin → Welcome gift / Version 2 gift → Preview
+      const kind = want === 'v2-preview' ? 'v2' : 'welcome';
+      const go = () => { if (storyOn() || sheetKind === 'starter') return setTimeout(go, 500); closeReveal(true); if (sheetKind) closeSheet(); giftShownFor.welcome = giftShownFor.v2 = true; giftPick = ''; openGift(kind, true); };
       return setTimeout(go, 300);
     }
     const OK = { explore: 'explore', pals: 'pals', bag: 'bag', quests: 'quests', profile: 'profile' };

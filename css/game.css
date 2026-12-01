@@ -1345,3 +1345,33 @@ img.shiny-fb { filter: hue-rotate(150deg) saturate(1.25); animation: none; }
 .st-row > span:first-child, .iv-row > span:first-child { white-space: nowrap; }
 .iv-row { grid-template-columns: 70px 22px 1fr 74px auto; }
 .nat-up, .nat-down { font-size: 8px; vertical-align: 1px; }
+
+/* ---------- Version 2 gift: one legendary of your choice ---------- */
+.v2-hero { position: relative; padding: 20px 16px 16px; margin-bottom: 14px; border-radius: 20px; text-align: center; color: #fff; overflow: hidden;
+  background: radial-gradient(circle at 50% 0%, rgba(255, 214, 90, .35), transparent 45%), radial-gradient(circle at 15% 100%, rgba(80, 200, 255, .35), transparent 50%),
+    linear-gradient(150deg, #2a1259, #5b2bb5 45%, #1b2a6b); box-shadow: 0 12px 34px rgba(91, 43, 181, .45), inset 0 0 0 1px rgba(255, 255, 255, .15); }
+.v2-hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, .22) 45%, transparent 60%); background-size: 250% 100%; animation: lg-sheen 3.8s ease-in-out infinite; pointer-events: none; }
+.v2-stars i { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #fff; box-shadow: 0 0 6px #fff; animation: wg-twinkle 2.4s ease-in-out var(--d) infinite; }
+.v2-rays { position: absolute; left: 50%; top: 46px; width: 460px; height: 460px; margin: -230px 0 0 -230px; opacity: .35; pointer-events: none;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 224, 120, .7) 0 8deg, transparent 8deg 22deg);
+  -webkit-mask: radial-gradient(circle, #000 10%, transparent 60%); mask: radial-gradient(circle, #000 10%, transparent 60%); animation: rv-spin 18s linear infinite; }
+.v2-badge { position: relative; z-index: 1; display: inline-grid; place-items: center; width: 92px; height: 92px; margin: 0 auto 6px; border-radius: 28px;
+  background: linear-gradient(160deg, #ffe066, #ffb347 55%, #ff7a2f); color: #2a1206; box-shadow: 0 0 0 4px rgba(255, 255, 255, .25), 0 0 34px rgba(255, 201, 60, .7);
+  animation: rv-bounce 2.2s ease-in-out infinite; }
+.v2-badge span { font-size: 10px; font-weight: 900; letter-spacing: .2em; margin-top: 10px; }
+.v2-badge b { font-size: 50px; line-height: .9; font-weight: 900; font-style: italic; margin-bottom: 8px; }
+.v2-hero .wg-kicker { position: relative; z-index: 1; color: #ffe8a3; opacity: 1; }
+.v2-hero h3 { position: relative; z-index: 1; font-size: 22px; font-weight: 900; margin: 2px 0 6px; text-shadow: 0 2px 14px rgba(255, 200, 80, .55); }
+.v2-hero p { position: relative; z-index: 1; margin: 0 0 10px; font-size: 13.5px; color: rgba(255, 255, 255, .85); }
+.v2-hero .wg-kit .rv-rw { background: rgba(255, 255, 255, .16); color: #fff; }
+.v2-until { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 5px 12px; border-radius: 99px; font-size: 12px; font-weight: 700; background: rgba(0, 0, 0, .25); }
+.v2-until .ic { width: 14px; height: 14px; }
+.wg-type.special { --c: #b57cff; font-weight: 800; }
+.gift-mon.ub::after { content: 'UB'; position: absolute; top: 4px; right: 5px; padding: 0 4px; border-radius: 4px; font-size: 9px; font-weight: 900; color: #fff; background: #b57cff; }
+.gift-mon { position: relative; }
+.v2-row .row-ic .ic { color: #b57cff; }
+.act-v2 { animation: rv-bounce 1.8s ease-in-out .3s infinite; } .act-v2 .ic { color: #b57cff; fill: rgba(181, 124, 255, .35); }
+/* its celebration */
+.rv-ball.legend { color: #ffe066; } .rv-ball.legend .ic { fill: rgba(255, 214, 90, .45); filter: drop-shadow(0 0 26px #b57cff) drop-shadow(0 0 12px #ffd43b); }
+.rv-mon.legend::before { width: 190px; height: 190px; background: radial-gradient(circle, rgba(181, 124, 255, .85), rgba(255, 214, 90, .35) 45%, transparent 70%); animation: aura-pulse 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .v2-hero::after, .v2-stars i, .v2-rays, .v2-badge, .act-v2, .rv-mon.legend::before { animation: none !important; } }
