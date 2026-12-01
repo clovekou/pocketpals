@@ -1130,6 +1130,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const b = data.backgrounds.find(x => x.id === id);
     return b && b.image ? b : null;
   }
+  PP.homeBackground = () => (currentScene() || {}).id || '';   // shown to friends who visit (js/online/cloud.js)
   let sceneImg = null, zoneKey = '', zones = null;   // the wide picture's size, for where the Pokémon stand (zonesFor)
   const WIDE_MQ = window.matchMedia('(orientation: landscape) and (max-height: 540px), (orientation: landscape) and (min-width: 900px)');
   WIDE_MQ.addEventListener && WIDE_MQ.addEventListener('change', () => applyScene());   // turning a tablet or phone switches pictures
@@ -1287,7 +1288,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   }
   function petFrame(ms) {
     requestAnimationFrame(petFrame);              // schedule first, so one bad frame never stops it
-    if (document.hidden || !$('battleLayer').hidden || !$('walkLayer').hidden) return;   // covered: save the battery
+    if (document.hidden || !$('battleLayer').hidden || !$('walkLayer').hidden || !$('visitLayer').hidden) return;   // covered: save the battery
     const t = ms / 1000, dt = Math.min(0.05, t - (P.last || t)); P.last = t;
     if (sheetKind === 'starter') drawStarters(t);
     const sp = petSpecies();
@@ -1301,7 +1302,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const talking = storyOn();
     if (talking && story.target === 'pet') placeSpot();
     // walk to a spot, then stand still for a while (longer near the sides), sometimes just stay put
-    if (!P.act && s.petWander && !talking) {
+    if (!P.act && s.petWander && !talking && !G) {
       const d = P.tx - P.x, step = s.petWalkSpeed / 300 * dt;
       if (Math.abs(d) > 0.004) { P.x += Math.sign(d) * Math.min(Math.abs(d), step); P.dir = d < 0 ? 'left' : 'right'; P.walking = true; }
       else {
@@ -1315,24 +1316,28 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         }
       }
     } else if (!P.walking && P.nextMove < t) P.nextMove = t + 2;
+    if (G) { P.walking = false; P.tx = P.x; }                 // a friend's Pokémon is visiting: stay and chat
     petCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (s.buddiesOn) drawBuddies(t, dt, W, H, talking);
     const scale = s.petScale * petZoom() * sp.size / 100, { x, y } = petXY(W, H);
     const box = PP.Sprite.idleBox(sp.folder);
+    const gd = G && !talking ? guestStep(t, dt, W, H, x, y, scale) : null;
     // soft shadow under its feet
     petCtx.fillStyle = 'rgba(0,0,0,.18)';
     petCtx.beginPath(); petCtx.ellipse(x, y - 1, box.w * scale * 0.32, box.w * scale * 0.09, 0, 0, Math.PI * 2); petCtx.fill();
     const facing = P.dir === 'left' || P.dir === 'downleft' ? 'downleft' : 'downright';
     let name = P.walking ? 'Walk' : 'Idle', at = t, dir = P.walking ? P.dir : facing, once = false;
     if (P.act) { name = P.act.name; at = t - P.act.t0; dir = facing; once = !P.act.loop; }
+    else if (gd && gd.line && gd.line[0] === 'h') { name = /[!♪♥]/.test(gd.line[1]) ? 'Hop' : 'Nod'; at = t - G.lineAt; once = true; }
     const done = PP.Sprite.draw(petCtx, sp.folder, { x, y, scale, t: at, anim: name, dir, once, filter: (partnerEntry() || {}).shiny ? PP.Sprite.SHINY : '' });
-    if (s.mainMarker && !talking && $('react').hidden) {                // a gold triangle bobbing above the main Pokémon
+    drawGuest(petCtx, t, W, gd, x, y - box.h * scale);
+    if (s.mainMarker && !talking && !gd && $('react').hidden) {                // a gold triangle bobbing above the main Pokémon
       const top = y - box.h * scale - 14 + Math.sin(t * 3) * 3;
       petCtx.beginPath(); petCtx.moveTo(x - 12, top - 16); petCtx.lineTo(x + 12, top - 16); petCtx.lineTo(x, top); petCtx.closePath();
       petCtx.fillStyle = '#ffcf3f'; petCtx.strokeStyle = 'rgba(60,40,0,.55)'; petCtx.lineWidth = 2; petCtx.lineJoin = 'round';
       petCtx.shadowColor = 'rgba(0,0,0,.25)'; petCtx.shadowBlur = 4; petCtx.fill(); petCtx.shadowBlur = 0; petCtx.stroke();
     }
-    if (s.nameplateOn && !talking) drawNameplate(x, y, H);
+    if (s.nameplateOn && !talking && !gd) drawNameplate(x, y, H);
     if (P.act && (P.act.loop ? at > P.act.dur : done)) P.act = null;
     placeReact(t, x, y, box.h * scale, W);
   }
@@ -2496,6 +2501,9 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     return `<button class="f-back" data-do="friend" data-id="">${I('chevron')}Friends</button>
       <div class="f-head">${avatarImg(p.avatar)}<div><b>${esc(f.name)}</b><span>${dot(f.uid)}${esc(statusText(f.uid))}${p.level ? ` · Trainer Lv ${p.level}` : ''}</span>
         <small>${p.caught ? `${p.caught} Pokémon caught` : ''}${p.badges ? ` · ${p.badges} badge${p.badges === 1 ? '' : 's'}` : ''}</small></div></div>
+      <div class="sec-label">Visit</div>
+      <button class="btn btn-primary f-big" data-do="f-visit" data-id="${esc(f.uid)}">${I('home')}Visit ${esc(f.name)}’s home</button>
+      <p class="muted" style="margin:6px 0 0;text-align:left">${esc(labelOf(partnerEntry()))} will drop by to chat with ${esc(f.name)}’s Pokémon${save.visits && save.visits[f.uid] === dayKey() ? '.' : ' and make your bond stronger.'}</p>
       <div class="sec-label">Battle</div>${battle}
       <div class="sec-label">Trade</div>${trade}
       <div class="sec-label">Chat</div>
@@ -2518,6 +2526,226 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     });
   }
   function closeChat() { if (chatUnsub) chatUnsub(); chatUnsub = null; chatPair = null; chatMsgs = []; }
+
+  // ---------------- home visits ----------------
+  // Your main Pokémon visits a friend's home (their background, their main Pokémon and the rest of their team, from
+  // players/{uid}.home) and the two chat. The friend's game hears about it (friends/{pair}.visit) and, if it's open,
+  // your Pokémon drops by on their home screen too (the guest, below).
+  const TALK_HI = [['g', 'Hi, {h}!', 'Happy'], ['h', '{g}! Welcome!', 'Joyous']];
+  const TALK = [
+    [['g', 'Nice place you have!', 'Happy'], ['h', 'Thanks! I love it here.', 'Joyous']],
+    [['g', 'What did you do today?', 'Normal'], ['h', 'I trained really hard!', 'Determined'], ['g', 'Me too! ♪', 'Happy']],
+    [['h', 'Wanna play tag?', 'Happy'], ['g', 'You’re it! ♪', 'Joyous']],
+    [['g', 'My trainer gave me berries ♥', 'Happy'], ['h', 'Ooh, I love berries!', 'Inspired']],
+    [['h', 'Your trainer seems really nice!', 'Normal'], ['g', 'The best in the world!', 'Joyous']],
+    [['g', 'Let’s battle sometime!', 'Determined'], ['h', 'You’re on!', 'Determined']],
+    [['h', 'Have you ever seen a shiny?', 'Surprised'], ['g', 'Not yet… one day!', 'Inspired']],
+    [['g', 'I explored a dark cave!', 'Happy'], ['h', 'Whoa! Was it scary?', 'Surprised'], ['g', 'Just a little…', 'Worried']],
+    [['h', 'I just learned a new move!', 'Joyous'], ['g', 'Show me, show me!', 'Inspired']],
+    [['g', 'It’s so sunny here ☀', 'Happy'], ['h', 'Perfect nap weather!', 'Sigh']],
+  ];
+  const TALK_BYE = [['g', 'I should head home soon.', 'Sigh'], ['h', 'Come back anytime!', 'Happy']];
+  const LEAVE = [['g', 'Bye bye!', 'Happy'], ['h', 'See you, {g}!', 'Joyous']];
+  const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  /** a chat: hello, a few random topics, then goodbye */
+  const talkScript = topics => TALK_HI.concat(...shuffle(TALK).slice(0, topics), TALK_BYE);
+  const faceCache = {};
+  const faceOf = (sp, emo) => { const src = sp && PP.Sprite.portrait(sp.folder, emo); return src ? faceCache[src] || (faceCache[src] = Object.assign(new Image(), { src })) : null; };
+  const remoteName = e => (e && (e.n || (speciesOf(e.s) || {}).name)) || 'Pokémon';
+  /** a speech bubble with the speaker's face, its tail pointing down at (x, top); grows in over the first moment (age s) */
+  function drawTalk(g, x, top, text, face, W, age) {
+    const font = '700 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    g.save(); g.font = font;
+    const maxW = 150, lines = [];
+    String(text).split(' ').forEach(w => { const l = lines[lines.length - 1]; if (l != null && g.measureText(l + ' ' + w).width <= maxW) lines[lines.length - 1] = l + ' ' + w; else lines.push(w); });
+    const fw = face && face.complete && face.naturalWidth ? 28 : 0;
+    const tw = Math.max(...lines.map(l => g.measureText(l).width)), w = tw + 20 + (fw ? fw + 8 : 0), h = Math.max(lines.length * 17 + 14, fw ? fw + 12 : 0);
+    const bx = Math.max(6, Math.min(W - w - 6, x - w / 2)), by = top - h - 8, k = Math.min(1, (age || 1) * 7);
+    g.translate(x, top); g.scale(k, k); g.translate(-x, -top);
+    g.shadowColor = 'rgba(10,16,30,.25)'; g.shadowBlur = 8; g.shadowOffsetY = 2;
+    g.fillStyle = '#fff';
+    g.beginPath(); if (g.roundRect) g.roundRect(bx, by, w, h, 12); else g.rect(bx, by, w, h); g.fill();
+    g.shadowColor = 'transparent';
+    const tx = Math.max(bx + 12, Math.min(bx + w - 12, x));
+    g.beginPath(); g.moveTo(tx - 6, by + h - 1); g.lineTo(tx + 6, by + h - 1); g.lineTo(tx, by + h + 7); g.closePath(); g.fill();
+    if (fw) { g.imageSmoothingEnabled = false; g.save(); g.beginPath(); if (g.roundRect) g.roundRect(bx + 7, by + (h - fw) / 2, fw, fw, 7); else g.rect(bx + 7, by + (h - fw) / 2, fw, fw); g.clip(); g.drawImage(face, bx + 7, by + (h - fw) / 2, fw, fw); g.restore(); }
+    g.fillStyle = '#26304a'; g.textBaseline = 'middle';
+    lines.forEach((l, i) => g.fillText(l, bx + 10 + (fw ? fw + 8 : 0), by + h / 2 + (i - (lines.length - 1) / 2) * 17 + .5));
+    g.restore();
+  }
+  /** little ♪ ♥ bubbles from the rest of the team joining in */
+  function drawPip(g, x, top, ch) {
+    g.save(); g.fillStyle = '#fff'; g.shadowColor = 'rgba(10,16,30,.22)'; g.shadowBlur = 6;
+    g.beginPath(); if (g.roundRect) g.roundRect(x - 13, top - 26, 26, 22, 9); else g.rect(x - 13, top - 26, 26, 22); g.fill();
+    g.beginPath(); g.moveTo(x - 4, top - 5); g.lineTo(x + 4, top - 5); g.lineTo(x, top + 1); g.fill(); g.shadowColor = 'transparent';
+    g.fillStyle = ch === '♥' ? '#e5484d' : '#2b3550'; g.font = '800 13px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(ch, x, top - 15); g.restore();
+  }
+
+  let visit = null;
+  function startVisit(uid) {
+    const f = SO.friend(uid), mine = partnerEntry(), msp = petSpecies(); if (!f || !mine || !msp) return;
+    const p = SO.state.profiles[f.uid] || {}, home = p.home || {};
+    let team = (Array.isArray(home.team) ? home.team : []).filter(e => e && speciesOf(e.s));
+    if (!team.length && speciesOf(p.avatar)) team = [{ s: p.avatar, l: p.level || 5 }];
+    if (!team.length) return toast(`${f.name} hasn’t set up their home yet. Try again after they play.`);
+    closeSheet(true); setCare(false);
+    const layer = $('visitLayer');
+    layer.innerHTML = `<canvas class="walk-cv"></canvas>
+      <div class="walk-top"><div class="walk-area">${I('home')}<span>${esc(f.name)}’s home</span></div><span class="visit-gap"></span>
+        <button class="walk-leave" data-do="visit-leave">Head home</button></div>
+      <div class="visit-card" id="visitCard" hidden></div>`;
+    layer.hidden = false;
+    const bgId = home.bg && data.backgrounds.some(b => b.id === home.bg && b.image) ? home.bg : data.settings.homeBackground;
+    const im = new Image(); im.src = encodeURI(bgImage(bgId) || '');
+    const host = { e: team[0], sp: speciesOf(team[0].s) }, guest = { e: mine, sp: msp };
+    const back = team.slice(1).map((e, i, a) => ({ e, sp: speciesOf(e.s), fx: a.length === 1 ? .5 : .2 + i / (a.length - 1) * .6, row: i % 2, hop: -9, pip: '', pipUntil: 0, next: 3 + Math.random() * 5 }));
+    [host, guest].concat(back).forEach(m => PP.Sprite.preload(m.sp.folder, ['Idle', 'Walk', 'Hop', 'Nod']));
+    const names = { g: labelOf(mine), h: remoteName(host.e) };
+    visit = { f, im, host, guest, back, names, gx: -.3, phase: 'in', lines: talkScript(3), li: -1, lineAt: 0, t0: performance.now() / 1000, rewarded: false };
+    PP.Audio.sfx('pop');
+    if (SO.on) SO.visit(f.id, { s: mine.species, l: mine.level || 1, sh: !!mine.shiny, n: mine.nickname || '' }).catch(e => console.warn('Visit note', e));
+    requestAnimationFrame(visitFrame);
+  }
+  const LINE_SEC = 2.3;
+  function visitFrame(ms) {
+    const v = visit; if (!v) return;
+    requestAnimationFrame(visitFrame);
+    const cv = $('visitLayer').querySelector('.walk-cv'); if (!cv) return;
+    const t = ms / 1000, dt = Math.min(.05, t - (v.last || t)); v.last = t;
+    const r = cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (!r.width) return;
+    const cw = Math.round(r.width * dpr), ch = Math.round(r.height * dpr);
+    if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+    const g = cv.getContext('2d'), W = r.width, H = r.height;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = '#0b0f1a'; g.fillRect(0, 0, W, H);
+    if (v.im.complete && v.im.naturalWidth) {                   // the picture covers the screen, anchored bottom centre (like home)
+      const k = Math.max(W / v.im.naturalWidth, H / v.im.naturalHeight), iw = v.im.naturalWidth * k, ih = v.im.naturalHeight * k;
+      g.drawImage(v.im, (W - iw) / 2, H - ih, iw, ih);
+    }
+    // a centre column so the scene keeps its shape on wide screens
+    const col = Math.min(W, H * .78), x0 = (W - col) / 2, X = f => x0 + f * col;
+    const s = data.settings, zoom = Math.max(.8, Math.min(1.8, H / 640)), scaleOf = (sp, k) => s.petScale * zoom * (sp.size || 100) / 100 * (k || 1);
+    const groundY = H * .74, backY = row => H * (.56 + row * .05);
+    // ---- what happens
+    const speed = s.petWalkSpeed / 300 * .9;
+    let gWalk = false;
+    if (v.phase === 'in') {
+      v.gx = Math.min(.32, v.gx + speed * dt); gWalk = v.gx < .32;
+      if (!gWalk) { v.phase = 'talk'; v.li = 0; v.lineAt = t; }
+    } else if (v.phase === 'talk' || v.phase === 'bye') {
+      if (t - v.lineAt > LINE_SEC) {
+        v.li++; v.lineAt = t;
+        if (v.li >= v.lines.length) {
+          if (v.phase === 'bye') { v.phase = 'out'; }
+          else { v.phase = 'free'; v.li = -1; visitDone(); }
+        }
+      }
+    } else if (v.phase === 'out') {
+      v.gx -= speed * 1.2 * dt; gWalk = true;
+      if (X(v.gx) < -80) return endVisit();
+    } else if (v.phase === 'free' && t > (v.chitAt || 0)) {      // after the chat: the odd ♪ back and forth
+      v.chitAt = t + 3 + Math.random() * 3; v.chit = { who: Math.random() < .5 ? 'g' : 'h', ch: ['♪', '♥', '☆', 'Hehe!', '♪♪'][Math.floor(Math.random() * 5)], at: t };
+    }
+    const line = (v.phase === 'talk' || v.phase === 'bye') && v.li >= 0 ? v.lines[v.li] : null;
+    // ---- the rest of their team, further back (drawn first)
+    v.back.forEach(b => {
+      if (t - v.t0 > b.next) { b.next = t - v.t0 + 4 + Math.random() * 6; b.hop = t; b.pip = ['♪', '♥', '!', '☆', '♪'][Math.floor(Math.random() * 5)]; b.pipUntil = t + 1.6; }
+      const x = X(b.fx), y = backY(b.row), sc = scaleOf(b.sp, s.buddyScale / 100 * (.92 + b.row * .1)), box = PP.Sprite.idleBox(b.sp.folder), hopping = t - b.hop < 1;
+      g.fillStyle = 'rgba(0,0,0,.14)'; g.beginPath(); g.ellipse(x, y - 1, box.w * sc * .3, box.w * sc * .08, 0, 0, Math.PI * 2); g.fill();
+      PP.Sprite.draw(g, b.sp.folder, { x, y, scale: sc, t: hopping ? t - b.hop : t + b.fx * 3, anim: hopping ? 'Hop' : 'Idle', once: hopping, dir: x < X(.5) ? 'downright' : 'downleft', shiny: !!b.e.sh });
+      if (t < b.pipUntil) drawPip(g, x + 8, y - box.h * sc - 4, b.pip);
+    });
+    // ---- the two main Pokémon
+    const pair = [
+      { who: 'h', sp: v.host.sp, shiny: !!v.host.e.sh, x: X(.68), dir: 'downleft', walk: false },
+      { who: 'g', sp: v.guest.sp, shiny: !!v.guest.e.shiny, x: X(v.gx), dir: v.phase === 'out' ? 'left' : gWalk ? 'right' : 'downright', walk: gWalk },
+    ];
+    pair.forEach(m => {
+      const sc = scaleOf(m.sp), box = PP.Sprite.idleBox(m.sp.folder), talking = line && line[0] === m.who;
+      m.top = groundY - box.h * sc;
+      g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.ellipse(m.x, groundY - 1, box.w * sc * .32, box.w * sc * .09, 0, 0, Math.PI * 2); g.fill();
+      // the one talking nods along; a happy line makes it hop
+      const anim = m.walk ? 'Walk' : talking ? (/[!♪♥]/.test(line[1]) ? 'Hop' : 'Nod') : 'Idle';
+      PP.Sprite.draw(g, m.sp.folder, { x: m.x, y: groundY, scale: sc, t: talking ? t - v.lineAt : t + (m.who === 'g' ? 0 : .6), anim, once: talking, dir: m.dir, shiny: m.shiny });
+    });
+    if (line) {
+      const m = pair.find(p => p.who === line[0]), text = line[1].replace('{g}', v.names.g).replace('{h}', v.names.h);
+      drawTalk(g, m.x, m.top - 6, text, faceOf(m.sp, line[2]), W, t - v.lineAt);
+    } else if (v.phase === 'free' && v.chit && t - v.chit.at < 1.6) {
+      const m = pair.find(p => p.who === v.chit.who); drawTalk(g, m.x, m.top - 6, v.chit.ch, null, W, t - v.chit.at);
+    }
+  }
+  /** the chat is over: once a day per friend it makes your Pokémon happier */
+  function visitDone() {
+    const v = visit; if (!v || v.rewarded) return;
+    v.rewarded = true;
+    save.visits = save.visits && typeof save.visits === 'object' ? save.visits : {};
+    const today = dayKey(), first = save.visits[v.f.uid] !== today, e = partnerEntry();
+    if (first && e) { save.visits[v.f.uid] = today; friendUp(e, 3); bump('visit:any'); S.log('social', `${labelOf(e)} visited ${v.f.name}`); commit(); PP.Audio.sfx('coin'); }
+    const c = $('visitCard'); if (!c) return;
+    c.innerHTML = `<b>${esc(v.names.g)} had a great time with ${esc(v.names.h)}!</b>
+      <span>${first && e ? `${I('heart')} Friendship went up` : 'Visit again tomorrow to grow your bond'}</span>
+      <button class="btn btn-primary" data-do="visit-leave">${I('home')}Head home</button>`;
+    c.hidden = false;
+  }
+  function leaveVisit() {
+    const v = visit; if (!v) return;
+    const c = $('visitCard'); if (c) c.hidden = true;
+    if (v.phase === 'in') { v.phase = 'out'; return; }
+    if (v.phase === 'out' || v.phase === 'bye') return;
+    v.phase = 'bye'; v.lines = LEAVE; v.li = 0; v.lineAt = performance.now() / 1000;
+  }
+  function endVisit() {
+    const v = visit; visit = null;
+    const layer = $('visitLayer'); layer.hidden = true; layer.innerHTML = '';
+    if (v) { react(data.settings.emoTap); friendView = v.f.uid; openSheet('party'); }
+  }
+
+  // ---- a friend's Pokémon visiting your home screen (drawn by petFrame)
+  let G = null;                           // { sp, e, name, owner, x (fraction of the width), side, phase: in|talk|out, lines, li, lineAt, born }
+  function welcomeGuest(f, vis) {
+    const sp = speciesOf(vis.s); if (!sp || G) return;
+    PP.Sprite.preload(sp.folder, ['Idle', 'Walk', 'Hop', 'Nod']);
+    const host = partnerEntry();
+    G = { sp, e: { shiny: !!vis.sh }, name: vis.n || sp.name, hostName: labelOf(host), owner: vis.name || f.name,
+      x: P.x < .5 ? 1.15 : -.15, phase: 'in', lines: talkScript(2), li: -1, lineAt: 0, born: performance.now() / 1000 };
+    G.side = G.x > .5 ? 1 : -1;
+    toast(`${G.owner}’s ${G.name} came to visit!`); PP.Audio.sfx('pop');
+  }
+  /** move the guest and keep the main Pokémon facing it; returns what to draw, after the main Pokémon is drawn */
+  function guestStep(t, dt, W, H, mx, my, mscale) {
+    const s = data.settings;
+    if (t - G.born > 150) { G = null; return null; }           // never stays forever (e.g. the screen was covered)
+    const sc = s.petScale * petZoom() * G.sp.size / 100, box = PP.Sprite.idleBox(G.sp.folder), mbox = PP.Sprite.idleBox(petSpecies().folder);
+    const gap = (box.w * sc + mbox.w * mscale) * .42 + 18, target = (mx + G.side * gap) / W, speed = s.petWalkSpeed / 300 * .9 * dt;
+    let walking = false, dir;
+    if (G.phase === 'in') {
+      const d = target - G.x; walking = Math.abs(d) > .004;
+      if (walking) G.x += Math.sign(d) * Math.min(Math.abs(d), speed); else { G.phase = 'talk'; G.li = 0; G.lineAt = t; }
+      dir = d < 0 ? 'left' : 'right';
+    } else if (G.phase === 'talk') {
+      G.x = target;
+      if (t - G.lineAt > LINE_SEC) { G.li++; G.lineAt = t; if (G.li >= G.lines.length) { G.phase = 'out'; G.li = -1; } }
+    } else {
+      G.x += G.side * speed * 1.2; walking = true; dir = G.side > 0 ? 'right' : 'left';
+      if (G.x < -.2 || G.x > 1.2) { G = null; return null; }
+    }
+    if (G.phase !== 'out') P.dir = G.x < P.x ? 'downleft' : 'downright';
+    const line = G.phase === 'talk' ? G.lines[G.li] : null;
+    return { x: G.x * W, y: my, sc, box, walking, dir: dir || (G.side > 0 ? 'downleft' : 'downright'), line };
+  }
+  function drawGuest(g, t, W, gd, mx, mtop) {
+    if (!gd || !G) return;
+    const talking = gd.line && gd.line[0] === 'g';
+    g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.ellipse(gd.x, gd.y - 1, gd.box.w * gd.sc * .32, gd.box.w * gd.sc * .09, 0, 0, Math.PI * 2); g.fill();
+    PP.Sprite.draw(g, G.sp.folder, { x: gd.x, y: gd.y, scale: gd.sc, t: talking ? t - G.lineAt : t, once: talking, anim: gd.walking ? 'Walk' : talking ? (/[!♪♥]/.test(gd.line[1]) ? 'Hop' : 'Nod') : 'Idle', dir: gd.dir, shiny: G.e.shiny });
+    if (!gd.line) return;
+    // on your screen the roles swap: the guest is 'g', your Pokémon is the host 'h'
+    const text = gd.line[1].replace('{g}', G.name).replace('{h}', G.hostName);
+    if (talking) drawTalk(g, gd.x, gd.y - gd.box.h * gd.sc - 6, text, faceOf(G.sp, gd.line[2]), W, t - G.lineAt);
+    else drawTalk(g, mx, mtop - 6, text, faceOf(petSpecies(), gd.line[2]), W, t - G.lineAt);
+  }
   async function runFriendSearch(q) {
     friendQuery = q; friendResults = null;
     if (!q.trim()) { renderSheet(); return; }
@@ -2646,6 +2874,12 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     SO.state.reqIn.forEach(r => note('r' + r.id, `${r.fromName} sent you a friend request`));
     invitesIn().forEach(b => note('b' + b.id, `${b.names.a} challenges you to a battle!`));
     offersIn().forEach(t => note('t' + t.id, `${t.fromName} offered you a trade`));
+    SO.state.friends.forEach(f => {                  // a friend's Pokémon came to visit: it shows up on your home screen
+      const vis = f.visit, me = PP.Cloud.user.uid;
+      if (!vis || vis.from === me || !vis.at || Date.now() - SO.ms(vis.at) > 120000) return;
+      const key = 'v' + f.id + SO.ms(vis.at); if (seenAlerts.has(key)) return;
+      seenAlerts.add(key); welcomeGuest(f, vis);
+    });
     SO.state.friends.forEach(f => { if (SO.unread(f) && f.id !== chatPair) note('m' + f.id + SO.ms(f.last.at), `${f.name}: ${f.last.text.slice(0, 60)}`); });
     firstSocial = false;
     updateFriendsBadge();
@@ -3492,6 +3726,8 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'r-decline': { const r = SO.state.reqIn.concat(SO.state.reqOut).find(x => x.id === id); if (r) SO.decline(r).catch(() => {}); break; }
       case 'f-remove': { const f = SO.friend(id); if (f && confirm(`Remove ${f.name} from your friends?`)) { SO.unfriend(f).catch(() => {}); friendView = null; closeChat(); renderSheet(); } break; }
       case 'b-invite': inviteBattle(id); break;
+      case 'f-visit': startVisit(id); break;
+      case 'visit-leave': leaveVisit(); break;
       case 'b-accept': acceptBattle(id); break;
       case 'b-decline': SO.declineBattle(id).catch(() => {}); break;
       case 'b-cancel': SO.cancelBattle(id).catch(() => {}); break;

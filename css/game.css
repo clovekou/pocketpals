@@ -1375,3 +1375,12 @@ img.shiny-fb { filter: hue-rotate(150deg) saturate(1.25); animation: none; }
 .rv-ball.legend { color: #ffe066; } .rv-ball.legend .ic { fill: rgba(255, 214, 90, .45); filter: drop-shadow(0 0 26px #b57cff) drop-shadow(0 0 12px #ffd43b); }
 .rv-mon.legend::before { width: 190px; height: 190px; background: radial-gradient(circle, rgba(181, 124, 255, .85), rgba(255, 214, 90, .35) 45%, transparent 70%); animation: aura-pulse 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .v2-hero::after, .v2-stars i, .v2-rays, .v2-badge, .act-v2, .rv-mon.legend::before { animation: none !important; } }
+/* home visits (Friends → a friend → Visit): the friend's home with your Pokémon chatting there */
+.visit-gap { flex: 1; }
+.visit-card { position: absolute; left: 50%; bottom: calc(18px + var(--sab)); transform: translateX(-50%); width: min(340px, calc(100% - 24px)); display: flex; flex-direction: column; gap: 6px;
+  padding: 14px 16px; border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-lg); text-align: center; animation: brise .3s ease both; }
+.visit-card[hidden] { display: none; }
+.visit-card b { font-size: var(--fs-md); }
+.visit-card span { display: inline-flex; align-items: center; justify-content: center; gap: 6px; color: var(--text-2); font-size: var(--fs-sm); }
+.visit-card span .ic { width: 15px; height: 15px; color: #e5484d; }
+.visit-card .btn { width: 100%; justify-content: center; margin-top: 4px; }

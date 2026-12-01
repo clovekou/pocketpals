@@ -2,7 +2,7 @@
 // Only active when online (PP.Cloud.on). Firestore layout (permissions in firestore.rules):
 //   players/{uid}                     profile + presence { name, nameKey, avatar, level, lastActive, online }
 //   requests/{fromUid_toUid}          a friend request { from, to, fromName, toName, at }
-//   friends/{pairId}                  a friendship { users: [a, b], names: {uid: name}, since, last: {from, text, at} }
+//   friends/{pairId}                  a friendship { users: [a, b], names: {uid: name}, since, last: {from, text, at}, visit }
 //   friends/{pairId}/messages/{id}    chat { from, text, at }
 //   trades/{id}                       { from, to, fromName, toName, offer, give, status, at }
 //        status: offered → accepted → done | offered → declined → closed | offered → cancelled
@@ -119,6 +119,11 @@ window.PP = window.PP || {};
   const readMap = () => { try { return JSON.parse(localStorage.getItem(READ_KEY) || '{}'); } catch (e) { return {}; } };
   Social.markRead = pair => { const m = readMap(); m[pair] = Date.now(); try { localStorage.setItem(READ_KEY, JSON.stringify(m)); } catch (e) {} emit(); };
   Social.unread = f => !!(f.last && f.last.from !== me && ms(f.last.at) > (readMap()[f.id] || 0));
+
+  // ---------------- home visits ----------------
+  // A visit is noted on the friendship (friends/{pair}.visit = { from, name, s, l, sh, n, at }) so the friend's game
+  // can show your main Pokémon dropping by. Their home itself comes from their profile (players/{uid}.home).
+  Social.visit = (pair, guest) => db.doc('friends/' + pair).update({ visit: Object.assign({}, guest, { from: me, name: myName, at: now() }) });
 
   // ---------------- trades ----------------
   // The offered Pokémon leaves the sender's save when offered (held by the trade), so it can't be traded twice.

@@ -7,7 +7,7 @@
 //                                            only admins write it (older data may still be a single { json })
 //   config/access   { players[], admins[] }  the email allowlist; only admins read or write it
 //   saves/{uid}     { json, device, at }     a player's full save; only that player (and admins)
-//   players/{uid}   { name, level, … }       public profile that friends can see
+//   players/{uid}   { name, level, home, … } public profile that friends can see (home: background + team, for visits)
 //   names/{name}    { uid, name }            unique in-game names
 //   edits/{uid}     { id, patch, full, … }   changes an admin made to a player's account; the player's game applies
 //                                            them to its save (even if it was closed at the time) and then deletes this
@@ -230,8 +230,16 @@ window.PP = window.PP || {};
       name: s.named ? s.name : '', nameKey: s.named ? nameKey(s.name) : '', level: s.level || 1, avatar: s.avatar || (partner ? partner.species : ''),
       badges: Object.keys(s.badges || {}).length, caught: Object.keys((s.dex || {}).caught || {}).length, at,
       ver: (PP.Update && PP.Update.version) || 0,                   // which version of the game they run (Admin → Players)
+      home: homeOf(s, partner),                                     // what friends see when they visit
     }, { merge: true });
     return batch.commit().catch(e => { lastPushed = ''; console.warn('Save not uploaded', e); });
+  }
+  /** the player's home for visiting friends: the background and the team (main Pokémon first) */
+  function homeOf(s, partner) {
+    const box = Array.isArray(s.box) ? s.box : [], ids = [partner && partner.uid].concat(Array.isArray(s.team) ? s.team : []);
+    const team = [...new Set(ids.filter(Boolean))].map(u => box.find(e => e.uid === u)).filter(Boolean).slice(0, 6)
+      .map(e => ({ s: e.species, l: e.level || 1, sh: !!e.shiny, n: e.nickname || '' }));
+    return { bg: (PP.homeBackground && PP.homeBackground()) || '', team };
   }
   Cloud.flush = () => pushSave(true);
   // The game data is bigger than one database entry may be (1 MB), so it is stored in pieces.

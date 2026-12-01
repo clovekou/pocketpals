@@ -129,6 +129,7 @@
           <div class="hud-num tnum" data-b="meHpNum"></div><div class="exp"><i data-b="meExp"></i></div></div>
         <div class="trainer-chip" data-b="trainerChip" hidden></div>
         <div class="turn-chip" data-b="turnChip" hidden aria-live="polite"></div>
+        <button class="auto-btn" data-b="auto" type="button" aria-pressed="false"></button>
         <div class="floats" data-b="floats" aria-hidden="true"></div>
       </section>
       <section class="console" data-b="console">
@@ -319,6 +320,7 @@
           <button class="cmd" data-c="party" style="--c:#2f9e6b"><span class="cmd-ic">${I('pokeball')}</span><span>Pokémon<small>Switch</small></span></button>
           <button class="cmd" data-c="run" style="--c:#3b6ef5" ${trainer ? 'disabled' : ''}><span class="cmd-ic">${I('flee')}</span><span>Run<small>${trainer ? 'Not from trainers' : 'Escape'}</small></span></button>
         </div>`);
+        if (auto) { $('msgText').textContent = `Auto battle: ${cur().name} is choosing a move…`; autoSoon(); }
       }
       function fightMenu() {
         const m = cur(), f = foe();
@@ -374,6 +376,46 @@
           return turn({ type: 'switch', i: +t.dataset.switch });
         }
       });
+
+      // ---- Auto: the player's Pokémon picks its own moves (never in friend battles; never uses items or balls)
+      const AUTO_KEY = 'pp2.autoBattle';
+      let auto = false, autoTimer = null;
+      try { auto = !PVP && localStorage.getItem(AUTO_KEY) === '1'; } catch (e) {}
+      const autoBtn = $('auto');
+      function paintAuto() {
+        autoBtn.classList.toggle('on', auto); autoBtn.setAttribute('aria-pressed', String(auto));
+        autoBtn.innerHTML = `${I('bolt')}<span>Auto</span><b>${auto ? 'ON' : 'OFF'}</b>`;
+        autoBtn.title = auto ? 'Auto battle is on: tap to choose moves yourself' : 'Let your Pokémon battle on its own';
+      }
+      if (PVP) autoBtn.remove();
+      else {
+        paintAuto();
+        autoBtn.addEventListener('click', () => {
+          auto = !auto; paintAuto();
+          try { localStorage.setItem(AUTO_KEY, auto ? '1' : '0'); } catch (e) {}
+          if (auto) autoSoon(150); else clearTimeout(autoTimer);
+        });
+      }
+      /** the strongest move it can use now: power × type effect × same-type bonus × accuracy */
+      function bestMove() {
+        const m = cur(), f = foe();
+        const list = m.moves.filter(mv => mv.left > 0 && (!m.lock || m.lock === mv.id));
+        if (!list.length) return STRUGGLE;
+        const score = mv => (mv.power || 0) * effect(mv.type, f) * (m.types.includes(mv.type) ? 1.5 : 1) * Math.min(100, mv.accuracy || 100) / 100;
+        const best = list.slice().sort((a, b) => score(b) - score(a))[0];
+        return score(best) > 0 ? best : list[Math.floor(Math.random() * list.length)];
+      }
+      function autoSoon(ms) { clearTimeout(autoTimer); if (auto && !PVP) autoTimer = setTimeout(autoStep, ms == null ? 650 : ms); }
+      function autoStep() {
+        if (!auto || busy || B.over || $('menu').hidden) return;
+        if ($('menu').dataset.forced) {                   // one fainted: send out the healthiest one left
+          let pick = -1;
+          party.forEach((m, i) => { if (m.hp > 0 && (pick < 0 || m.hp / m.maxhp > party[pick].hp / party[pick].maxhp)) pick = i; });
+          if (pick < 0) return;
+          busy = true; return switchIn(pick, true).then(commands);
+        }
+        turn({ type: 'move', move: bestMove() });
+      }
 
       // ---- the field
       const cv = o.root.querySelector('.field'), g = cv.getContext('2d');
@@ -769,7 +811,7 @@
           } else return finish(B.kind === 'trainer' ? 'won' : 'beat');
         }
         if (me.hp <= 0) {
-          if (party.some(m => m.hp > 0)) { await say('Who will you send out next?', 300); busy = false; return partyMenu(true); }
+          if (party.some(m => m.hp > 0)) { await say('Who will you send out next?', 300); busy = false; partyMenu(true); return autoSoon(); }
           await say('You have no Pokémon left that can fight!');
           return finish('lost');
         }
@@ -777,7 +819,8 @@
       }
 
       function finish(outcome) {
-        if (B.over) return; B.over = true; busy = true; if (typeof stopClock === 'function') stopClock();
+        if (B.over) return; B.over = true; busy = true; clearTimeout(autoTimer); if (autoBtn.isConnected) autoBtn.hidden = true;
+        if (typeof stopClock === 'function') stopClock();
         if (PP.Audio) { if (outcome === 'won' || outcome === 'beat' || outcome === 'caught') { PP.Audio.stop(); sfx('victory'); } else if (outcome === 'lost' || outcome === 'draw') { PP.Audio.stop(); sfx('lose'); } }
         // write the battle back onto the player's Pokémon (friend battles never change your Pokémon)
         if (!PVP) party.forEach(m => {
@@ -838,6 +881,8 @@
         else { await say(PVP ? `Friend battle with ${tName}!` : `${tName} wants to battle!`); cry(foe()); await say(`${tName} sent out ${foe().name}!`); }
         hud('foe'); showHud('foe', true);
         await sendOut();
+        // a shiny or legendary wild Pokémon: Auto waits this one out, so the player can try to catch it
+        if (auto && B.kind === 'wild' && (foe().shiny || foe().sp.legendary)) { auto = false; paintAuto(); await say('Auto battle paused: this one is worth catching!', 600); }
         commands();
       })();
       return { box };
