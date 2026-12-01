@@ -284,3 +284,6 @@ html, body { height: 100%; }
   .pv-frame .battle .hud { width: 196px; padding: 10px 12px 11px; }
   .pv-frame .battle .menu, .pv-frame .battle .cmds, .pv-frame .battle .moves { flex: 1; }
 }
+
+/* preview page: no double-tap zoom */
+.pv-frame, .pv-frame * { touch-action: manipulation; }

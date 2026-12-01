@@ -2005,16 +2005,9 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       const pool = giftPool(), sel = giftPick && speciesOf(giftPick);
       if (!pool.length) return { title: 'Welcome gift', body: empty('gift', 'No Pokémon to choose from', 'The welcome gift has no Pokémon set right now. Check back soon!') };
       const kit = [s.welcomeCoins ? rwCoin(s.welcomeCoins) : null, s.welcomeGems ? rwGem(s.welcomeGems) : null, ...giftItems().map(([id, n]) => rwItem(id, n))].filter(Boolean);
-      const chip = t => `<span class="type-chip" style="--c:${(PP.TYPES || {})[t] || '#888'}">${esc(t)}</span>`;
       const types = p => [p.type1, p.type2].filter(t => t && t !== 'none');
-      const STATS = [['hp', 'HP'], ['atk', 'Atk'], ['def', 'Def'], ['spatk', 'SpA'], ['spdef', 'SpD'], ['speed', 'Spe']];
       const allTypes = Object.keys(PP.TYPES || {}).filter(t => pool.some(p => types(p).includes(t)));
-      const stage = sel ? `<div class="wg-stage" style="--c:${(PP.TYPES || {})[sel.type1] || 'var(--gold)'}">
-          <div class="wg-spot">${sprCanvas(sel.folder, false, 'Idle', 'spot')}</div>
-          <div class="wg-info"><small>#${String(sel.dex).padStart(3, '0')}</small><b>${esc(sel.name)}</b><div class="bd-types">${types(sel).map(chip).join('')}</div>
-            <div class="wg-stats">${STATS.map(([k, l]) => `<span><em>${l}</em><i style="width:${Math.min(100, sel[k] / 1.6)}%"></i></span>`).join('')}</div>
-            <button class="btn btn-primary wg-cta" data-do="gift-claim">${I('gift')}Choose ${esc(sel.name)}!</button></div></div>`
-        : `<div class="wg-stage empty"><div class="wg-mystery">${I('pokeball')}<b>?</b></div><div class="wg-info"><b>Who will it be?</b><small>Tap any Pokémon below to meet it. You can change your mind until you choose.</small></div></div>`;
+      const stage = giftStageHTML(sel);
       return { title: giftPreview ? 'Welcome gift · Preview' : 'Welcome gift', body: `
         ${giftPreview ? `<div class="wg-preview">${I('search')}<span><b>Preview.</b> This is what new players see. Choosing a Pokémon here shows the celebration but gives nothing.</span></div>` : ''}
         <div class="wg-hero"><div class="wg-sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
@@ -2979,6 +2972,27 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       button: 'Let’s go!' });
     setTimeout(() => { try { PP.Audio.cry(sp.folder, false, sp.id); } catch (err) {} }, 1400);
   }
+  /** the welcome gift's preview card for the picked Pokémon (or the "Who will it be?" placeholder) */
+  function giftStageHTML(sel) {
+    const chip = t => `<span class="type-chip" style="--c:${(PP.TYPES || {})[t] || '#888'}">${esc(t)}</span>`;
+    const types = p => [p.type1, p.type2].filter(t => t && t !== 'none');
+    const STATS = [['hp', 'HP'], ['atk', 'Atk'], ['def', 'Def'], ['spatk', 'SpA'], ['spdef', 'SpD'], ['speed', 'Spe']];
+    return sel ? `<div class="wg-stage" style="--c:${(PP.TYPES || {})[sel.type1] || 'var(--gold)'}">
+        <div class="wg-spot">${sprCanvas(sel.folder, false, 'Idle', 'spot')}</div>
+        <div class="wg-info"><small>#${String(sel.dex).padStart(3, '0')}</small><b>${esc(sel.name)}</b><div class="bd-types">${types(sel).map(chip).join('')}</div>
+          <div class="wg-stats">${STATS.map(([k, l]) => `<span><em>${l}</em><i style="width:${Math.min(100, sel[k] / 1.6)}%"></i></span>`).join('')}</div>
+          <button class="btn btn-primary wg-cta" data-do="gift-claim">${I('gift')}Choose ${esc(sel.name)}!</button></div></div>`
+      : `<div class="wg-stage empty"><div class="wg-mystery">${I('pokeball')}<b>?</b></div><div class="wg-info"><b>Who will it be?</b><small>Tap any Pokémon below to meet it. You can change your mind until you choose.</small></div></div>`;
+  }
+  /** pick a Pokémon in the welcome gift: update the card and the highlight in place (no redraw, so a quick second tap can't zoom) */
+  function giftPickTo(id) {
+    const sp = speciesOf(id); if (!sp) return;
+    const same = giftPick === id; giftPick = id;
+    document.querySelectorAll('#giftGrid .gift-mon').forEach(b => b.classList.toggle('on', b.dataset.id === id));
+    const st = document.querySelector('.wg-stage'); if (st && !same) st.outerHTML = giftStageHTML(sp);
+    const nst = document.querySelector('.wg-stage'); if (nst) nst.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (!same) try { PP.Audio.cry(sp.folder, false, sp.id); } catch (err) {}
+  }
   /** show only the Pokémon matching the search (without redrawing the grid) */
   function filterGift() {
     const q = giftQuery.trim().toLowerCase(); let n = 0;
@@ -3399,7 +3413,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'bag-apply': bagApply(id); break;
       case 'take-held': takeHeld(id); renderSheet(); break;
       case 'hatch': hatchEgg(itemOf(id)); break;
-      case 'gift-pick': { giftPick = id; const sp = speciesOf(id); renderSheet(); filterGift(); { const st = document.querySelector('.wg-stage'); if (st) st.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } if (sp) try { PP.Audio.cry(sp.folder, false, sp.id); } catch (err) {} break; }
+      case 'gift-pick': giftPickTo(id); break;
       case 'gift-claim': claimWelcome(); break;
       case 'gift-type': giftType = id; document.querySelectorAll('.wg-type').forEach(x => x.classList.toggle('on', x.dataset.id === id)); filterGift(); break;
       case 'iv-up': raiseIv(id, b.dataset.stat); boxDetail = id; renderSheet(); break;
