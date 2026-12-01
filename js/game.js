@@ -1528,7 +1528,8 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (protect) teamEntries().forEach(e => { e.hp = null; });                       // a battle the player can't lose starts fully healed
     teamEntries().forEach(e => { if (e.hp != null) e.hp = Math.floor(e.hp); });    // HP is whole numbers in battle
     const bgs = (ctx.backgrounds || []).filter(Boolean).concat(trainer ? trainerBgs(trainer, area) : battleBgs(area));
-    PP.Audio.play(battleMusic(trainer));
+    battleCtx.legendMusic = !trainer && foes.some(f => (speciesOf(f.species) || {}).legendary);   // a wild legendary: its own epic theme
+    PP.Audio.play(battleMusic(trainer, battleCtx.legendMusic));
     PP.Battle.start({
       root: layer, data, kind: trainer ? 'trainer' : 'wild', foes, team: teamEntries(), bag: save.inventory, protect,
       levelCap: pokeCap(), expMult: earlyBoost(), foeDamageMult: earlyBoost() > 1 && !trainer ? data.settings.earlyFoeDamagePct / 100 : 1,
@@ -1540,8 +1541,9 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     });
   }
   /** which music a battle uses (Game settings → Sound & music) */
-  function battleMusic(t) {
+  function battleMusic(t, legend) {
     const s = data.settings;
+    if (legend && s.musicLegend && s.musicLegend !== 'none') return s.musicLegend;
     return !t ? s.musicWild : ['gym', 'elite', 'champion'].includes(t.kind) ? s.musicGym : s.musicTrainer;
   }
   function trainerBgs(t, area) {
@@ -3450,7 +3452,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       PP.Audio.setLevel(vk, v);
       e.target.style.setProperty('--v', v + '%'); e.target.setAttribute('aria-valuetext', v ? v + ' percent' : 'off');
       const out = $('volv-' + vk); if (out) out.textContent = v ? v + '%' : 'Off';
-      if (vk === 'music' && v > 0 && !was) PP.Audio.play(battleCtx ? battleMusic(battleCtx.trainer) : data.settings.musicHome);
+      if (vk === 'music' && v > 0 && !was) PP.Audio.play(battleCtx ? battleMusic(battleCtx.trainer, battleCtx.legendMusic) : data.settings.musicHome);
       return;
     }
     if (e.target.id === 'shopSearch') { shopQuery = e.target.value; refreshShop(); $('sheetBody').scrollTop = 0; }
@@ -3520,7 +3522,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       save = S.normalizeSave(save, data);
       renderShell();
       PP.Audio.configure(data);
-      PP.Audio.play(battleCtx ? battleMusic(battleCtx.trainer) : data.settings.musicHome);
+      PP.Audio.play(battleCtx ? battleMusic(battleCtx.trainer, battleCtx.legendMusic) : data.settings.musicHome);
     }
     if (k === 'save' || k === 'all') {
       const s = S.rawSave();

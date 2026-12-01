@@ -66,6 +66,19 @@ window.PP = window.PP || {};
       pad: { wave: 'pad', vol: .024, oct: 3 },
       drums: { vol: .5, kick: 'x...x.x.x...x.x.', snare: '....x.......x..x', hat: 'x.x.x.x.x.x.x.x.', tom: '..........xx.xxx' },
     },
+    // legendary encounters: dark C minor, low brass doubling the melody, pounding drums and tom rolls
+    legend: {
+      name: 'Wrath of the Ancients (legendary battle)', bpm: 150, loop: 2,
+      chords: ['Cm', 'G', 'Cm', 'Ab', 'Bb', 'G', 'Cm', 'Ab', 'Fm', 'G'],
+      lead: { wave: 'horn', vol: .085, div: 2, vib: true, double: -12, doubleWave: 'horn', notes:
+        'C5 - - - C5 D5 Eb5 F5 | G5 - - - B4 - D5 . | ' +
+        'C5 - G4 - C5 - Eb5 D5 | Eb5 - C5 - Ab4 - C5 Eb5 | F5 - D5 - Bb4 - D5 F5 | G5 - - - B4 - D5 G5 | ' +
+        'C6 - Bb5 G5 Eb5 - G5 C6 | Ab5 - G5 Eb5 C5 - Eb5 Ab5 | F5 - Ab5 - C6 - Ab5 F5 | G5 - B5 - D6 - G6 .' },
+      arp: { wave: 'pluck', vol: .055, div: 4, oct: 4, pattern: [0, 2, 1, 2] },
+      bass: { wave: 'bass', vol: .26, div: 4, oct: 2, pattern: 'R R R O R R R O R R R O 5 5 O O' },
+      pad: { wave: 'pad', vol: .03, oct: 3 },
+      drums: { vol: .55, kick: 'x..x..x.x..x..x.', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.', tom: '........x.x.xxxx' },
+    },
   };
   const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   function midi(n) {
@@ -328,6 +341,16 @@ window.PP = window.PP || {};
     alert: t => { tone(sfxBus, hz(84), t, .08, { wave: 'square', vol: .14 }); tone(sfxBus, hz(91), t + .09, .16, { wave: 'square', vol: .14 }); },
     click: t => tone(sfxBus, 1200, t, .03, { wave: 'square', vol: .06 }),
     pop: t => tone(sfxBus, 500, t, .09, { wave: 'sine', slide: 900, vol: .16 }),
+    // a shiny Pokémon appears: a bright, twinkling run up
+    shiny: t => { [84, 88, 91, 96, 100, 103].forEach((m, k) => tone(sfxBus, hz(m), t + k * .06, .3, { wave: 'sine', vol: .12 }));
+      [96, 103, 108].forEach((m, k) => tone(sfxBus, hz(m), t + .45 + k * .12, .25, { wave: 'pulse12', vol: .05 })); },
+    // the ground shakes (legendary encounter)
+    rumble: t => { hit(sfxBus, t, { type: 'lowpass', freq: 160, dur: 1.4, vol: 1 }); tone(sfxBus, 62, t, 1.3, { wave: 'square', slide: 38, vol: .26, cutoff: 260 });
+      tone(sfxBus, 46, t + .1, 1.2, { wave: 'triangle', vol: .3 }); },
+    // the legendary's title card: three heavy brass stabs and a long low chord
+    legend: t => { [[0, [48, 55, 60]], [.32, [48, 55, 60]], [.64, [51, 58, 63]], [1.05, [43, 50, 55, 62]]].forEach(([d, ch], k) => ch.forEach(m =>
+        tone(sfxBus, hz(m), t + d, k === 3 ? 1.4 : .22, { wave: 'pulse25', vol: .09, cutoff: 1800, vib: k === 3, release: k === 3 ? .6 : .05 })));
+      [0, .32, .64, 1.05].forEach(d => { hit(sfxBus, t + d, { type: 'lowpass', freq: 300, dur: .35, vol: .9 }); hit(sfxBus, t + d, { type: 'highpass', freq: 5000, dur: .05, vol: .3 }); }); },
   };
 
   // ---------------- Pokémon cries ----------------

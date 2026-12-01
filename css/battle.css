@@ -205,3 +205,72 @@ html, body { height: 100%; }
     filter: blur(26px) saturate(1.1) brightness(.78); }
   .battle .arena-bg { background-size: contain; background-position: center bottom; }
 }
+
+/* ---------- epic entrances: shake, shiny burst, legendary title card and aura ---------- */
+.battle.quake .arena-bg, .battle.quake .arena-fill, .battle.quake .field { animation: b-quake .09s linear infinite; }
+@keyframes b-quake {
+  0% { transform: translate(0, 0); } 25% { transform: translate(calc(-6px * var(--qp, 1)), calc(3px * var(--qp, 1))); }
+  50% { transform: translate(calc(5px * var(--qp, 1)), calc(-4px * var(--qp, 1))); } 75% { transform: translate(calc(-3px * var(--qp, 1)), calc(-2px * var(--qp, 1))); } 100% { transform: translate(0, 0); }
+}
+/* shiny: stars burst out and a ring expands */
+.shiny-burst { position: absolute; width: 0; height: 0; z-index: 5; }
+.shiny-burst b { position: absolute; left: -10px; top: -10px; width: 20px; height: 20px; border-radius: 50%; border: 3px solid #ffe066; box-shadow: 0 0 18px #ffd43b; animation: sb-ring .9s ease-out both; }
+.shiny-burst b.b2 { animation-delay: .18s; border-color: #fff6c2; }
+.shiny-burst i { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; background: #fff3a8; filter: drop-shadow(0 0 6px #ffd43b);
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); animation: sb-fly 1.1s cubic-bezier(.2, .8, .3, 1) both; }
+@keyframes sb-ring { from { transform: scale(.2); opacity: 1; } to { transform: scale(7); opacity: 0; } }
+@keyframes sb-fly { 0% { transform: rotate(var(--a)) translateY(0) scale(.2); opacity: 0; } 20% { opacity: 1; }
+  100% { transform: rotate(var(--a)) translateY(calc(-1 * var(--d))) scale(var(--s)) rotate(180deg); opacity: 0; } }
+.fx-banner { position: absolute; left: 0; right: 0; top: 14%; z-index: 6; display: grid; place-items: center; pointer-events: none; }
+.fx-banner span { padding: 6px 22px; border-radius: 99px; font-size: 26px; font-weight: 900; letter-spacing: .12em; font-style: italic;
+  color: #3a2600; background: linear-gradient(90deg, #ffe066, #fff6c2, #ffc93c, #fff6c2, #ffe066); background-size: 200% 100%;
+  box-shadow: 0 0 0 2px #fff, 0 0 30px rgba(255, 212, 59, .9); animation: fx-banner 2.1s cubic-bezier(.2, 1.4, .4, 1) both, fx-shine 1s linear infinite; }
+@keyframes fx-banner { 0% { transform: scale(.3) rotate(-6deg); opacity: 0; } 18% { transform: scale(1.12) rotate(2deg); opacity: 1; } 28% { transform: scale(1) rotate(0); } 82% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.3); opacity: 0; } }
+@keyframes fx-shine { to { background-position: -200% 0; } }
+.hud-star { color: #ffc93c; text-shadow: 0 0 8px rgba(255, 201, 60, .9); font-size: .95em; animation: hud-twinkle 1.6s ease-in-out infinite; }
+@keyframes hud-twinkle { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .55; transform: scale(.85); } }
+.hud-star { display: inline-block; }
+/* legendary: the title card */
+.legend-card { position: absolute; inset: 0; z-index: 7; display: grid; place-items: center; overflow: hidden; pointer-events: none; }
+.legend-card.out { animation: lc-out .45s ease-in both; }
+.lc-bg { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--aura, #9b51e0) 45%, #0a0612), #05030a 75%); animation: lc-fade .35s ease-out both; }
+.lc-rays { position: absolute; left: 50%; top: 50%; width: 900px; height: 900px; margin: -450px 0 0 -450px; opacity: .6;
+  background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--aura, #9b51e0) 70%, #fff) 0 6deg, transparent 6deg 18deg);
+  -webkit-mask: radial-gradient(circle, #000 8%, transparent 55%); mask: radial-gradient(circle, #000 8%, transparent 55%); animation: lc-spin 6s linear infinite, lc-fade .6s ease-out both; }
+.lc-streaks i { position: absolute; left: -40%; top: var(--y); width: 40%; height: 3px; border-radius: 3px; background: linear-gradient(90deg, transparent, #fff, transparent);
+  box-shadow: 0 0 12px var(--aura, #9b51e0); animation: lc-streak .7s ease-in var(--d) infinite; }
+.lc-bar { position: absolute; left: 0; right: 0; height: 16%; background: #000; z-index: 2; }
+.lc-bar.top { top: 0; animation: lc-bar-top .45s cubic-bezier(.2, .9, .3, 1) both; } .lc-bar.bottom { bottom: 0; animation: lc-bar-bot .45s cubic-bezier(.2, .9, .3, 1) both; }
+.lc-title { position: relative; z-index: 3; display: grid; justify-items: center; gap: 2px; text-align: center; }
+.lc-title small { font-size: 14px; font-weight: 800; letter-spacing: .35em; text-transform: uppercase; color: rgba(255, 255, 255, .8); animation: lc-rise .4s .5s both; }
+.lc-title b { position: relative; font-size: clamp(38px, 11vw, 64px); line-height: 1; font-weight: 900; font-style: italic; letter-spacing: .02em;
+  color: transparent; background: linear-gradient(180deg, #fff 10%, #ffe066 45%, #ff9d2f 70%, #fff 100%); -webkit-background-clip: text; background-clip: text;
+  filter: drop-shadow(0 0 18px var(--aura, #9b51e0)) drop-shadow(0 4px 0 rgba(0, 0, 0, .6)); animation: lc-slam .6s cubic-bezier(.2, 1.5, .4, 1) .25s both, lc-pulse 1.2s ease-in-out .9s infinite; }
+.lc-title span { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 900; letter-spacing: .3em; text-transform: uppercase; color: #fff;
+  text-shadow: 0 0 14px var(--aura, #9b51e0); animation: lc-rise .4s .7s both; }
+.lc-title span::before, .lc-title span::after { content: ''; width: 46px; height: 2px; background: linear-gradient(90deg, transparent, #fff); }
+.lc-title span::after { background: linear-gradient(90deg, #fff, transparent); }
+.lc-flash { position: absolute; inset: 0; background: #fff; z-index: 4; animation: lc-flash .5s ease-out .2s both; }
+.fx-whiteout { position: absolute; inset: 0; z-index: 7; pointer-events: none; background: radial-gradient(circle at 70% 45%, #fff, color-mix(in srgb, var(--aura, #9b51e0) 60%, #fff) 60%); animation: lc-whiteout .85s ease-out both; }
+@keyframes lc-fade { from { opacity: 0; } }
+@keyframes lc-out { to { opacity: 0; transform: scale(1.08); } }
+@keyframes lc-spin { to { transform: rotate(360deg); } }
+@keyframes lc-streak { to { left: 110%; } }
+@keyframes lc-bar-top { from { transform: translateY(-100%); } }
+@keyframes lc-bar-bot { from { transform: translateY(100%); } }
+@keyframes lc-rise { from { transform: translateY(12px); opacity: 0; } }
+@keyframes lc-slam { 0% { transform: scale(3); opacity: 0; filter: blur(8px); } 100% { transform: scale(1); opacity: 1; } }
+@keyframes lc-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+@keyframes lc-flash { 0% { opacity: 0; } 15% { opacity: .95; } 100% { opacity: 0; } }
+@keyframes lc-whiteout { 0% { opacity: 1; } 100% { opacity: 0; } }
+/* legendary: the whole battle glows with its aura */
+.battle.legend-battle .arena::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  box-shadow: inset 0 0 140px 30px color-mix(in srgb, var(--aura, #9b51e0) 85%, transparent), inset 0 0 40px 6px color-mix(in srgb, var(--aura, #9b51e0) 60%, #fff);
+  background: radial-gradient(ellipse at 70% 40%, transparent 35%, color-mix(in srgb, var(--aura, #9b51e0) 22%, transparent) 100%); animation: aura-pulse 2.4s ease-in-out infinite; }
+@keyframes aura-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+.battle .hud.legend { box-shadow: 0 0 0 2px color-mix(in srgb, var(--aura, #ffc93c) 70%, #ffc93c), 0 0 18px color-mix(in srgb, var(--aura, #ffc93c) 60%, transparent); }
+.battle .hud.legend::before { content: '★ LEGENDARY'; position: absolute; top: -9px; left: 10px; padding: 2px 8px; border-radius: 99px; font-size: 9.5px; font-weight: 900; letter-spacing: .08em;
+  color: #2a1a00; background: linear-gradient(90deg, #ffe066, #ffb347); box-shadow: 0 2px 8px rgba(0, 0, 0, .3); }
+@media (prefers-reduced-motion: reduce) {
+  .battle.quake .arena-bg, .battle.quake .arena-fill, .battle.quake .field, .lc-rays, .lc-streaks i, .lc-title b, .hud-star, .battle.legend-battle .arena::after { animation: none !important; }
+}

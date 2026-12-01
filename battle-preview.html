@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Battle Preview</title>
-  <link rel="stylesheet" href="css/base.css?v=134">
-  <link rel="stylesheet" href="css/battle.css?v=134">
+  <link rel="stylesheet" href="css/base.css?v=135">
+  <link rel="stylesheet" href="css/battle.css?v=135">
 </head>
 <body class="preview">
   <!-- A sandbox for the real battle engine (js/battle.js) with a sample team. It never touches your save. -->
@@ -14,23 +14,25 @@
       <span class="pv-title">Battle preview</span>
       <button class="pv-btn" data-pv="wild">Wild</button>
       <button class="pv-btn" data-pv="trainer">Trainer</button>
+      <button class="pv-btn" data-pv="shiny">Shiny</button>
+      <button class="pv-btn" data-pv="legend">Legendary</button>
     </div>
     <div class="pv-root" id="root"></div>
   </div>
 
-  <script src="js/icons.js?v=134"></script>
-  <script src="js/catalog-items.js?v=134"></script>
-  <script src="js/catalog-item-text.js?v=134"></script>
-  <script src="js/catalog-pokemon.js?v=134"></script>
-  <script src="js/catalog-evolution.js?v=134"></script>
-  <script src="js/content-lumera.js?v=134"></script>
-  <script src="js/content-gen1.js?v=134"></script>
-  <script src="js/schema.js?v=134"></script>
-  <script src="js/store.js?v=134"></script>
-  <script src="js/sprite.js?v=134"></script>
-  <script src="js/audio.js?v=134"></script>
-  <script src="js/held.js?v=134"></script>
-  <script src="js/battle.js?v=134"></script>
+  <script src="js/icons.js?v=135"></script>
+  <script src="js/catalog-items.js?v=135"></script>
+  <script src="js/catalog-item-text.js?v=135"></script>
+  <script src="js/catalog-pokemon.js?v=135"></script>
+  <script src="js/catalog-evolution.js?v=135"></script>
+  <script src="js/content-lumera.js?v=135"></script>
+  <script src="js/content-gen1.js?v=135"></script>
+  <script src="js/schema.js?v=135"></script>
+  <script src="js/store.js?v=135"></script>
+  <script src="js/sprite.js?v=135"></script>
+  <script src="js/audio.js?v=135"></script>
+  <script src="js/held.js?v=135"></script>
+  <script src="js/battle.js?v=135"></script>
   <script>
     (function () {
       const data = PP.store.normalizeData(null);            // the default game data, not your saved data
@@ -43,17 +45,21 @@
         document.querySelectorAll('.pv-btn').forEach(b => b.classList.toggle('on', b.dataset.pv === kind));
         const team = [mk('charmander', 7), mk('pikachu', 6), mk('squirtle', 5)];
         const bag = { 'poke-ball': 5, 'great-ball': 2, 'ultra-ball': 1, potion: 3, 'super-potion': 1 };
-        let foes, trainer = null;
-        if (kind === 'wild') { const e = wildPool[Math.floor(Math.random() * wildPool.length)]; foes = [{ species: e.species, level: e.minLevel + Math.floor(Math.random() * (e.maxLevel - e.minLevel + 1)) }]; }
+        let foes, trainer = null, music = kind === 'trainer' ? 'battle-trainer' : 'battle-wild';
+        if (kind === 'shiny') { const e = wildPool[Math.floor(Math.random() * wildPool.length)]; foes = [{ species: e.species, level: e.minLevel, shiny: true }]; }
+        else if (kind === 'legend') { const L = data.pokemon.filter(p => p.legendary && PP.Sprite.has(p.folder)); foes = [{ species: L[Math.floor(Math.random() * L.length)].id, level: 50 }]; music = 'battle-legend'; }
+        else if (kind === 'wild') { const e = wildPool[Math.floor(Math.random() * wildPool.length)]; foes = [{ species: e.species, level: e.minLevel + Math.floor(Math.random() * (e.maxLevel - e.minLevel + 1)) }]; }
         else { foes = [{ species: 'rattata', level: 5 }, { species: 'pidgey', level: 6 }]; trainer = { name: 'Camper Mira', prize: 240 }; }
+        if (PP.Audio) PP.Audio.play(music);
         PP.Battle.start({
-          root: document.getElementById('root'), data, kind, foes, trainer, team, bag,
+          root: document.getElementById('root'), data, kind: kind === 'trainer' ? 'trainer' : 'wild', foes, trainer, team, bag,
           backgrounds: [kind === 'trainer' ? bg('battle-gym') : bg('battle-forest'), bg('sakura-meadow')],
           onEnd: () => start(kind),
         });
       }
       document.addEventListener('click', e => { const b = e.target.closest('[data-pv]'); if (b) start(b.dataset.pv); });
-      start(new URLSearchParams(location.search).get('mode') === 'trainer' ? 'trainer' : 'wild');
+      const want = new URLSearchParams(location.search).get('mode');
+      start(['trainer', 'shiny', 'legend'].includes(want) ? want : 'wild');
     })();
   </script>
 </body>

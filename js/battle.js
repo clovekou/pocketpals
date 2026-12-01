@@ -47,6 +47,33 @@
   const cry = (m, slow) => { try { return PP.Audio && m ? Promise.resolve(PP.Audio.cry(m.folder, slow, m.id)).catch(() => {}) : Promise.resolve(); } catch (e) { return Promise.resolve(); } };   // by sprite folder number
   const TACKLE = { id: 'tackle', name: 'Tackle', type: 'normal', category: 'physical', power: 40, accuracy: 100, pp: 35, priority: 0, drain: 0 };
 
+  // ---- a legendary's aura: a pulsing glow, rising wisps and a ring on the ground, in its type's colour
+  const rgba = (hex, a) => { const n = parseInt(String(hex).replace('#', ''), 16) || 0x9b51e0; return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
+  function drawAura(g, x, y, w, h, t, color, alpha) {
+    g.save(); g.globalCompositeOperation = 'lighter';
+    const pulse = .85 + .15 * Math.sin(t * 3), cy = y - h * .5, R = Math.max(w, h) * 1.15 * pulse;
+    // a pillar of light behind it
+    const pil = g.createLinearGradient(x, y, x, y - h * 2.6);
+    pil.addColorStop(0, rgba(color, .55 * alpha)); pil.addColorStop(1, rgba(color, 0));
+    g.fillStyle = pil; g.beginPath(); g.ellipse(x, y - h * 1.1, w * (.42 + .06 * Math.sin(t * 5)), h * 1.5, 0, 0, Math.PI * 2); g.fill();
+    // the glow
+    const grd = g.createRadialGradient(x, cy, R * .05, x, cy, R);
+    grd.addColorStop(0, rgba(color, .8 * alpha)); grd.addColorStop(.45, rgba(color, .35 * alpha)); grd.addColorStop(1, rgba(color, 0));
+    g.fillStyle = grd; g.beginPath(); g.ellipse(x, cy, R * .8, R, 0, 0, Math.PI * 2); g.fill();
+    // wisps rising like flames
+    for (let i = 0; i < 28; i++) {
+      const ph = (t * .55 + i / 28) % 1, sx = x + Math.sin(i * 7.3 + t * 1.6) * w * .62 * (1 - ph * .3), sy = y - ph * h * 1.8;
+      g.globalAlpha = alpha * Math.sin(ph * Math.PI); g.fillStyle = rgba(color, 1);
+      g.beginPath(); g.arc(sx, sy, Math.max(2, (1 - ph) * Math.max(4, w * .1)), 0, Math.PI * 2); g.fill();
+      if (i % 3 === 0) { g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.arc(sx, sy, Math.max(1, (1 - ph) * 2.2), 0, Math.PI * 2); g.fill(); }
+    }
+    // two rings on the ground
+    [0, .5].forEach(o => { const k = (t * .8 + o) % 1; g.globalAlpha = alpha * (1 - k) * .9; g.strokeStyle = rgba(color, 1); g.lineWidth = 3;
+      g.beginPath(); g.ellipse(x, y + 2, w * (.5 + k * .7), w * (.13 + k * .17), 0, 0, Math.PI * 2); g.stroke(); });
+    g.restore();
+  }
+  const auraColor = m => { const t = m.types.find(x => x !== 'normal') || m.types[0]; return t === 'normal' || !(PP.TYPES || {})[t] ? '#b197fc' : PP.TYPES[t]; };
+
   /** the moves a species knows at a level: the last 4 it has reached in its learnset */
   function movesAt(d, sp, lv) {
     const seen = new Map();
@@ -202,7 +229,9 @@
       const expPct = m => m.lv >= 100 ? 100 : Math.max(0, Math.min(100, (m.exp - PP.store.expForLevel(m.sp.growth, m.lv)) / Math.max(1, PP.store.expForLevel(m.sp.growth, m.lv + 1) - PP.store.expForLevel(m.sp.growth, m.lv)) * 100));
       function hud(side) {
         const m = side === 'me' ? cur() : foe();
-        $(side + 'Name').textContent = m.name; $(side + 'Lv').textContent = 'Lv ' + m.lv;
+        $(side + 'Name').innerHTML = PP.esc(m.name) + (m.shiny ? ' <span class="hud-star" title="Shiny">✦</span>' : '');
+        $(side + 'Lv').textContent = 'Lv ' + m.lv;
+        $(side + 'Hud').classList.toggle('legend', !!m.sp.legendary);
         const bar = $(side + 'Hp'); bar.style.width = (m.hp / m.maxhp * 100) + '%'; hpClass(bar, m);
         const gh = $(side + 'Ghost'); if (gh) gh.style.width = bar.style.width;
         $(side + 'Hud').classList.toggle('danger', m.hp > 0 && m.hp / m.maxhp <= .2);
@@ -226,6 +255,41 @@
         el.className = 'float ' + (kind || ''); el.textContent = text;
         el.style.left = p.x + 'px'; el.style.top = (p.y - (side === 'me' ? 150 : 110)) + 'px';
         box.appendChild(el); setTimeout(() => el.remove(), 1300);
+      }
+      // ---- epic entrances
+      /** shake the battlefield */
+      function quake(ms, power) { box.style.setProperty('--qp', power || 1); box.classList.remove('quake'); void box.offsetWidth; box.classList.add('quake'); setTimeout(() => box.classList.remove('quake'), ms || 900); }
+      /** stars bursting out of a shiny Pokémon, and (for a wild one) a SHINY banner */
+      function shinyBurst(side, banner) {
+        const fl = $('floats'); if (!fl) return;
+        const m = side === 'me' ? cur() : foe(), p = pos(side), bx = PP.Sprite.idleBox(m.folder), h = bx.h * p.scale * (m.sp.size || 100) / 100;
+        const el = document.createElement('div'); el.className = 'shiny-burst';
+        el.style.left = p.x + 'px'; el.style.top = (p.y - h * .55) + 'px';
+        el.innerHTML = '<b></b><b class="b2"></b>' + Array.from({ length: 14 }, (_, i) => `<i style="--a:${i * 360 / 14}deg;--d:${60 + (i % 3) * 22}px;--s:${.7 + (i % 4) * .15}"></i>`).join('');
+        fl.appendChild(el); setTimeout(() => el.remove(), 1600);
+        sfx('shiny');
+        if (banner) { const bn = document.createElement('div'); bn.className = 'fx-banner shiny'; bn.innerHTML = '<span>✦ SHINY! ✦</span>'; fl.appendChild(bn); setTimeout(() => bn.remove(), 2200); }
+      }
+      /** the legendary's title card: the ground shakes, the screen flashes, LEGENDARY! Encounter */
+      async function legendIntro(m) {
+        const arena = box.querySelector('.arena');
+        box.classList.add('legend-battle'); box.style.setProperty('--aura', auraColor(m));
+        sfx('rumble'); quake(1400, 1);
+        await sleep(650);
+        const card = document.createElement('div'); card.className = 'legend-card';
+        card.innerHTML = `<div class="lc-bg"></div><div class="lc-rays"></div><div class="lc-streaks">${Array.from({ length: 7 }, (_, i) => `<i style="--y:${8 + i * 13}%;--d:${(i * .13).toFixed(2)}s"></i>`).join('')}</div>
+          <div class="lc-bar top"></div><div class="lc-bar bottom"></div>
+          <div class="lc-title"><small>A wild</small><b data-t="LEGENDARY!">LEGENDARY!</b><span>Encounter</span></div><div class="lc-flash"></div>`;
+        arena.appendChild(card);
+        sfx('legend'); setTimeout(() => quake(700, 1.6), 1050);
+        await sleep(2500);
+        card.classList.add('out'); setTimeout(() => card.remove(), 500);
+        // it appears: a flash, a roar and the ground shaking again
+        Object.assign(V.foe, { m, alpha: 0, dx: 0, dy: 0, scale: 1.6 });
+        const fl = document.createElement('div'); fl.className = 'fx-whiteout'; arena.appendChild(fl); setTimeout(() => fl.remove(), 900);
+        quake(900, 2); sfx('rumble');
+        await tween(520, k => { V.foe.alpha = k; V.foe.scale = 1.6 - .6 * ease(k); });
+        await cry(m, true);
       }
       // whose turn it is: a chip in the arena and a glow on the acting Pokémon's box
       function turnChip(text) { const c = $('turnChip'); if (!c) return; c.hidden = !text; c.textContent = text || ''; }
@@ -333,6 +397,10 @@
           g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1.5; g.stroke(); g.restore();
           if (!s.m || s.alpha <= 0) return;
           if (s.flash > t && Math.floor(t * 14) % 2) return;
+          if (s.m.sp.legendary) {                         // legendaries burn with an aura
+            const k = p.scale * s.scale * (s.m.sp.size || 100) / 100, bx = PP.Sprite.idleBox(s.m.folder);
+            drawAura(g, p.x + s.dx, p.y + s.dy, bx.w * k, bx.h * k, t, auraColor(s.m), s.alpha);
+          }
           g.save(); g.globalAlpha = s.alpha;
           let name = 'Idle', at = t + (side === 'me' ? 0 : .7), once = false;
           if (s.anim) { name = s.anim.name; at = t - s.anim.t0; once = true; }
@@ -487,6 +555,7 @@
         V.me.m = cur(); V.me.dx = V.me.dy = 0;
         await say(`Go, ${cur().name}!`, 300);
         await tween(320, k => { V.me.alpha = k; V.me.scale = .3 + .7 * ease(k); });
+        if (cur().shiny) shinyBurst('me');
         hud('me'); showHud('me', true); await cry(cur());
       }
       async function switchIn(i, forced) {
@@ -753,15 +822,17 @@
       // ---- opening
       (async () => {
         foes.concat(party).forEach(m => PP.Sprite.preload(m.folder, ['Idle', 'Attack', 'Hurt', 'Hop']));
-        Object.assign(V.foe, { m: foe(), alpha: 1, dx: 260 });
+        const legendWild = B.kind === 'wild' && foe().sp.legendary;
+        Object.assign(V.foe, { m: foe(), alpha: legendWild ? 0 : 1, dx: legendWild ? 0 : 260 });
         $('trainerChip').hidden = !vsTrainer;
         $('trainerChip').innerHTML = I('user') + PP.esc(tName);
-        await tween(600, k => { V.foe.dx = 260 * (1 - ease(k)); });
+        if (legendWild) await legendIntro(foe());
+        else await tween(600, k => { V.foe.dx = 260 * (1 - ease(k)); });
         if (B.kind === 'wild') {
-          cry(foe());
           const f = foe();
-          if (f.shiny) sfx('levelup');
-          await say(f.shiny ? `✨ A shiny ${f.name} appeared!` : f.elite ? `An elite ${f.name} appeared! It looks much stronger than usual.` : `A wild ${f.name} appeared!`);
+          if (!legendWild) cry(f);
+          if (f.shiny) { shinyBurst('foe', true); await sleep(700); }
+          await say(legendWild ? `${f.shiny ? '✨ A shiny' : 'The'} legendary ${f.name} appeared!` : f.shiny ? `✨ A shiny ${f.name} appeared!` : f.elite ? `An elite ${f.name} appeared! It looks much stronger than usual.` : `A wild ${f.name} appeared!`);
         }
         else { await say(PVP ? `Friend battle with ${tName}!` : `${tName} wants to battle!`); cry(foe()); await say(`${tName} sent out ${foe().name}!`); }
         hud('foe'); showHud('foe', true);
