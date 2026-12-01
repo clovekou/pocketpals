@@ -398,7 +398,8 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     g.drawImage(im, -cam, top, W, IH);
     const size = (sp.size || 100) / 100, scale = Math.max(2, IH / 240) * size;
     const gy = top + IH * groundPct / 100;                          // feet on the path (a % of the picture's height)
-    PP.Sprite.draw(g, sp.folder, { x: wx - cam, y: gy, scale, t: now / 1000, anim: walking ? 'Walk' : 'Idle', dir: 'right' });
+    const pe = partnerEntry(), shiny = !!(pe && pe.shiny && pe.species === sp.id);
+    PP.Sprite.draw(g, sp.folder, { x: wx - cam, y: gy, scale, t: now / 1000, anim: walking ? 'Walk' : 'Idle', dir: 'right', shiny });
     const b = $('walkBang'); if (b && !b.hidden) { b.style.left = (wx - cam) + 'px'; b.style.top = (gy - 30 * scale) + 'px'; }
   }
   function walkFrame(now) {
@@ -1160,6 +1161,11 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   const petLabel = () => labelOf(partnerEntry());
   /** the Pokémon shown as the profile icon: the chosen one, or the partner */
   const avatarSpecies = () => speciesOf(save.avatar) || petSpecies();
+  /** is the player's Pokémon of this species shiny? (the partner if it's that species, otherwise any one they own) */
+  const ownShiny = sp => { if (!sp) return false; const pe = partnerEntry(); return pe && pe.species === sp.id ? !!pe.shiny : save.box.some(e => e.species === sp.id && e.shiny); };
+  /** an <img> tag's src + fallback for a portrait, shiny or not (a missing shiny picture falls back to the recoloured normal one) */
+  const picAttrs = (sp, shiny) => { const n = PP.Sprite.portrait(sp.folder); if (!shiny || !n) return `src="${esc(n || '')}"`;
+    return `src="${esc(PP.Sprite.portrait(sp.folder, null, true))}" class="shiny" onerror="this.onerror=null;this.src='${esc(n)}';this.classList.add('shiny-fb')"`; };
   const newUid = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   // P: what the Pokémon on the home screen is doing (screen-only state, not saved)
   const P = { x: 0.5, tx: 0.5, dir: 'downright', walking: false, act: null, nextMove: 0, last: 0 };
@@ -1443,8 +1449,10 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (now - R.last < s.reactGapSec) return;                    // not too often
     const src = PP.Sprite.portrait(sp.folder, emotion); if (!src) return;
     R.last = R.lastIdle = now; R.until = now + s.reactShowSec;
-    const el = $('react');
-    $('reactImg').src = src;
+    const el = $('react'), ri = $('reactImg'), shiny = !!(partnerEntry() || {}).shiny;
+    ri.classList.remove('shiny', 'shiny-fb'); ri.onerror = null;
+    if (shiny) { ri.classList.add('shiny'); ri.onerror = () => { ri.onerror = null; ri.src = src; ri.classList.add('shiny-fb'); }; ri.src = PP.Sprite.portrait(sp.folder, null, true); }
+    else ri.src = src;
     el.hidden = false; el.classList.remove('out');
     void el.offsetWidth; el.classList.add('pop');                // restart the pop-in animation
   }
@@ -1898,11 +1906,11 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     applyScene();
 
     // profile icon: the chosen Pokémon's portrait (the partner's by default)
-    const sp = avatarSpecies(), pic = sp && PP.Sprite.portrait(sp.folder);
-    const avSig = pic || 'none';
+    const sp = avatarSpecies(), pic = sp && PP.Sprite.portrait(sp.folder), avShiny = ownShiny(sp);
+    const avSig = (pic || 'none') + (avShiny ? '*' : '');
     if (sig.avatar !== avSig) {
       sig.avatar = avSig;
-      document.querySelector('.avatar').innerHTML = pic ? `<img src="${pic}" alt="">` : '<span class="avatar-empty"></span>';
+      document.querySelector('.avatar').innerHTML = pic ? `<img ${picAttrs(sp, avShiny)} alt="">` : '<span class="avatar-empty"></span>';
     }
 
     // area card
@@ -2275,7 +2283,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       return { title: s.tabProfile, body: `
         <section class="trainer-card theme-${esc((CARD_THEMES.find(t => t.id === save.cardTheme && t.ok()) || CARD_THEMES[0]).id)}">
           <div class="tc-top">
-            <span class="tc-avatar">${pic ? `<img src="${esc(pic)}" alt="">` : I('user')}</span>
+            <span class="tc-avatar">${pic ? `<img ${picAttrs(av, ownShiny(av))} alt="">` : I('user')}</span>
             <div class="tc-who"><b>${esc(save.name)}</b><span>${STAGE[0]} · trainer for ${days} day${days === 1 ? '' : 's'}</span></div>
             <span class="tc-level"><small>Lv</small><b class="tnum">${save.level}</b></span>
           </div>
@@ -2324,7 +2332,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         ${installHTML()}
         <div class="sec-label">Profile icon</div>
         ${owned.length ? `<div class="icon-grid">${owned.map(p => { const pic = PP.Sprite.portrait(p.folder);
-          return `<button class="icon-pick${p.id === icon ? ' on' : ''}" data-do="avatar" data-id="${esc(p.id)}" title="${esc(p.name)}" aria-pressed="${p.id === icon}">${pic ? `<img src="${pic}" alt="">` : I('pokeball')}<span>${esc(p.name)}</span></button>`; }).join('')}</div>
+          return `<button class="icon-pick${p.id === icon ? ' on' : ''}" data-do="avatar" data-id="${esc(p.id)}" title="${esc(p.name)}" aria-pressed="${p.id === icon}">${pic ? `<img ${picAttrs(p, ownShiny(p))} alt="">` : I('pokeball')}<span>${esc(p.name)}</span></button>`; }).join('')}</div>
           <p class="muted" style="margin-top:8px;text-align:left">Pick from the Pokémon in your PC box.</p>` : '<p class="muted" style="text-align:left">Choose a starter first.</p>'}
         <div class="sec-label">Sound</div>
         ${[['music', 'music', 'Music', data.settings.musicOn], ['sfx', 'bolt', 'Sound effects', data.settings.soundOn]].map(([k, ic, label, on]) => { const v = on ? PP.Audio.level(k) : 0; return `
@@ -2497,14 +2505,14 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const sp = speciesOf(entry.species); if (!sp) return null;
     const e = { uid: newUid(), species: sp.id, nickname: entry.nickname || '', since: Date.now(), level: entry.level, exp: entry.exp, hp: null, caughtAt: from,
       held: entry.held && itemOf(entry.held) ? entry.held : '', friendship: 70, ivs: entry.ivs ? S.normIvs(entry.ivs) : S.randomIvs(),
-      nature: S.natureById(entry.nature) ? entry.nature : S.randomNature(), ...(S.natureById(entry.mint) ? { mint: entry.mint } : {}) };
+      nature: S.natureById(entry.nature) ? entry.nature : S.randomNature(), ...(S.natureById(entry.mint) ? { mint: entry.mint } : {}), ...(entry.shiny ? { shiny: true } : {}) };
     if (/^Traded/.test(from)) setTimeout(() => { const to = canEvolve(e, 'trade'); if (to) queueEvolution(e, to); }, 900);   // trade evolutions
     save.box.push(e);
     if (save.team.length < data.settings.teamMax) save.team.push(e.uid);
     save.dex.seen[sp.id] = save.dex.seen[sp.id] || Date.now(); save.dex.caught[sp.id] = save.dex.caught[sp.id] || Date.now();
     return e;
   }
-  const plain = e => ({ species: e.species, level: e.level, exp: e.exp, nickname: e.nickname || '', held: e.held || '', friendship: e.friendship || 70, ivs: ivsOf(e), nature: S.natureOf(e), ...(e.mint ? { mint: e.mint } : {}) });
+  const plain = e => ({ species: e.species, level: e.level, exp: e.exp, nickname: e.nickname || '', held: e.held || '', friendship: e.friendship || 70, ivs: ivsOf(e), nature: S.natureOf(e), ...(e.mint ? { mint: e.mint } : {}), ...(e.shiny ? { shiny: true } : {}) });
   async function offerTrade(friendUid, entryUid) {
     const f = SO.friend(friendUid), e = save.box.find(x => x.uid === entryUid);
     if (!f || !e || !tradeable().includes(e)) return;
@@ -2568,7 +2576,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     PP.Battle.start({
       root: layer, data, kind: 'pvp', bag: {}, trainer: { name, prize: 0 },
       team: (b.teams[side] || []).map(e => Object.assign({}, e, { hp: null, uid: newUid() })),
-      foes: (b.teams[other] || []).map(e => ({ species: e.species, level: e.level, ivs: e.ivs, held: e.held || '', nature: e.nature, mint: e.mint })),
+      foes: (b.teams[other] || []).map(e => ({ species: e.species, level: e.level, ivs: e.ivs, held: e.held || '', nature: e.nature, mint: e.mint, shiny: !!e.shiny })),
       backgrounds: [pick(data.settings.battleBgGym), pick(data.settings.battleBgLand)].filter(Boolean),
       pvp: { side, seed: b.seed, exchange: (turn, choice) => SO.exchange(b.id, side, turn, choice) },
       onEnd: r => {
@@ -2667,7 +2675,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const e = save.box.find(x => x.uid === job.uid), from = e && speciesOf(e.species), to = speciesOf(job.to);
     if (!e || !from || !to) return nextEvolution();
     const oldName = labelOf(e);
-    playEvolution(from, to, oldName, () => {
+    playEvolution(from, to, oldName, !!e.shiny, () => {
       delete e.stopEvo;
       e.species = to.id;
       if (e.nickname === from.name) e.nickname = '';
@@ -2690,7 +2698,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     });
   }
   /** the classic glowing evolution: the two shapes flicker faster and faster, then the new one appears */
-  function playEvolution(from, to, oldName, done, cancel) {
+  function playEvolution(from, to, oldName, shiny, done, cancel) {
     const layer = $('evoLayer'), cv = $('evoCv'), txt = $('evoText'), stop = $('evoStop');
     layer.hidden = false; txt.textContent = `What? ${oldName} is evolving!`;
     let stopped = false;
@@ -2716,7 +2724,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       const sp = showNew ? to : from;
       if (k >= .9 && !stop.disabled) stop.disabled = true;           // too late to stop
       bg.setTransform(1, 0, 0, 1, 0, 0); bg.clearRect(0, 0, buf.width, buf.height); bg.setTransform(dpr, 0, 0, dpr, 0, 0);
-      PP.Sprite.draw(bg, sp.folder, { x: cx, y: cy, scale: sc * (sp.size || 100) / 100, t: now / 1000, anim: 'Idle', dir: 'down' });
+      PP.Sprite.draw(bg, sp.folder, { x: cx, y: cy, scale: sc * (sp.size || 100) / 100, t: now / 1000, anim: 'Idle', dir: 'down', shiny, sparkle: k >= .92 });
       if (k < .92) { bg.globalCompositeOperation = 'source-atop'; bg.fillStyle = `rgba(255,255,255,${k < .1 ? k * 10 : 1})`; bg.fillRect(0, 0, W, H); bg.globalCompositeOperation = 'source-over'; }
       // glow
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
