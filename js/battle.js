@@ -381,7 +381,7 @@
       const wideMq = window.matchMedia('(orientation: landscape) and (max-height: 540px), (orientation: landscape) and (min-width: 900px)');
       const pos = side => {
         const r = cv.parentElement.getBoundingClientRect();
-        const pw = wideMq.matches ? Math.min(r.width, r.height * 788 / 1400) : r.width, x0 = (r.width - pw) / 2;
+        const pw = wideMq.matches && !box.closest('.pv-frame') ? Math.min(r.width, r.height * 788 / 1400) : r.width, x0 = (r.width - pw) / 2;
         return side === 'me' ? { x: x0 + pw * .28, y: r.height * .86, scale: 3.4, dir: 'upright' } : { x: x0 + pw * .70, y: r.height * .47, scale: 2.6, dir: 'downleft' };
       };
       function frame(ms) {

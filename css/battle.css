@@ -274,3 +274,13 @@ html, body { height: 100%; }
 @media (prefers-reduced-motion: reduce) {
   .battle.quake .arena-bg, .battle.quake .arena-fill, .battle.quake .field, .lc-rays, .lc-streaks i, .lc-title b, .hud-star, .battle.legend-battle .arena::after { animation: none !important; }
 }
+
+/* the preview page's phone frame is always portrait, even when the browser window is wide */
+@media (orientation: landscape) and (max-height: 540px), (orientation: landscape) and (min-width: 900px) {
+  .pv-frame .battle { flex-direction: column; }
+  .pv-frame .battle .console { width: auto; height: calc(238px + var(--sab)); border-left: 0; border-top: 1px solid var(--border); padding: 14px; justify-content: flex-start; }
+  .pv-frame .battle .arena-fill { display: none; }
+  .pv-frame .battle .arena-bg { background-size: cover; background-position: center 72%; }
+  .pv-frame .battle .hud { width: 196px; padding: 10px 12px 11px; }
+  .pv-frame .battle .menu, .pv-frame .battle .cmds, .pv-frame .battle .moves { flex: 1; }
+}
