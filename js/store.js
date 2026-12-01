@@ -247,7 +247,7 @@
     return SAVE_MIGRATIONS.filter(m => m.v > from).sort((a, b) => a.v - b.v).reduce((s, m) => m.up(s), raw);
   }
   // the fields normalizeSave builds; anything else in a save is kept as it is
-  const KNOWN_ENTRY = new Set(['uid', 'species', 'nickname', 'since', 'level', 'exp', 'caughtAt', 'friendship', 'held', 'hp', 'shiny', 'stopEvo', 'ivs', 'nature', 'mint']);
+  const KNOWN_ENTRY = new Set(['uid', 'species', 'nickname', 'since', 'level', 'exp', 'caughtAt', 'friendship', 'held', 'hp', 'shiny', 'stopEvo', 'ivs', 'nature', 'mint', 'moves']);
   // ---------- IVs (individual values), as in the main games: 0–31 for each stat, set when the Pokémon is met ----------
   const IV_KEYS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'], IV_MAX = 31;
   const randomIvs = () => Object.fromEntries(IV_KEYS.map(k => [k, Math.floor(Math.random() * (IV_MAX + 1))]));
@@ -311,7 +311,7 @@
     // PC box (older saves had a single `pet`: it becomes the first box Pokémon and the partner)
     const known = id => (d.pokemon || []).some(p => p.id === id);
     const rawBox = Array.isArray(raw.box) ? raw.box : (raw.pet ? [{ uid: 'p1', species: raw.pet, nickname: raw.petName, since: raw.petSince }] : []);
-    const uids = new Set();
+    const uids = new Set(), moveIds = new Set((d.moves || []).map(m => m.id));      // `moves`: the 4 it has kept (learned or picked by the player)
     out.box = rawBox.filter(e => e && known(e.species)).map((e, i) => {
       const extra = Object.fromEntries(Object.entries(e).filter(([k]) => !KNOWN_ENTRY.has(k)));      // fields from newer code
       let uid = String(e.uid || 'p' + (i + 1)).replace(/[^\w-]/g, '').slice(0, 24) || 'p' + (i + 1);
@@ -326,7 +326,8 @@
         hp: e.hp == null || e.hp === '' ? null : num(e.hp, 0, 9999, 0, true),      // null = full HP
         ...(e.shiny ? { shiny: true } : {}), ...(e.stopEvo ? { stopEvo: true } : {}),      // stopEvo: the player stopped its evolution
         ivs: normIvs(e.ivs, ivSeed(Object.assign({}, e, { uid }))), nature: natureOf(Object.assign({}, e, { uid })),
-        ...(natureById(e.mint) ? { mint: e.mint } : {}) };
+        ...(natureById(e.mint) ? { mint: e.mint } : {}),
+        ...(() => { const mv = Array.isArray(e.moves) ? [...new Set(e.moves.map(String))].filter(id => moveIds.has(id)).slice(0, 4) : []; return mv.length ? { moves: mv } : {}; })() };
     });
     out.partner = out.box.some(e => e.uid === raw.partner) ? raw.partner : (out.box[0] ? out.box[0].uid : '');
     out.avatar = out.box.some(e => e.species === raw.avatar) ? raw.avatar : '';

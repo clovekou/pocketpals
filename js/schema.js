@@ -598,7 +598,7 @@ PP.SCHEMA = {
         { key: 'evoTime', label: 'Evolution: time of day', type: 'select', def: 'any', options: [['any', 'Any time'], ['day', 'Day (6:00–17:59)'], ['night', 'Night (18:00–5:59)']] },
         { key: 'evoHappiness', label: 'Evolution: friendship needed', type: 'int', min: 0, max: 255, def: 220 },
         { key: 'evoNote', label: 'Evolution: how it works in the main games', type: 'text', def: '', max: 140, help: 'Shown on the Pokémon’s page when this game uses a stand-in (from pokemondb.net/evolution).' },
-        { key: 'learnset', label: 'Moves learned', type: 'textarea', def: '1:tackle', max: 1200, help: 'level:move, separated by commas, e.g. 1:tackle,1:ember,8:quick-attack. A Pokémon knows the last 4 it has reached.' },
+        { key: 'learnset', label: 'Moves learned', type: 'textarea', def: '1:tackle', max: 1200, help: 'level:move, separated by commas, e.g. 1:tackle,1:ember,8:quick-attack. A new Pokémon knows the last 4 it has reached; after that, players choose what it learns at each level-up and can relearn any reached move from its page.' },
       ],
       // evolution rules from js/catalog-evolution.js (tools/build_evolutions.py), keyed by the evolved Pokémon
       rows: (PP.POKEMON_CATALOG || []).map(p => { const e = (PP.EVOLUTION || {})[p.id];

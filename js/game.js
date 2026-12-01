@@ -2769,14 +2769,15 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const sp = speciesOf(entry.species); if (!sp) return null;
     const e = { uid: newUid(), species: sp.id, nickname: entry.nickname || '', since: Date.now(), level: entry.level, exp: entry.exp, hp: null, caughtAt: from,
       held: entry.held && itemOf(entry.held) ? entry.held : '', friendship: 70, ivs: entry.ivs ? S.normIvs(entry.ivs) : S.randomIvs(),
-      nature: S.natureById(entry.nature) ? entry.nature : S.randomNature(), ...(S.natureById(entry.mint) ? { mint: entry.mint } : {}), ...(entry.shiny ? { shiny: true } : {}) };
+      nature: S.natureById(entry.nature) ? entry.nature : S.randomNature(), ...(S.natureById(entry.mint) ? { mint: entry.mint } : {}), ...(entry.shiny ? { shiny: true } : {}),
+      ...(Array.isArray(entry.moves) && entry.moves.length ? { moves: entry.moves.slice(0, 4).map(String) } : {}) };
     if (/^Traded/.test(from)) setTimeout(() => { const to = canEvolve(e, 'trade'); if (to) queueEvolution(e, to); }, 900);   // trade evolutions
     save.box.push(e);
     if (save.team.length < data.settings.teamMax) save.team.push(e.uid);
     save.dex.seen[sp.id] = save.dex.seen[sp.id] || Date.now(); save.dex.caught[sp.id] = save.dex.caught[sp.id] || Date.now();
     return e;
   }
-  const plain = e => ({ species: e.species, level: e.level, exp: e.exp, nickname: e.nickname || '', held: e.held || '', friendship: e.friendship || 70, ivs: ivsOf(e), nature: S.natureOf(e), ...(e.mint ? { mint: e.mint } : {}), ...(e.shiny ? { shiny: true } : {}) });
+  const plain = e => ({ species: e.species, level: e.level, exp: e.exp, nickname: e.nickname || '', held: e.held || '', friendship: e.friendship || 70, ivs: ivsOf(e), nature: S.natureOf(e), ...(e.mint ? { mint: e.mint } : {}), ...(e.shiny ? { shiny: true } : {}), ...(Array.isArray(e.moves) && e.moves.length ? { moves: e.moves.slice(0, 4) } : {}) });
   async function offerTrade(friendUid, entryUid) {
     const f = SO.friend(friendUid), e = save.box.find(x => x.uid === entryUid);
     if (!f || !e || !tradeable().includes(e)) return;
@@ -2840,7 +2841,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     PP.Battle.start({
       root: layer, data, kind: 'pvp', bag: {}, trainer: { name, prize: 0 },
       team: (b.teams[side] || []).map(e => Object.assign({}, e, { hp: null, uid: newUid() })),
-      foes: (b.teams[other] || []).map(e => ({ species: e.species, level: e.level, ivs: e.ivs, held: e.held || '', nature: e.nature, mint: e.mint, shiny: !!e.shiny })),
+      foes: (b.teams[other] || []).map(e => ({ species: e.species, level: e.level, ivs: e.ivs, held: e.held || '', nature: e.nature, mint: e.mint, shiny: !!e.shiny, ...(Array.isArray(e.moves) ? { moves: e.moves } : {}) })),
       backgrounds: [pick(data.settings.battleBgGym), pick(data.settings.battleBgLand)].filter(Boolean),
       pvp: { side, seed: b.seed, exchange: (turn, choice) => SO.exchange(b.id, side, turn, choice) },
       onEnd: r => {
@@ -3460,7 +3461,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         <div class="bd-stats">${stat(natLab('Attack', 'atk', e), m.atk, top)}${stat(natLab('Defense', 'def', e), m.def, top)}${stat(natLab('Sp. Atk', 'spa', e), m.spa, top)}${stat(natLab('Sp. Def', 'spd', e), m.spd, top)}${stat(natLab('Speed', 'spe', e), m.spe, top)}</div>
         <div class="bd-extra bd-nature">${natureHTML(e)}</div>
         ${ivPanel(e)}
-        <div class="bd-moves">${m.moves.map(mv => `<span class="bd-move" style="--c:${(PP.TYPES || {})[mv.type] || '#888'}"><b>${esc(mv.name)}</b><small>${esc(mv.type)} · ${mv.category === 'status' ? 'status' : (mv.power || '—') + ' power'}</small></span>`).join('')}</div>
+        ${movesPanel(e, sp, m)}
         <div class="bd-extra">
           <div><span>Friendship</span><b>${(e.friendship || 70) >= 220 ? '♥♥♥ Best friends' : (e.friendship || 70) >= 150 ? '♥♥ Close' : (e.friendship || 70) >= 100 ? '♥ Friendly' : 'Getting to know you'}</b></div>
           <div><span>Holding</span><b>${e.held ? esc((itemOf(e.held) || { name: e.held }).name) + ` <button class="link" data-do="take-held" data-id="${esc(e.uid)}">Take</button>` : 'Nothing <small>(give items from the Bag)</small>'}</b>${e.held ? heldInfoHTML(e) : ''}</div>
@@ -3469,6 +3470,34 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         <form class="field" data-form="nick" data-uid="${esc(e.uid)}"><input id="nickInput" maxlength="16" placeholder="Nickname (${esc(sp.name)})" value="${esc(e.nickname)}" autocomplete="off"><button class="btn" type="submit">Save</button></form>
         ${ti !== 0 && save.box.length > 1 ? `<button class="bd-release" data-do="release" data-id="${esc(e.uid)}">Release ${esc(labelOf(e))}</button>` : ''}
       </div></div>`;
+  }
+
+  // ---- moves on a Pokémon's page: its 4 battle moves, and "Change moves" to relearn any move it has reached by its level
+  let moveEdit = null;                 // { uid, sel: [move ids] } while picking
+  const moveCard = (mv, extra) => `<b>${esc(mv.name)}</b><small>${esc(mv.type)} · ${mv.category === 'status' ? 'status' : (mv.power || '—') + ' power'}${extra || ''}</small>`;
+  function movesPanel(e, sp, m) {
+    const col = mv => (PP.TYPES || {})[mv.type] || '#888';
+    if (!moveEdit || moveEdit.uid !== e.uid) return `<div class="bd-moves-head"><b>Moves</b><button class="btn btn-sm" data-do="moves-edit" data-id="${esc(e.uid)}">Change moves</button></div>
+      <div class="bd-moves">${m.moves.map(mv => `<span class="bd-move" style="--c:${col(mv)}">${moveCard(mv)}</span>`).join('')}</div>`;
+    const all = PP.Battle.learnable(data, sp, e.level);
+    m.moves.forEach(mv => { if (!all.some(x => x.id === mv.id)) all.push(mv); });      // moves kept from before it evolved
+    const sel = moveEdit.sel;
+    return `<div class="bd-moves-head"><b>Pick up to 4 moves</b><span class="muted tnum">${sel.length}/4</span></div>
+      <div class="bd-moves pick">${all.map(mv => `<button class="bd-move${sel.includes(mv.id) ? ' on' : ''}" style="--c:${col(mv)}" data-do="move-toggle" data-id="${esc(e.uid)}" data-move="${esc(mv.id)}" aria-pressed="${sel.includes(mv.id)}">${moveCard(mv, mv.at ? ` · Lv ${mv.at}` : '')}</button>`).join('')}</div>
+      <div class="bd-moves-foot"><button class="btn" data-do="moves-cancel" data-id="${esc(e.uid)}">Cancel</button><button class="btn btn-primary" data-do="moves-save" data-id="${esc(e.uid)}" ${sel.length ? '' : 'disabled'}>Save moves</button></div>`;
+  }
+  function toggleMove(uid, id) {
+    if (!moveEdit || moveEdit.uid !== uid) return;
+    const sel = moveEdit.sel;
+    if (sel.includes(id)) moveEdit.sel = sel.filter(x => x !== id);
+    else if (sel.length >= 4) return toast('It can know 4 moves. Tap a picked move to forget it first.');
+    else sel.push(id);
+  }
+  function saveMoves(uid) {
+    const e = save.box.find(x => x.uid === uid); if (!e || !moveEdit || moveEdit.uid !== uid || !moveEdit.sel.length) return;
+    e.moves = moveEdit.sel.slice(0, 4); moveEdit = null;
+    const names = e.moves.map(id => (data.moves.find(x => x.id === id) || { name: id }).name);
+    S.log('pokemon', `${labelOf(e)} now knows ${names.join(', ')}`); commit(); toast(`${labelOf(e)}’s moves are saved!`);
   }
 
   // ---- nature (and Mint) on a Pokémon's page; the raised stat shows ▲ in red, the lowered one ▼ in blue
@@ -3692,7 +3721,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'slot': boxSlot = boxSlot === +id ? null : +id; boxDetail = null; renderSheet(); break;
       case 'slot-cancel': boxSlot = null; renderSheet(); break;
       case 'cell': if (longPressed) { longPressed = false; break; } if (boxSlot != null) placeInSlot(id, boxSlot); else { boxDetail = id; renderSheet(); } break;
-      case 'cell-close': boxDetail = null; renderSheet(); break;
+      case 'cell-close': boxDetail = null; moveEdit = null; renderSheet(); break;
       case 'box-sort': boxSort = id; renderSheet(); break;
       case 'make-main': placeInSlot(id, 0); boxDetail = id; renderSheet(); break;
       case 'team-add': placeInSlot(id, save.team.length); boxDetail = id; renderSheet(); break;
@@ -3708,6 +3737,10 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'gift-open': openGift(id === 'v2' ? 'v2' : 'welcome'); break;
       case 'gift-type': giftType = id; document.querySelectorAll('.wg-type').forEach(x => x.classList.toggle('on', x.dataset.id === id)); filterGift(); break;
       case 'iv-up': raiseIv(id, b.dataset.stat); boxDetail = id; renderSheet(); break;
+      case 'moves-edit': { const e = save.box.find(x => x.uid === id); if (e) { moveEdit = { uid: id, sel: PP.Battle.build(data, Object.assign({}, e)).moves.map(x => x.id) }; boxDetail = id; renderSheet(); } break; }
+      case 'move-toggle': toggleMove(id, b.dataset.move); boxDetail = id; renderSheet(); break;
+      case 'moves-save': saveMoves(id); boxDetail = id; renderSheet(); break;
+      case 'moves-cancel': moveEdit = null; boxDetail = id; renderSheet(); break;
       case 'walk-leave': if (walk && !walk.done && confirm('Head back now? You won’t get this trip’s rewards.')) { S.log('explore', `Left ${walk.l.name} early`); endWalk(true); } break;
       case 'walk-close': endWalk(true); break;
       case 'home': closeSheet(); break;

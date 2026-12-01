@@ -769,6 +769,11 @@ body { background: #0e1630; -webkit-tap-highlight-color: transparent; overscroll
 .bd-move { padding: 7px 10px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--c) 16%, var(--surface)); border-left: 3px solid var(--c); }
 .bd-move b { display: block; font-size: var(--fs-sm); }
 .bd-move small { font-size: var(--fs-xs); color: var(--text-2); text-transform: capitalize; }
+.bd-moves-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 6px; }
+.bd-moves.pick { max-height: 320px; overflow-y: auto; padding: 2px; }
+button.bd-move { text-align: left; border: 1px solid var(--border); border-left: 3px solid var(--c); background: var(--surface); color: inherit; font: inherit; cursor: pointer; }
+button.bd-move.on { background: color-mix(in srgb, var(--c) 22%, var(--surface)); border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c); }
+.bd-moves-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 .bd-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; align-items: center; }
 .bd-actions .btn .ic { width: 14px; height: 14px; }
 @media (prefers-reduced-motion: reduce) { .box-cell.picking { animation: none; } }

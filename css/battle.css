@@ -90,6 +90,11 @@ html, body { height: 100%; }
 .battle .type { display: inline-block; padding: 1px 8px; border-radius: var(--r-pill); font-size: var(--fs-2xs); font-weight: 800; letter-spacing: .03em; background: color-mix(in srgb, var(--c) 16%, var(--surface)); color: color-mix(in srgb, var(--c) 50%, var(--text)); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); text-transform: uppercase; }
 .battle .pp { font-size: var(--fs-xs); font-weight: 700; color: var(--text-2); }
 .battle .move:disabled { opacity: .4; }
+.battle .learn-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; padding: 6px 12px; margin-bottom: 8px; border-radius: var(--r); border-left: 4px solid var(--c); background: color-mix(in srgb, var(--c) 14%, var(--surface)); }
+.battle .learn-head span { font-size: var(--fs-xs); color: var(--text-2); }
+.battle .learn-head b { font-size: var(--fs-md); }
+.battle .learn-head small { font-size: var(--fs-xs); color: var(--text-2); text-transform: capitalize; }
+.battle .move .hint { font-size: var(--fs-2xs); }
 .battle .menu-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
 .battle .back { height: 30px; padding: 0 14px; border-radius: var(--r-pill); font-size: var(--fs-sm); font-weight: 700; background: var(--surface-2); border: 1px solid var(--border); }
 .battle .hint { font-size: var(--fs-xs); color: var(--text-3); }

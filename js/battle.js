@@ -89,6 +89,24 @@
     if (list.length && !list.some(m => m.category !== 'status')) list[0] = all.filter(m => m.category !== 'status').pop() || d.moves.find(m => m.id === 'tackle') || TACKLE;
     return (list.length ? list : [d.moves.find(m => m.id === 'tackle') || TACKLE]).map(m => Object.assign({ left: m.pp }, m));
   }
+  const moveById = (d, id) => d.moves.find(x => x.id === id);
+  /** every usable move a species has reached by a level (for relearning), each with the level it comes at */
+  function learnable(d, sp, lv) {
+    const out = new Map();
+    String(sp.learnset || '').split(',').map(x => x.split(':')).forEach(([l, id]) => {
+      id = String(id || '').trim(); const m = id && +l <= lv && moveById(d, id);
+      if (usable(m) && !out.has(m.id)) out.set(m.id, Object.assign({}, m, { at: +l || 1 }));
+    });
+    return [...out.values()];
+  }
+  /** usable moves a species learns exactly at this level */
+  const newAt = (d, sp, lv) => String(sp.learnset || '').split(',').map(x => x.split(':')).filter(([l, id]) => id && +l === lv)
+    .map(([, id]) => moveById(d, id.trim())).filter(usable);
+  /** a Pokémon's battle moves: the ones it has kept (box entry `moves`, set once it learns or the player picks), or its level's default */
+  function movesOf(d, sp, ref) {
+    const own = Array.isArray(ref.moves) ? [...new Set(ref.moves)].map(id => moveById(d, id)).filter(usable).slice(0, 4) : [];
+    return own.length ? own.map(m => Object.assign({ left: m.pp }, m)) : movesAt(d, sp, ref.level);
+  }
   function stats(m) {
     const sp = m.sp, lv = m.lv, iv = m.ivs, st = (b, k) => PP.store.statFor(b, k, lv, iv[k], m.nat), old = m.maxhp || 0;
     m.maxhp = st(sp.hp, 'hp');
@@ -109,7 +127,7 @@
       m.maxhp = Math.round(m.maxhp * k); ['atk', 'def', 'spa', 'spd'].forEach(x => { m[x] = Math.round(m[x] * k); });
     }
     m.hp = ref.hp == null ? m.maxhp : Math.max(0, Math.min(m.maxhp, ref.hp));
-    m.moves = movesAt(d, sp, m.lv);
+    m.moves = movesOf(d, sp, ref);
     return m;
   }
 
@@ -154,7 +172,7 @@
   function prng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
   PP.Battle = {
-    effect, movesAt, usable, build,
+    effect, movesAt, movesOf, learnable, usable, build,
     start(o) {
       const d = o.data, set = d.settings;
       o.root.innerHTML = MARKUP;
@@ -423,8 +441,9 @@
         $('menu').dataset.forced = forced ? '1' : '';
       }
       $('menu').addEventListener('click', e => {
-        if (busy || B.over) return;
         const t = e.target.closest('button'); if (!t || t.disabled) return;
+        if (learnPick && t.dataset.learn != null) { const f = learnPick; learnPick = null; return f(+t.dataset.learn); }
+        if (busy || B.over) return;
         if (t.dataset.c === 'fight') return fightMenu();
         if (t.dataset.c === 'bag') return bagMenu();
         if (t.dataset.c === 'party') return partyMenu(false);
@@ -878,6 +897,30 @@
       }
       const gained = new Map();                          // Pokémon → EXP gained this battle (for the result screen)
       party.forEach(m => { m.lv0 = m.lv; });
+      // ---- new moves on level-up: a free slot takes it; with 4 moves the player forgets one or keeps the old ones
+      let learnPick = null;
+      function pickForget(m, x) {
+        const c = mv => (PP.TYPES || {})[mv.type] || '#888';
+        const info = mv => mv.category === 'status' ? 'Status' : `Power ${mv.power || '—'}`;
+        menu(`<div class="learn-head" style="--c:${c(x)}"><span>${PP.esc(m.name)} wants to learn</span><b>${PP.esc(x.name)}</b><small>${x.type} · ${info(x)} · PP ${x.pp}${x.accuracy ? ` · ${x.accuracy}% acc` : ''}</small></div>
+          <div class="moves">${m.moves.map((mv, i) => `
+            <button class="move" data-learn="${i}" style="--c:${c(mv)}"><b>${PP.esc(mv.name)}</b><span class="move-meta"><span class="type">${mv.type}</span><span class="pp tnum">${info(mv)} · PP ${mv.pp}</span></span><span class="hint">Forget this move</span></button>`).join('')}</div>
+          <div class="menu-foot"><button class="back" data-learn="-1">Keep old moves</button><span class="hint">Pick a move to forget for ${PP.esc(x.name)}</span></div>`, true);
+        return new Promise(res => { learnPick = res; });
+      }
+      async function learnNew(m, lv) {
+        for (const x of newAt(d, m.sp, lv)) {
+          if (m.moves.some(y => y.id === x.id)) continue;
+          m.movesChanged = true;
+          if (m.moves.length < 4) { m.moves.push(Object.assign({ left: x.pp }, x)); await say(`${m.name} learned ${x.name}!`); continue; }
+          await say(`${m.name} wants to learn ${x.name}, but it already knows 4 moves.`, 500);
+          const i = await pickForget(m, x);
+          if (i < 0 || !m.moves[i]) { await say(`${m.name} did not learn ${x.name}.`); continue; }
+          const old = m.moves[i]; m.moves[i] = Object.assign({ left: x.pp }, x);
+          if (m.lock === old.id) m.lock = '';
+          await say(`1, 2 and… Poof! ${m.name} forgot ${old.name} and learned ${x.name}!`);
+        }
+      }
       async function gainExp(m, n) {
         if (m.lv < CAP) gained.set(m, (gained.get(m) || 0) + Math.min(n, PP.store.expForLevel(m.sp.growth, CAP) - m.exp));
         if (m.lv >= CAP) { await say(`${m.name} is at your training cap (Lv ${CAP}). A higher trainer level lets it grow more.`, 400); return; }
@@ -891,12 +934,7 @@
           hud('me'); play('me', 'Hop');
           sfx('levelup'); await say(`${m.name} grew to Lv ${m.lv}!`);
           B.log.push(`${m.name} grew to Lv ${m.lv}`);
-          const now = movesAt(d, m.sp, m.lv), had = new Set(m.moves.map(x => x.id));
-          const fresh = now.filter(x => !had.has(x.id));
-          if (fresh.length) {
-            m.moves = now.map(x => Object.assign(x, { left: (m.moves.find(y => y.id === x.id) || x).left }));
-            for (const x of fresh) await say(`${m.name} learned ${x.name}!`);
-          }
+          await learnNew(m, m.lv);
         }
         $('meExp').style.width = expPct(m) + '%'; await sleep(450);
       }
@@ -1065,11 +1103,12 @@
                 gained.set(m, (gained.get(m) || 0) + Math.max(0, Math.min(share, PP.store.expForLevel(m.sp.growth, CAP) - m.exp)));
                 m.exp = Math.min(m.exp + share, PP.store.expForLevel(m.sp.growth, CAP));
                 const lv = Math.min(CAP, PP.store.levelForExp(m.sp.growth, m.exp));
-                if (lv > m.lv) { m.lv = lv; stats(m); B.log.push(`${m.name} grew to Lv ${m.lv} (EXP Share)`); m.moves = movesAt(d, m.sp, m.lv).map(x => Object.assign(x, { left: (m.moves.find(y => y.id === x.id) || x).left })); }
+                if (lv > m.lv) { m.shareFrom = m.lv; m.lv = lv; stats(m); B.log.push(`${m.name} grew to Lv ${m.lv} (EXP Share)`); }
               });
               await say(same ? `The rest of your team gained ${share} EXP thanks to the EXP Share!` : 'The rest of your team gained EXP thanks to the EXP Share!', 400);
               const grew = others.filter(m => B.log.some(l => l === `${m.name} grew to Lv ${m.lv} (EXP Share)`));
               if (grew.length) { sfx('levelup'); await say(grew.map(m => `${m.name} grew to Lv ${m.lv}!`).join(' ')); }
+              for (const m of others) if (m.shareFrom != null) { for (let l = m.shareFrom + 1; l <= m.lv; l++) await learnNew(m, l); delete m.shareFrom; }
             }
           }
           if (B.kind === 'trainer' && B.fi < foes.length - 1) {
@@ -1095,6 +1134,7 @@
         // write the battle back onto the player's Pokémon (friend battles never change your Pokémon)
         if (!PVP) party.forEach(m => {
           m.ref.hp = m.hp >= m.maxhp ? null : Math.max(0, m.hp); m.ref.exp = m.exp; m.ref.level = m.lv;
+          if (m.movesChanged || Array.isArray(m.ref.moves)) m.ref.moves = m.moves.map(x => x.id);   // the moves it learned or kept
           if (m.lost && m.lost.length) { m.ref.held = m.held || ''; m.lost.forEach(id => B.log.push(`${m.name} used up its ${itemName(id)}`)); }   // Gems, Focus Sash…
         });
         const f = foe();
