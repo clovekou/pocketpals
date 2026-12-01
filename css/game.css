@@ -1328,3 +1328,6 @@ img.shiny-fb { filter: hue-rotate(150deg) saturate(1.25); animation: none; }
   .reveal *, .lg-hero::after, .wg-hero::after, .lg-day, .lg-mark, .lg-teaser .ic, .lg-flame .ic, .wg-box, .wg-sparkles i, .wg-cta, .wg-mystery .ic, .lg-day .lg-ic { animation: none !important; }
   .rv-confetti { display: none; }
 }
+.wg-preview { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; margin-bottom: 12px; border-radius: var(--r); font-size: var(--fs-sm); color: var(--text-2);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface-2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent); }
+.wg-preview .ic { width: 16px; height: 16px; color: var(--accent); flex: none; margin-top: 2px; }
