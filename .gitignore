@@ -19,7 +19,28 @@ assets/Pokemon Sprites/*/sprite/*
 !assets/Pokemon Sprites/*/sprite/Attack-Anim.png
 !assets/Pokemon Sprites/*/sprite/Hurt-Anim.png
 !assets/Pokemon Sprites/*/sprite/Pose-Anim.png
+# shiny sheets (sprite/0000/Shiny/): the same 9 animations. Git can't look inside an ignored folder, so each level
+# is let back in first and then narrowed down again.
+!assets/Pokemon Sprites/*/sprite/0000/
+assets/Pokemon Sprites/*/sprite/0000/*
+!assets/Pokemon Sprites/*/sprite/0000/Shiny/
+assets/Pokemon Sprites/*/sprite/0000/Shiny/*
+!assets/Pokemon Sprites/*/sprite/0000/Shiny/Idle-Anim.png
+!assets/Pokemon Sprites/*/sprite/0000/Shiny/Walk-Anim.png
+!assets/Pokemon Sprites/*/sprite/0000/Shiny/Sleep-Anim.png
+!assets/Pokemon Sprites/*/sprite/0000/Shiny/Hop-Anim.png
+!assets/Pokemon Sprites/*/sprite/0000/Shiny/Eat-Anim.png
+!assets/Pokemon Sprites/*/sprite/0000/Shiny/Nod-Anim.png
+!assets/Pokemon Sprites/*/sprite/0000/Shiny/Attack-Anim.png
+!assets/Pokemon Sprites/*/sprite/0000/Shiny/Hurt-Anim.png
+!assets/Pokemon Sprites/*/sprite/0000/Shiny/Pose-Anim.png
+# portraits: other forms stay local; the shiny Normal portrait is published
 assets/Pokemon Sprites/*/portrait/*/
+!assets/Pokemon Sprites/*/portrait/0000/
+assets/Pokemon Sprites/*/portrait/0000/*
+!assets/Pokemon Sprites/*/portrait/0000/Shiny/
+assets/Pokemon Sprites/*/portrait/0000/Shiny/*
+!assets/Pokemon Sprites/*/portrait/0000/Shiny/Normal.png
 
 # design documents, kept on this computer only
 Pokemon_RPG_Complete_Blueprint_and_Maps/

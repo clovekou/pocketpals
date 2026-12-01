@@ -99,6 +99,8 @@
       if (!shiny) return `<img class="${cls || ''}" src="${src}" alt="" ${attrs || ''}>`;
       return `<img class="${cls || ''} shiny" src="${this.portrait(folder, null, true)}" alt="" ${attrs || ''} onerror="this.onerror=null;this.src='${src}';this.classList.add('shiny-fb')">`;
     },
+    /** true once it's known that an animation has no usable shiny sheet (so shiny shows the recoloured normal one) */
+    shinyMissing(folder, name) { const a = anim(folder, name || 'Idle'); return !!(a && bad[a.shinySrc]); },
     /** seconds a one-shot animation lasts */
     length(folder, name) { const a = anim(folder, name); return a ? a.total / 60 : 0; },
     preload(folder, names) { (names || ['Idle', 'Walk', 'Sleep', 'Hop', 'Eat', 'Nod']).forEach(n => { const a = anim(folder, n); if (a) img(a.src); }); },
@@ -118,7 +120,9 @@
       const shiny = o.shiny || o.filter === PP.Sprite.SHINY;
       let sheet = im, filter = o.filter;
       if (shiny) {
-        const si = bad[a.shinySrc] ? null : img(a.shinySrc);
+        let si = bad[a.shinySrc] ? null : img(a.shinySrc);
+        // a few shiny sheets are laid out differently from the normal one (the frame data is the normal one's): recolour those
+        if (si && si.complete && si.naturalWidth && (si.naturalWidth !== im.naturalWidth || si.naturalHeight !== im.naturalHeight)) { bad[a.shinySrc] = true; si = null; }
         if (si && si.complete && si.naturalWidth) { sheet = si; filter = ''; }
         else if (si && !bad[a.shinySrc]) filter = '';                 // still loading: show it plain for a moment
         else filter = PP.Sprite.SHINY;

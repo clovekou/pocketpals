@@ -359,7 +359,8 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       </div></div>
       <div class="panel-body" data-form="row" data-sec="row"><div class="form-grid">
         ${c.fields.map(f => fieldHTML(f, r[f.key], { prefix: 'r_', idEditable: fresh.has(r), row: r })).join('')}
-      </div></div>`;
+      </div></div>
+      ${key === 'pokemon' ? `<div class="panel-body look-sec"><div class="pc-label">Normal and shiny</div><div id="looksBox">${looksHTML(r.folder)}</div></div>` : ''}`;
   }
   const notFound = () => page('Not found', 'That page doesn’t exist.', '', '<a class="btn" href="#overview">Go to overview</a>');
 
@@ -375,6 +376,37 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       <div class="f wide"><span class="fl">Badges</span><div class="multi">${data.badges.map(b => `<label class="multi-opt${sv.badges[b.id] ? ' on' : ''}"><input type="checkbox" data-badge="${PP.esc(b.id)}" ${sv.badges[b.id] ? 'checked' : ''}><span>${PP.esc(b.name)}</span></label>`).join('')}</div></div>
     </div>`;
   }
+  // ---------------- sprite previews: how a Pokémon looks normal and shiny ----------------
+  // Any <canvas data-spr="folder"> on the page is drawn by one animation loop, so re-rendering a section just works.
+  const LOOK_ANIMS = ['Idle', 'Walk', 'Attack', 'Hurt', 'Hop', 'Sleep'];
+  let lookAnim = 'Idle';
+  function looksHTML(folder, current) {
+    if (!folder || !PP.Sprite.has(folder)) return '<div class="empty-note">This Pokémon has no sprites, so there’s nothing to preview.</div>';
+    const card = shiny => `<div class="look${current === shiny ? ' on' : ''}">
+        <canvas class="look-cv" data-spr="${esc(folder)}" data-shiny="${shiny ? 1 : ''}"></canvas>
+        <div class="look-foot"><span class="look-por">${PP.Sprite.portraitImg(folder, shiny, '', 'loading="lazy"') || ''}</span>
+          <span><b>${shiny ? '✦ Shiny' : 'Normal'}</b>${current === shiny ? ' <span class="tag">This one</span>' : ''}<small class="look-note" ${shiny ? 'data-shiny-note' : ''}></small></span></div></div>`;
+    return `<div class="looks">${card(false)}${card(true)}</div>
+      <div class="look-anims">${LOOK_ANIMS.map(n => `<button type="button" class="btn btn-sm${n === lookAnim ? ' btn-primary' : ''}" data-do="look-anim" data-anim="${n}">${n}</button>`).join('')}</div>`;
+  }
+  (function lookLoop() {
+    const t = performance.now() / 1000, dpr = Math.min(2, window.devicePixelRatio || 1);
+    main.querySelectorAll('canvas[data-spr]').forEach(cv => {
+      const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
+      if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+      const g = cv.getContext('2d'), folder = cv.dataset.spr, shiny = !!cv.dataset.shiny, box = PP.Sprite.idleBox(folder);
+      const scale = Math.max(1, Math.min(6, Math.floor(Math.min(cv.width * 0.55 / box.w, cv.height * 0.6 / box.h))));
+      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
+      PP.Sprite.draw(g, folder, { x: cv.width / 2, y: cv.height * 0.84, scale, t, anim: lookAnim, dir: 'down', shiny });
+      if (shiny) {
+        const note = cv.parentNode.querySelector('[data-shiny-note]');
+        const txt = PP.Sprite.shinyMissing(folder, lookAnim) ? 'No shiny sprite for this, shown recoloured' : '';
+        if (note && note.textContent !== txt) note.textContent = txt;
+      }
+    });
+    requestAnimationFrame(lookLoop);
+  })();
+
   // ---------------- Party & PC box editor ----------------
   // Works on a copy (boxDraft) until "Save"; every click marks the section changed.
   let boxDraft = null, boxSel = '';
@@ -415,6 +447,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
             <div class="iv-quick">${btn('All 31', 'mon-iv', { cls: 'btn-sm', attrs: 'data-iv="max"' })}${btn('Random', 'mon-iv', { cls: 'btn-sm', attrs: 'data-iv="random"' })}</div></div>
           <div class="f"><div class="f-row"><label class="fl" for="mShiny">Shiny</label><label class="switch"><input type="checkbox" id="mShiny" data-mf="shiny" ${sel.shiny ? 'checked' : ''}><span></span></label></div></div>
         </div>
+        <div class="look-sec">${looksHTML(p.folder, !!sel.shiny)}</div>
         <div class="mon-actions">
           ${inTeam ? btn('Move to PC box', 'mon-move', { icon: 'box' }) : btn('Add to party', 'mon-move', { icon: 'users', attrs: d.team.length >= max ? 'disabled title="The party is full"' : '' })}
           ${inTeam ? btn('', 'mon-order', { cls: 'icon-only', icon: 'up', attrs: `data-dir="-1"${ti === 0 ? ' disabled' : ''}`, title: 'Earlier in the party' }) + btn('', 'mon-order', { cls: 'icon-only', icon: 'down', attrs: `data-dir="1"${ti === d.team.length - 1 ? ' disabled' : ''}`, title: 'Later in the party' }) : ''}
@@ -827,6 +860,7 @@ This can’t be undone. Type RESET to confirm.`);
         if (el) el.outerHTML = fieldHTML(f, draft[sel][f.key], { prefix: 'r_', row: draft[sel] });
       });
       document.getElementById('clist').innerHTML = listHTML(key);
+      if (key === 'pokemon' && t.dataset.key === 'folder') { const lb = document.getElementById('looksBox'); if (lb) lb.innerHTML = looksHTML(draft[sel].folder); }
       const h = document.querySelector('#ceditor .panel-head h2'); if (h) h.textContent = c.title(draft[sel]) || 'Untitled';
     }
     setDirty(true);
@@ -837,6 +871,11 @@ This can’t be undone. Type RESET to confirm.`);
     if (row && !e.target.closest('a, button')) { location.hash = row.dataset.href.slice(1); return; }
     const b = e.target.closest('[data-do]'); if (!b) return;
     if (b.dataset.do.startsWith('mon-')) { e.preventDefault(); return boxAction(b.dataset.do, b); }
+    if (b.dataset.do === 'look-anim') {        // sprite previews: play another animation
+      lookAnim = b.dataset.anim;
+      main.querySelectorAll('[data-do="look-anim"]').forEach(x => x.classList.toggle('btn-primary', x.dataset.anim === lookAnim));
+      return;
+    }
     const key = view.split('/')[1], c = SC.collections[key];
     if (b.dataset.do === 'use-rec') {          // Events: tick exactly the recommended legendaries
       const box = main.querySelector(`[data-field="${b.dataset.field}"]`); if (!box) return;
