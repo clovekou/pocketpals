@@ -265,3 +265,15 @@ img.shiny-fb { filter: hue-rotate(150deg) saturate(1.25); animation: none; }
 .look-por { width: 40px; height: 40px; border-radius: 50%; overflow: hidden; flex: none; background: var(--surface, transparent); }
 .look-por img { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
 .look-anims { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+
+/* picture grid for choosing Pokémon (Welcome gift) */
+.mp-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.mp-tools .inp { flex: 1; min-width: 180px; }
+.mp-count { font-size: 12.5px; font-weight: 600; color: var(--text-2); margin-left: auto; }
+.mp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; max-height: 420px; }
+.mp-opt { position: relative; display: grid; justify-items: center; gap: 3px; padding: 8px 4px 6px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); cursor: pointer; font-size: 11.5px; font-weight: 600; color: var(--text-3); opacity: .55; filter: grayscale(.85); transition: opacity .12s, filter .12s; }
+.mp-opt[hidden] { display: none; }
+.mp-opt input { position: absolute; top: 5px; right: 5px; margin: 0; accent-color: var(--accent); }
+.mp-opt img { width: 44px; height: 44px; border-radius: 8px; image-rendering: pixelated; }
+.mp-opt span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-opt.on { opacity: 1; filter: none; color: var(--text); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); background: var(--accent-soft); }

@@ -107,6 +107,17 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         break;
       case 'multi': {
         let list = S.options(f.optionsFrom || f.options, data);
+        if (f.pics) {                   // a picture grid; with `invert` the saved value is the UNticked ones (new Pokémon are ticked)
+          const set = new Set(v || []), on = val => (f.invert ? !set.has(val) : set.has(val)), n = list.filter(([val]) => on(val)).length;
+          const mon = id => data.pokemon.find(x => x.id === id) || {};
+          return `<div class="f wide" data-field="${f.key}"><span class="fl">${esc(f.label)}</span>
+            <div class="mp-tools"><input class="inp" type="search" placeholder="Search ${list.length} Pokémon" data-mp-search="${f.key}">
+              ${btn('Select all', 'mp-all', { cls: 'btn-sm', attrs: `data-field="${f.key}"` })}${btn('Deselect all', 'mp-none', { cls: 'btn-sm', attrs: `data-field="${f.key}"` })}
+              <span class="mp-count" data-mp-count="${f.key}">${n} of ${list.length} offered</span></div>
+            <div class="multi mp-grid" data-key="${f.key}" data-multi ${f.invert ? 'data-invert' : ''}>${list.map(([val, label]) => { const p = mon(val), pic = p.folder ? PP.Sprite.portrait(p.folder) : '';
+              return `<label class="mp-opt${on(val) ? ' on' : ''}" data-name="${esc(label.toLowerCase())}" title="${esc(label)}"><input type="checkbox" value="${esc(val)}" ${on(val) ? 'checked' : ''}>
+                ${pic ? `<img src="${esc(pic)}" alt="" loading="lazy">` : ''}<span>${esc(p.name || label)}</span></label>`; }).join('')}</div>${help}</div>`;
+        }
         const set = new Set(v || []);
         let recBox = '', recIds = new Set();
         if (f.recommendBy) {            // e.g. Events: the legendaries of the chosen type come first, marked Recommended
@@ -136,12 +147,17 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     }
     return `<div class="f${f.type === 'textarea' ? ' wide' : ''}"><label class="fl" for="${id}">${esc(f.label)}</label>${input}${help}</div>`;
   }
+  /** "120 of 441 offered" under a picture grid */
+  function mpCount(box) {
+    if (!box) return; const all = box.querySelectorAll('input').length, n = box.querySelectorAll('input:checked').length;
+    const c = main.querySelector(`[data-mp-count="${CSS.escape(box.dataset.key)}"]`); if (c) c.textContent = `${n} of ${all} offered`;
+  }
   function readFields(root, fields) {
     const out = {};
     fields.forEach(f => {
       const el = root.querySelector(`[data-key="${f.key}"]`);
       if (!el) return;
-      if (f.type === 'multi') { out[f.key] = [...el.querySelectorAll('input:checked')].map(i => i.value); return; }
+      if (f.type === 'multi') { out[f.key] = [...el.querySelectorAll(el.hasAttribute('data-invert') ? 'input:not(:checked)' : 'input:checked')].map(i => i.value); return; }
       out[f.key] = f.type === 'bool' ? el.checked : (f.type === 'int' || f.type === 'number') ? (el.value === '' ? null : Number(el.value)) : el.value;
     });
     return out;
@@ -834,6 +850,11 @@ This can’t be undone. Type RESET to confirm.`);
     if (e.target.id === 'cfilter') { cfilter = e.target.value; document.getElementById('clist').innerHTML = listHTML(view.split('/')[1]); return; }
     if (e.target.id === 'pfilter') { pfilter = e.target.value; document.getElementById('ptbody').innerHTML = playerRows(roster || [], (C.user || {}).uid); return; }
     if (e.target.id === 'mAddSp' || e.target.id === 'mAddLv') return;
+    if (e.target.dataset.mpSearch) {               // picture grid: show only the Pokémon matching the search
+      const q = e.target.value.trim().toLowerCase();
+      main.querySelectorAll(`[data-key="${CSS.escape(e.target.dataset.mpSearch)}"] .mp-opt`).forEach(o => { o.hidden = !!q && !o.dataset.name.includes(q); });
+      return;
+    }
     onEdit(e);
   });
   main.addEventListener('change', e => {
@@ -850,6 +871,7 @@ This can’t be undone. Type RESET to confirm.`);
     if (sec) touched.add(sec.dataset.sec);
     if (t.type === 'color') t.nextElementSibling.textContent = t.value;
     if (t.closest('.multi-opt')) t.closest('.multi-opt').classList.toggle('on', t.checked);
+    if (t.closest('.mp-opt')) { t.closest('.mp-opt').classList.toggle('on', t.checked); mpCount(t.closest('[data-key]')); }
     const prev = t.parentNode.querySelector('.img-prev');
     if (prev && e.type === 'change') {
       prev.classList.remove('bad');
@@ -883,6 +905,13 @@ This can’t be undone. Type RESET to confirm.`);
       return;
     }
     const key = view.split('/')[1], c = SC.collections[key];
+    if (b.dataset.do === 'mp-all' || b.dataset.do === 'mp-none') {      // picture grid: tick / untick every Pokémon shown
+      const box = main.querySelector(`[data-key="${CSS.escape(b.dataset.field)}"]`); if (!box) return;
+      const on = b.dataset.do === 'mp-all';
+      box.querySelectorAll('.mp-opt:not([hidden])').forEach(o => { o.querySelector('input').checked = on; o.classList.toggle('on', on); });
+      mpCount(box); onEdit({ target: box.querySelector('input'), type: 'change' });
+      return;
+    }
     if (b.dataset.do === 'use-rec') {          // Events: tick exactly the recommended legendaries
       const box = main.querySelector(`[data-field="${b.dataset.field}"]`); if (!box) return;
       box.querySelectorAll('.multi-opt').forEach(o => { const on = o.classList.contains('rec'); o.querySelector('input').checked = on; o.classList.toggle('on', on); });

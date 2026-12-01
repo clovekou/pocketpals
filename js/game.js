@@ -1082,14 +1082,17 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         <div class="bar"><i></i></div>
       </div>`).join('');
     const acts = data.actions.filter(a => a.enabled);
-    $('actions').innerHTML = !acts.length ? '' : `
+    // the welcome gift (while it's unclaimed) and the daily login calendar, always one tap away
+    const extras = `<button class="act act-gift" data-do="sheet" data-kind="welcome" style="--c:var(--gold)" hidden>${I('gift')}<span class="act-label">Gift</span><span class="act-dot"></span></button>
+      <button class="act act-daily" data-do="sheet" data-kind="login" style="--c:#9b51e0" hidden>${I('calendar')}<span class="act-label">Daily</span><span class="act-dot" hidden></span></button>`;
+    $('actions').innerHTML = extras + (!acts.length ? '' : `
       <button class="act act-toggle" data-do="care" aria-expanded="false" aria-controls="actMenu" style="--c:var(--accent)">
         <span class="act-toggle-ic">${I('heart')}</span><span class="act-label">${esc(s.careLabel)}</span><span class="act-dot"></span>
       </button>
       <div class="act-menu" id="actMenu">${acts.map((a, i) => `
         <button class="act" data-do="act" data-id="${esc(a.id)}" style="--c:${(needOf(a.need) || {}).color || 'var(--accent)'};--i:${i}">
           ${I(a.icon)}<span class="act-label">${esc(a.label)}</span>
-        </button>`).join('')}</div>`;
+        </button>`).join('')}</div>`);
     setCare(careOpen);
     $('tabbar').innerHTML = TABS.map(t => {
       const closed = t.id === 'explore' && !s.exploreOpen;
@@ -1902,6 +1905,14 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     // little dot on the closed Care button when something in it can be used
     const dot = document.querySelector('.act-toggle .act-dot');
     if (dot) dot.hidden = careOpen || !anyReady;
+    // Daily: shows the login day; a dot when there's an Egg waiting to hatch. Gift: only while the welcome gift is unclaimed
+    const dl = document.querySelector('.act-daily');
+    if (dl) {
+      dl.hidden = !data.settings.loginOn || !save.tutorialDone || !petSpecies();
+      const lab = `Day ${save.login.days || 0}`; if (dl.querySelector('.act-label').textContent !== lab) dl.querySelector('.act-label').textContent = lab;
+      dl.querySelector('.act-dot').hidden = !data.items.some(i => isEgg(i) && save.inventory[i.id] > 0);
+    }
+    const gf = document.querySelector('.act-gift'); if (gf) gf.hidden = !welcomeDue();
 
     applyScene();
 
@@ -1990,6 +2001,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       const s = data.settings;
       if (!welcomeDue() && !giftPreview) return { title: 'Welcome gift', body: empty('gift', save.welcome === 'claimed' ? 'Gift claimed' : 'No gift right now', save.welcome === 'claimed' ? 'You already chose your free Pokémon. Enjoy!' : '') };
       const pool = giftPool(), sel = giftPick && speciesOf(giftPick);
+      if (!pool.length) return { title: 'Welcome gift', body: empty('gift', 'No Pokémon to choose from', 'The welcome gift has no Pokémon set right now. Check back soon!') };
       const kit = [s.welcomeCoins ? rwCoin(s.welcomeCoins) : null, s.welcomeGems ? rwGem(s.welcomeGems) : null, ...giftItems().map(([id, n]) => rwItem(id, n))].filter(Boolean);
       const chip = t => `<span class="type-chip" style="--c:${(PP.TYPES || {})[t] || '#888'}">${esc(t)}</span>`;
       const types = p => [p.type1, p.type2].filter(t => t && t !== 'none');
@@ -2330,6 +2342,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         <label class="row toggle-row"><span class="row-ic" style="--c:var(--accent)">${I('users')}</span>
           <div class="row-main"><div class="row-title">EXP Share</div><div class="row-sub">Your whole team gains ${data.settings.expSharePercent}% of battle EXP</div></div>
           <span class="switch"><input type="checkbox" data-expshare ${save.expShareOn ? 'checked' : ''}><span></span></span></label>` : ''}
+        ${loginCardHTML() ? `<div class="sec-label">Daily login</div>${loginCardHTML()}` : ''}
         ${installHTML()}
         <div class="sec-label">Profile icon</div>
         ${owned.length ? `<div class="icon-grid">${owned.map(p => { const pic = PP.Sprite.portrait(p.folder);
@@ -2803,6 +2816,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
 
   // ---------------- reward reveal: a full-screen celebration (daily login, welcome gift, hatching) ----------------
   PP.ICONS.gift = PP.ICONS.gift || '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7M7.5 8a2.5 2.5 0 0 1 0-5C9.5 3 11 5 12 8c1-3 2.5-5 4.5-5a2.5 2.5 0 0 1 0 5"/>';
+  PP.ICONS.calendar = PP.ICONS.calendar || '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/>';
   PP.ICONS.flame = PP.ICONS.flame || '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.4-.5-2-1-3-1.1-2.1-.2-4 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.2.4-2.3 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>';
   let revealCb = null;
   const CONFETTI = ['#ffd43b', '#ff6b6b', '#4dabf7', '#69db7c', '#da77f2', '#ffa94d'];
@@ -2922,8 +2936,9 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   }
   const welcomeDue = () => { const s = data.settings; return s.welcomeOn && save.tutorialDone && !!petSpecies() && (save.welcome === 'pending' || (save.welcome === '' && s.welcomeExisting)); };
   /** every basic (first-stage), non-legendary Pokémon with sprites */
-  const giftPool = () => data.pokemon.filter(p => !p.legendary && PP.Sprite.has(p.folder) && !(p.evolvesFrom && data.pokemon.some(x => x.dex === p.evolvesFrom)))
-    .sort((a, b) => a.dex - b.dex);
+  const giftPool = () => { const off = new Set(data.settings.welcomeExclude || []);      // Admin → Welcome gift: Pokémon not offered
+    return data.pokemon.filter(p => !p.legendary && !off.has(p.id) && PP.Sprite.has(p.folder) && !(p.evolvesFrom && data.pokemon.some(x => x.dex === p.evolvesFrom)))
+      .sort((a, b) => a.dex - b.dex); };
   /** offer the gift once a session, when nothing else is going on */
   function welcomeShow() {
     if (giftShown || !welcomeDue() || sheetKind || storyOn() || dun || walk || !$('battleLayer').hidden || pvpOn) return;
@@ -3153,11 +3168,14 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   // ---- nature (and Mint) on a Pokémon's page; the raised stat shows ▲ in red, the lowered one ▼ in blue
   function natLab(label, k, e) {
     const n = S.natureById(S.statNature(e));
-    return n && n.up === k ? `${label} <i class="nat-up" title="Raised by its nature">▲</i>` : n && n.down === k ? `${label} <i class="nat-down" title="Lowered by its nature">▼</i>` : label;
+    return n && n.up === k ? `<span class="nat-hi" title="Raised 10% by its nature">${label} <i class="nat-up">▲</i></span>`
+      : n && n.down === k ? `<span class="nat-lo" title="Lowered 10% by its nature">${label} <i class="nat-down">▼</i></span>` : label;
   }
+  /** "+Speed ▲ −Sp. Atk ▼" in green and red */
+  const natureEffectHTML = n => (n && n.up ? `<span class="nat-hi">${IV_LABEL[n.up]} ▲</span> <span class="nat-lo">${IV_LABEL[n.down]} ▼</span>` : '<span class="muted">no stat changes</span>');
   function natureHTML(e) {
     const n = S.natureById(S.natureOf(e)), m = e.mint && e.mint !== n.id && S.natureById(e.mint);
-    return `<div><span>Nature</span><b>${esc(n.name)} <small>(${esc(natureEffect(n))})</small></b>${m ? `<small class="held-desc">${I('leafy')}${esc(m.name)} Mint: its stats grow like ${esc(m.name)} (${esc(natureEffect(m))})</small>` : ''}</div>`;
+    return `<div><span>Nature</span><b>${esc(n.name)} <small class="nat-fx">${natureEffectHTML(n)}</small></b>${m ? `<small class="held-desc">${I('leafy')}<span>${esc(m.name)} Mint: its stats grow like ${esc(m.name)} ${natureEffectHTML(m)}</span></small>` : ''}</div>`;
   }
   /** what the held item is (its description) and what it does when held here */
   function heldInfoHTML(e) {
@@ -3173,7 +3191,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   function ivPanel(e) {
     const iv = ivsOf(e), cost = data.settings.ivGemCost, total = S.IV_KEYS.reduce((a, k) => a + iv[k], 0);
     return `<div class="bd-ivs"><div class="iv-head"><b>IVs</b><span>${ivOverall(total)} · ${total}/${S.IV_MAX * 6}</span></div>
-      ${S.IV_KEYS.map(k => `<div class="iv-row"><span>${IV_LABEL[k]}</span><b class="tnum">${iv[k]}</b><span class="st-bar"><i style="width:${iv[k] / S.IV_MAX * 100}%;background:${iv[k] >= S.IV_MAX ? 'var(--gold)' : 'var(--accent)'}"></i></span><small>${ivJudge(iv[k])}</small>
+      ${S.IV_KEYS.map(k => `<div class="iv-row"><span>${natLab(IV_LABEL[k], k, e)}</span><b class="tnum">${iv[k]}</b><span class="st-bar"><i style="width:${iv[k] / S.IV_MAX * 100}%;background:${iv[k] >= S.IV_MAX ? 'var(--gold)' : 'var(--accent)'}"></i></span><small>${ivJudge(iv[k])}</small>
         ${iv[k] >= S.IV_MAX ? '<span class="iv-max">MAX</span>' : `<button class="btn btn-sm iv-up" data-do="iv-up" data-id="${esc(e.uid)}" data-stat="${k}" ${save.gems < cost ? 'disabled' : ''} title="Raise ${IV_LABEL[k]} by 1 for ${cost} ${esc(gemName())}">+1 · ${cost}${I('gem')}</button>`}</div>`).join('')}
       <small class="muted">Each IV goes from 0 to ${S.IV_MAX}. Raise one by 1 for ${cost} ${esc(gemName())} (you have ${fmt(save.gems)}).</small></div>`;
   }

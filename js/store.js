@@ -42,6 +42,9 @@
       case 'spriteFolders': return Object.keys(PP.SPRITES || {}).map(f => [f, f]);
       case 'pokemonOrAuto': return [['auto', 'Auto (by the dungeon’s types)']].concat((d.pokemon || []).map(p => [p.id, `#${String(p.dex).padStart(3, '0')} ${p.name}`]));
       case 'dungeonsOrNone': return [['none', 'None']].concat((d.dungeons || []).map(g => [g.id, g.name]));
+      // the welcome gift's choices: basic (first-stage), non-legendary Pokémon with sprites
+      case 'giftPokemon': return (d.pokemon || []).filter(p => !p.legendary && PP.SPRITES && PP.SPRITES[p.folder] && !(p.evolvesFrom && d.pokemon.some(x => x.dex === p.evolvesFrom)))
+        .sort((a, b) => a.dex - b.dex).map(p => [p.id, `#${String(p.dex).padStart(3, '0')} ${p.name}`]);
       case 'legendaries': return (d.pokemon || []).filter(p => p.legendary).map(p => [p.id, `#${String(p.dex).padStart(3, '0')} ${p.name}`]);
       case 'pokemonOrNoneLegend': return [['none', 'None']].concat((d.pokemon || []).filter(p => p.legendary).map(p => [p.id, `#${String(p.dex).padStart(3, '0')} ${p.name}`]));
       case 'pokemonOrNoBoss': return [['none', 'No boss']].concat((d.pokemon || []).map(p => [p.id, `#${String(p.dex).padStart(3, '0')} ${p.name}`]));

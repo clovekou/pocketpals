@@ -367,6 +367,8 @@ PP.SCHEMA = {
       { key: 'welcomePokeBalls', label: 'Starter kit: Poké Balls', type: 'int', min: 0, max: 999, def: 20 },
       { key: 'welcomeUltraBalls', label: 'Starter kit: Ultra Balls', type: 'int', min: 0, max: 999, def: 5 },
       { key: 'welcomeLevel', label: 'Free Pokémon’s level', type: 'int', min: 1, max: 100, def: 5 },
+      { key: 'welcomeExclude', label: 'Pokémon players can choose', type: 'multi', optionsFrom: 'giftPokemon', def: [], invert: true, pics: true,
+        help: 'Ticked = offered. Untick any you don’t want in the welcome gift. Pokémon added to the game later are offered automatically.' },
       { key: 'welcomeExisting', label: 'Also offer it to players who started before it existed', type: 'bool', def: false, help: 'Off: only players who start a new game get it. Each player can claim it once.' },
     ] },
     { id: 'system', label: 'System', icon: 'database', desc: 'Housekeeping.', fields: [

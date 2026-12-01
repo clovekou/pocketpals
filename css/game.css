@@ -1152,7 +1152,9 @@ img.shiny-fb { filter: hue-rotate(150deg) saturate(1.25); animation: none; }
 /* natures: the raised stat ▲ (red) and the lowered one ▼ (blue), as in the main games */
 .st-row { grid-template-columns: 74px 34px 1fr; }
 .nat-up, .nat-down { font-style: normal; font-size: 9px; margin-left: 2px; }
-.nat-up { color: #e5484d; } .nat-down { color: #3b82f6; }
+.nat-up, .nat-hi { color: #2fb344; } .nat-down, .nat-lo { color: #e5484d; }
+.nat-hi, .nat-lo { font-weight: 700; }
+.nat-fx { margin-left: 4px; } .nat-fx .nat-hi, .nat-fx .nat-lo { font-size: 12px; }
 /* held items: what the item is and what it does here */
 .bd-extra .held-desc { flex-basis: 100%; display: flex; gap: 6px; align-items: flex-start; text-align: left; line-height: 1.35; }
 .bd-extra .held-desc .ic { width: 14px; height: 14px; flex: none; margin-top: 1px; color: var(--gold); }
@@ -1331,3 +1333,15 @@ img.shiny-fb { filter: hue-rotate(150deg) saturate(1.25); animation: none; }
 .wg-preview { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; margin-bottom: 12px; border-radius: var(--r); font-size: var(--fs-sm); color: var(--text-2);
   background: color-mix(in srgb, var(--accent) 12%, var(--surface-2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent); }
 .wg-preview .ic { width: 16px; height: 16px; color: var(--accent); flex: none; margin-top: 2px; }
+
+/* home: Daily login and Gift buttons */
+.act-daily .ic { color: #9b51e0; }
+.act-gift { animation: rv-bounce 1.8s ease-in-out infinite; }
+.act-gift .ic { color: var(--gold); }
+@media (prefers-reduced-motion: reduce) { .act-gift { animation: none; } }
+/* nature colours win over the stat rows' grey labels; labels stay on one line */
+.st-row span.nat-hi, .iv-row span.nat-hi, .bd-extra span.nat-hi { color: #2fb344; }
+.st-row span.nat-lo, .iv-row span.nat-lo, .bd-extra span.nat-lo { color: #e5484d; }
+.st-row > span:first-child, .iv-row > span:first-child { white-space: nowrap; }
+.iv-row { grid-template-columns: 70px 22px 1fr 74px auto; }
+.nat-up, .nat-down { font-size: 8px; vertical-align: 1px; }
