@@ -56,7 +56,7 @@
     return (list.length ? list : [d.moves.find(m => m.id === 'tackle') || TACKLE]).map(m => Object.assign({ left: m.pp }, m));
   }
   function stats(m) {
-    const sp = m.sp, lv = m.lv, iv = m.ivs, st = (b, k) => PP.store.statFor(b, k, lv, iv[k]), old = m.maxhp || 0;
+    const sp = m.sp, lv = m.lv, iv = m.ivs, st = (b, k) => PP.store.statFor(b, k, lv, iv[k], m.nat), old = m.maxhp || 0;
     m.maxhp = st(sp.hp, 'hp');
     m.atk = st(sp.atk, 'atk'); m.def = st(sp.def, 'def'); m.spa = st(sp.spatk, 'spa'); m.spd = st(sp.spdef, 'spd'); m.spe = st(sp.speed, 'spe');
     if (old) m.hp = Math.max(m.hp > 0 ? 1 : 0, m.hp + m.maxhp - old);
@@ -66,7 +66,9 @@
     const sp = d.pokemon.find(p => p.id === ref.species);
     const m = { ref, sp, id: sp.id, name: ref.nickname || sp.name, folder: sp.folder, lv: ref.level, shiny: !!ref.shiny, elite: !!ref.elite,
       types: [sp.type1, sp.type2].filter(t => t && t !== 'none'), exp: ref.exp != null ? ref.exp : PP.store.expForLevel(sp.growth, ref.level),
-      ivs: PP.store.normIvs(ref.ivs, PP.store.ivSeed(ref)) };     // seeded when missing, so both sides of a live battle agree
+      ivs: PP.store.normIvs(ref.ivs, PP.store.ivSeed(ref)),       // seeded when missing, so both sides of a live battle agree
+      nat: PP.store.statNature(ref), held: ref.held || '', mods: {},   // nature (or its Mint's) for stats; held item; in-battle stat changes
+      canEvo: d.pokemon.some(p => p.evolvesFrom && p.evolvesFrom === sp.dex && p.evoMethod !== 'none') };
     stats(m);
     if (m.elite) {                                    // an elite wild Pokémon: tougher all round (Game settings → Battles)
       const k = (d.settings && d.settings.eliteStatMult) || 1;
@@ -137,7 +139,7 @@
       o.root.querySelectorAll('.hud.foe, .hud.me').forEach(h => { h.dataset.b = h.classList.contains('foe') ? 'foeHud' : 'meHud'; });
 
       const party = o.team.filter(e => d.pokemon.some(p => p.id === e.species)).map(e => build(d, e));
-      const foes = o.foes.map(f => build(d, { species: f.species, level: f.level, shiny: !!f.shiny, elite: !!f.elite, ivs: f.ivs }));
+      const foes = o.foes.map(f => build(d, { species: f.species, level: f.level, shiny: !!f.shiny, elite: !!f.elite, ivs: f.ivs, held: f.held || '', nature: f.nature, mint: f.mint }));
       const B = { kind: o.kind, me: Math.max(0, party.findIndex(m => m.hp > 0)), fi: 0, runs: 0, over: false, used: {}, log: [], turn: 0 };
       const PVP = o.kind === 'pvp', vsTrainer = o.kind !== 'wild';    // a friend battle works like a trainer battle
       const CAP = Math.max(1, Math.min(100, o.levelCap || 100));      // Pokémon can't train past this level (set by the trainer level)
@@ -145,6 +147,27 @@
       const R = () => rand();
       const reseed = n => { if (PVP) rand = prng((o.pvp.seed + n * 7919) >>> 0); };
       const cur = () => party[B.me], foe = () => foes[B.fi];
+      // ---- held items (js/held.js): the effect when it works for this Pokémon, stat multipliers, used-up items
+      const hx = m => (m && m.held && PP.Held ? PP.Held.active(m.held, m.id) : null);
+      const itemName = id => (d.items.find(i => i.id === id) || { name: id }).name;
+      const statMult = (m, k) => { const h = hx(m); let x = (m.mods && m.mods[k]) || 1; if (h && h.stat && h.stat[k] && (!h.evolves || m.canEvo)) x *= h.stat[k]; return x; };
+      const speed = m => m.spe * statMult(m, 'spe');
+      const consume = m => { (m.lost = m.lost || []).push(m.held); m.held = ''; };
+      const meA = !PVP || o.pvp.side === 'a';
+      /** does my move go before the foe's? priority, then Quick Claw / Lagging Tail, then Speed, then a coin flip */
+      function meFirst(mvMe, mvFoe) {
+        const me = cur(), f = foe(), pm = (mvMe && mvMe.priority) || 0, pf = (mvFoe && mvFoe.priority) || 0;
+        if (pm !== pf) return pm > pf;
+        const hm = hx(me), hf = hx(f), roll = h => !!(h && h.quick && R() < h.quick);
+        let qm, qf; if (meA) { qm = roll(hm); qf = roll(hf); } else { qf = roll(hf); qm = roll(hm); }   // same order on both screens
+        if (qm !== qf) { (qm ? me : f).quickNow = true; return qm; }
+        const lm = !!(hm && hm.last), lf = !!(hf && hf.last);
+        if (lm !== lf) return lf;
+        const sm = speed(me), sf = speed(f);
+        if (sm !== sf) return sm > sf;
+        if (!PVP) return Math.random() < .5;
+        const aFirst = R() < .5; return meA ? aFirst : !aFirst;
+      }
       const V = { me: { m: null, alpha: 0, dx: 0, dy: 0, scale: 1, anim: null, flash: 0 }, foe: { m: null, alpha: 0, dx: 0, dy: 0, scale: 1, anim: null, flash: 0 }, ball: null };
       const tName = o.trainer ? o.trainer.name : '';
       const label = (side, cap) => {
@@ -234,14 +257,15 @@
       }
       function fightMenu() {
         const m = cur(), f = foe();
+        const ok = mv => mv.left > 0 && (!m.lock || m.lock === mv.id);       // a Choice item locks it into one move
         const tag = mv => { const e = effect(mv.type, f); return e > 1 ? `<span class="hint eff up">▲ Super effective${e >= 4 ? ' ×4' : ''}</span>` : e === 0 ? '<span class="hint eff none">✕ No effect</span>' : e < 1 ? '<span class="hint eff down">▼ Not very effective</span>' : ''; };
-        if (m.moves.every(mv => mv.left <= 0)) return menu(`<div class="moves"><button class="move" data-move="struggle" style="--c:#888"><b>Struggle</b><span class="move-meta"><span class="type">normal</span><span class="pp tnum">No PP left</span></span></button></div>
-          <div class="menu-foot"><button class="back" data-c="back">Back</button><span class="hint">Every move is out of PP</span></div>`, true);
+        if (!m.moves.some(ok)) return menu(`<div class="moves"><button class="move" data-move="struggle" style="--c:#888"><b>Struggle</b><span class="move-meta"><span class="type">normal</span><span class="pp tnum">No PP left</span></span></button></div>
+          <div class="menu-foot"><button class="back" data-c="back">Back</button><span class="hint">${m.lock ? 'Its locked move is out of PP' : 'Every move is out of PP'}</span></div>`, true);
         menu(`<div class="moves">${m.moves.map((mv, i) => `
-            <button class="move" data-move="${i}" style="--c:${(PP.TYPES || {})[mv.type] || '#888'}" ${mv.left > 0 ? '' : 'disabled'}>
+            <button class="move" data-move="${i}" style="--c:${(PP.TYPES || {})[mv.type] || '#888'}" ${ok(mv) ? '' : 'disabled'}>
               <b>${PP.esc(mv.name)}</b><span class="move-meta"><span class="type">${mv.type}</span><span class="pp tnum">PP ${mv.left}/${mv.pp}</span></span>
               ${tag(mv)}</button>`).join('')}${'<span></span>'.repeat(Math.max(0, 4 - m.moves.length))}</div>
-          <div class="menu-foot"><button class="back" data-c="back">Back</button><span class="hint">Power ${m.moves.map(x => x.power).join(' · ')}</span></div>`, true);
+          <div class="menu-foot"><button class="back" data-c="back">Back</button><span class="hint">${m.lock ? `Locked into ${PP.esc((m.moves.find(x => x.id === m.lock) || {}).name || '')} by its ${PP.esc(itemName(m.held))}` : `Power ${m.moves.map(x => x.power).join(' · ')}`}</span></div>`, true);
       }
       let bagTab = 'balls';
       const bagItems = kind => d.items.filter(it => (kind === 'balls' ? it.ball > 0 : it.heal > 0) && (o.bag[it.id] || 0) > 0);
@@ -339,48 +363,124 @@
       function foeMove(f, target) {
         // usually picks its strongest option against you, sometimes a random one
         // a gentle trainer never uses super-effective moves (falls back to Tackle if that leaves nothing)
+        if (f.lock) { const l = f.moves.find(m => m.id === f.lock && m.left > 0); if (l) return l; }
         const list = o.noSuperEffective ? f.moves.filter(m => effect(m.type, target) <= 1) : f.moves;
         if (!list.length) return TACKLE;
         if (Math.random() * 100 < set.foeRandomMovePct) return list[Math.floor(Math.random() * list.length)];
         return list.slice().sort((a, b) => b.power * effect(b.type, target) - a.power * effect(a.type, target))[0];
       }
+      /** a Pokémon faints: a slower cry, then it fades away */
+      async function faint(side) {
+        await cry(side === 'me' ? cur() : foe(), true);
+        await tween(420, k => { V[side].dy = 50 * k; V[side].alpha = 1 - k; });
+        showHud(side, false); sfx('faint');
+        await say(`${label(side, true)} fainted!`);
+        if (side === 'foe') hud('foe');
+      }
+      /** HP lost or gained outside an attack (items); the player's Pokémon can't faint in a battle it can't lose */
+      async function hpChange(side, n, text) {
+        const m = side === 'me' ? cur() : foe();
+        if (n < 0 && side === 'me' && o.protect) n = Math.max(n, 1 - m.hp);
+        const before = m.hp; m.hp = Math.max(0, Math.min(m.maxhp, m.hp + n));
+        if (m.hp === before) return;
+        if (n < 0) { play(side, 'Hurt'); V[side].flash = performance.now() / 1000 + .3; } else sfx('heal');
+        await hpTo(side, before); await say(text);
+      }
       async function useMove(side, mv) {
         const att = side === 'me' ? cur() : foe(), def = side === 'me' ? foe() : cur(), other = side === 'me' ? 'foe' : 'me';
+        const ha = hx(att);
         if (side === 'me') mv.left--;
         acting(side); turnChip(side === 'me' ? `Turn ${B.turnNo || 1} · ${att.name}` : `Turn ${B.turnNo || 1} · ${foe().name}`);
+        if (att.quickNow) { att.quickNow = false; await say(`${label(side, true)}’s ${itemName(att.held)} let it move first!`, 300); }
         await say(`${label(side, true)} used ${mv.name}!`, 200);
+        if (ha && ha.choice && mv !== STRUGGLE) att.lock = mv.id;
+        att.streak = att.lastMove === mv.id ? (att.streak || 0) + 1 : 0; att.lastMove = mv.id;     // for the Metronome item
+        const movedFirst = B.moved && B.moved.has(def); if (B.moved) B.moved.add(att);
         play(side, 'Attack'); try { if (PP.Audio && PP.Audio.move) PP.Audio.move(mv.type); } catch (e) {}
         const lx = side === 'me' ? 22 : -22, ly = side === 'me' ? -10 : 8;
         await tween(150, k => { V[side].dx = lx * k; V[side].dy = ly * k; });
         await tween(150, k => { V[side].dx = lx * (1 - k); V[side].dy = ly * (1 - k); });
-        if (R() * 100 >= mv.accuracy) { sfx('miss'); floatText(other, 'Miss', 'miss'); return say(`${label(side, true)}’s attack missed!`); }
-        const eff = effect(mv.type, def);
-        if (eff === 0) { floatText(other, 'No effect', 'none'); return say(`It doesn’t affect ${label(other)}…`); }
-        const crit = R() * 100 < set.critChancePct, stab = att.types.includes(mv.type) ? set.stabMult : 1;      // Game settings → Battles
-        const A = mv.category === 'special' ? att.spa : att.atk, D = mv.category === 'special' ? def.spd : def.def;
+        let hd = hx(def);
+        const acc = mv.accuracy * ((ha && ha.acc) || 1) * (ha && ha.zoom && movedFirst ? ha.zoom : 1) * ((hd && hd.evade) || 1);
+        if (R() * 100 >= acc) {
+          sfx('miss'); floatText(other, 'Miss', 'miss'); await say(`${label(side, true)}’s attack missed!`);
+          if (ha && ha.blunder && att.hp > 0) { att.mods.spe = (att.mods.spe || 1) * ha.blunder; const n = itemName(att.held); consume(att); await say(`The ${n} sharply raised ${label(side)}’s Speed!`); }
+          return;
+        }
+        // Ring Target: type immunities don't apply; Air Balloon: Ground moves can't hit
+        let eff = hd && hd.ring ? def.types.reduce((x, t) => { const v = (CHART[mv.type] || {})[t]; return x * (v == null || v === 0 ? 1 : v); }, 1) : effect(mv.type, def);
+        if (hd && hd.balloon && mv.type === 'ground') eff = 0;
+        if (eff === 0) { floatText(other, 'No effect', 'none'); return say(hd && hd.balloon && mv.type === 'ground' ? `${label(other, true)} is floating on its Air Balloon!` : `It doesn’t affect ${label(other)}…`); }
+        const cs = (ha && ha.crit) || 0, critPct = cs >= 2 ? 50 : cs === 1 ? Math.max(12.5, set.critChancePct) : set.critChancePct;
+        const crit = R() * 100 < critPct, stab = att.types.includes(mv.type) ? set.stabMult : 1;      // Game settings → Battles
+        const spc = mv.category === 'special';
+        const A = (spc ? att.spa : att.atk) * statMult(att, spc ? 'spa' : 'atk'), D = (spc ? def.spd : def.def) * statMult(def, spc ? 'spd' : 'def');
+        // the attacker's held item: type boosters, Gems, Life Orb, Muscle Band…
+        let pm = 1, gem = false;
+        if (ha) {
+          if (ha.type === mv.type) pm *= ha.mult;
+          if (ha.types && ha.types.includes(mv.type)) pm *= ha.mult;
+          if (ha.gem === mv.type) { pm *= 1.3; gem = true; }
+          if (ha.all) pm *= ha.all;
+          if (ha.phys && !spc) pm *= ha.phys;
+          if (ha.spec && spc) pm *= ha.spec;
+          if (ha.superMult && eff > 1) pm *= ha.superMult;
+          if (ha.punch && /punch/.test(mv.id)) pm *= ha.punch;
+          if (ha.lifeOrb) pm *= ha.lifeOrb;
+          if (ha.metronome) pm *= Math.min(2, 1 + 0.2 * att.streak);
+        }
+        if (gem) { await say(`The ${itemName(att.held)} strengthened ${label(side)}’s power!`, 300); consume(att); }
         let dmg = Math.floor(Math.floor(Math.floor(2 * att.lv / 5 + 2) * mv.power * A / D) / 50) + 2;
         const lo = set.damageRandomMin / 100;
-        dmg = Math.min(def.hp, Math.max(1, Math.floor(dmg * stab * eff * (lo + R() * (1 - lo)) * (crit ? set.critMult : 1))));
+        dmg = Math.min(def.hp, Math.max(1, Math.floor(dmg * stab * eff * pm * (lo + R() * (1 - lo)) * (crit ? set.critMult : 1))));
         if (side === 'foe' && o.foeDamageMult && o.foeDamageMult !== 1) dmg = Math.max(1, Math.floor(dmg * o.foeDamageMult));   // beginner protection
         if (side === 'foe' && o.protect) dmg = Math.min(dmg, Math.max(0, def.hp - 1));   // a battle the player can't lose
+        let saved = '';                                   // Focus Sash / Focus Band: hang on with 1 HP
+        if (dmg >= def.hp && hd && def.hp > 1) {
+          if (hd.sash && def.hp === def.maxhp) saved = def.held;
+          else if (hd.band && R() < hd.band) saved = def.held;
+          if (saved) dmg = def.hp - 1;
+        }
         const before = def.hp; def.hp -= dmg;
         floatText(other, `−${dmg}` + (eff > 1 ? ' · Super effective!' : eff < 1 ? ' · Not very effective' : '') + (crit ? ' · Critical!' : ''), eff > 1 ? 'super' : eff < 1 ? 'weak' : crit ? 'crit' : 'hit');
         sfx(eff > 1 ? 'super' : eff < 1 ? 'weak' : crit ? 'crit' : 'hit');
         play(other, 'Hurt'); V[other].flash = performance.now() / 1000 + .5;
         await hpTo(other, before);
         if (mv.drain && att.hp < att.maxhp && att.hp > 0) {
-          const b2 = att.hp; att.hp = Math.min(att.maxhp, att.hp + Math.max(1, Math.floor(dmg * mv.drain / 100)));
+          const b2 = att.hp; att.hp = Math.min(att.maxhp, att.hp + Math.max(1, Math.floor(dmg * mv.drain / 100 * ((ha && ha.bigRoot) || 1))));
           await hpTo(side, b2); await say(`${label(other, true)} had its energy drained!`);
         }
-        if (side === 'foe' && o.protect && def.hp === 1 && !def.hung) { def.hung = true; await say(`${label(other, true)} is hanging on!`); }
+        if (side === 'foe' && o.protect && def.hp === 1 && !def.hung && !saved) { def.hung = true; await say(`${label(other, true)} is hanging on!`); }
         if (crit) await say('A critical hit!');
         if (eff > 1) await say('It’s super effective!'); else if (eff < 1) await say('It’s not very effective…');
-        if (def.hp <= 0) {
-          await cry(def, true);                    // a slower cry, then it fades away
-          await tween(420, k => { V[other].dy = 50 * k; V[other].alpha = 1 - k; });
-          showHud(other, false); sfx('faint');
-          await say(`${label(other, true)} fainted!`);
-          if (other === 'foe') hud('foe');
+        // held items that react to the hit
+        if (saved) { await say(`${label(other, true)} hung on using its ${itemName(saved)}!`); if (hd.sash) consume(def); }
+        if (hd && hd.balloon && dmg > 0) { consume(def); await say(`${label(other, true)}’s Air Balloon popped!`); }
+        if (hd && def.hp > 0 && hd.policy && eff > 1) {
+          Object.entries(hd.policy).forEach(([k, x]) => { def.mods[k] = (def.mods[k] || 1) * x; });
+          const n = itemName(def.held); consume(def); await say(`The ${n} sharply raised ${label(other)}’s Attack and Sp. Atk!`);
+        }
+        if (hd && def.hp > 0 && hd.onHit && hd.onHit.type === mv.type) {
+          def.mods[hd.onHit.stat] = (def.mods[hd.onHit.stat] || 1) * hd.onHit.mult;
+          const n = itemName(def.held); consume(def); await say(`The ${n} raised ${label(other)}’s ${({ atk: 'Attack', spa: 'Sp. Atk', spd: 'Sp. Def' })[hd.onHit.stat]}!`);
+        }
+        if (ha && ha.shellBell && att.hp > 0 && att.hp < att.maxhp && dmg > 0) await hpChange(side, Math.max(1, Math.floor(dmg * ha.shellBell)), `${label(side, true)} restored a little HP using its Shell Bell!`);
+        if (ha && ha.lifeOrb && att.hp > 0 && dmg > 0) await hpChange(side, -Math.max(1, Math.floor(att.maxhp * ha.recoil)), `${label(side, true)} lost some of its HP!`);
+        if (hd && hd.helmet && !spc && att.hp > 0 && !(ha && ha.pads)) await hpChange(side, -Math.max(1, Math.floor(att.maxhp * hd.helmet)), `${label(side, true)} was hurt by the Rocky Helmet!`);
+        if (def.hp <= 0) await faint(other);
+        if (att.hp <= 0) await faint(side);
+      }
+      /** end of a turn: Leftovers, Black Sludge, Sticky Barb (player a's Pokémon first, so both screens agree) */
+      async function endOfTurn() {
+        for (const side of meA ? ['me', 'foe'] : ['foe', 'me']) {
+          const m = side === 'me' ? cur() : foe(), h = hx(m); if (!h || m.hp <= 0 || B.over) continue;
+          let n = 0;
+          if (h.leftovers && m.hp < m.maxhp) n = Math.max(1, Math.floor(m.maxhp * h.leftovers));
+          else if (h.sludge) n = m.types.includes('poison') ? (m.hp < m.maxhp ? Math.max(1, Math.floor(m.maxhp * h.sludge[0])) : 0) : -Math.max(1, Math.floor(m.maxhp * h.sludge[1]));
+          else if (h.barb) n = -Math.max(1, Math.floor(m.maxhp * h.barb));
+          if (!n) continue;
+          await hpChange(side, n, n > 0 ? `${label(side, true)} restored a little HP using its ${itemName(m.held)}!` : `${label(side, true)} was hurt by its ${itemName(m.held)}!`);
+          if (m.hp <= 0) await faint(side);
         }
       }
       async function sendOut() {
@@ -390,6 +490,7 @@
         hud('me'); showHud('me', true); await cry(cur());
       }
       async function switchIn(i, forced) {
+        Object.assign(cur(), { lock: null, mods: {}, streak: 0, lastMove: '' });      // switching out ends a Choice lock and stat changes
         if (!forced) { await say(`Come back, ${cur().name}!`, 300); await tween(260, k => { V.me.alpha = 1 - k; V.me.scale = 1 - .7 * k; }); }
         showHud('me', false); B.me = i; await sendOut();
       }
@@ -434,7 +535,7 @@
         if (caught) {
           sfx('catch'); V.ball.dim = true; V.ball.stars = [[-18, -14], [16, -18], [22, 4], [-22, 6]];
           await say(`Caught it! ${f.name} was caught!`);
-          B.caught = { species: f.id, level: f.lv, hp: f.hp, exp: f.exp, shiny: f.shiny, ivs: f.ivs };
+          B.caught = { species: f.id, level: f.lv, hp: f.hp, exp: f.exp, shiny: f.shiny, ivs: f.ivs, nature: PP.store.natureOf(f.ref) };
           return true;
         }
         V.ball = null; sfx('breakout');
@@ -446,19 +547,20 @@
 
       async function turn(a) {
         B.turnNo = (B.turnNo || 1);
+        B.moved = new Set();
         if (PVP) return pvpTurn(a);
         busy = true;
         const me = cur(), f = foe();
         if (a.type === 'move') {
-          const fm = foeMove(f, me), mp = a.move.priority || 0, fp = fm.priority || 0;
-          const meFirst = mp !== fp ? mp > fp : me.spe !== f.spe ? me.spe > f.spe : Math.random() < .5;
-          for (const [side, mv] of meFirst ? [['me', a.move], ['foe', fm]] : [['foe', fm], ['me', a.move]]) {
+          const fm = foeMove(f, me);
+          for (const [side, mv] of meFirst(a.move, fm) ? [['me', a.move], ['foe', fm]] : [['foe', fm], ['me', a.move]]) {
             if (cur().hp <= 0 || foe().hp <= 0) break;
             await useMove(side, mv);
           }
         } else if (a.type === 'run') {
           B.runs++;
-          if (me.spe >= f.spe || Math.random() * 100 < set.runChance + (B.runs - 1) * set.runChanceStep) { sfx('run'); await say('Got away safely!'); return finish('ran'); }
+          if (hx(me) && hx(me).smoke) { sfx('run'); await say(`${me.name} got away using its ${itemName(me.held)}!`); return finish('ran'); }
+          if (speed(me) >= speed(f) || Math.random() * 100 < set.runChance + (B.runs - 1) * set.runChanceStep) { sfx('run'); await say('Got away safely!'); return finish('ran'); }
           await say('Couldn’t get away!');
           await useMove('foe', foeMove(f, me));
         } else if (a.type === 'switch') {
@@ -476,6 +578,7 @@
           }
           await useMove('foe', foeMove(foe(), cur()));
         }
+        await endOfTurn();
         B.turnNo++;
         await afterTurn();
       }
@@ -498,7 +601,7 @@
       }
       function randomTurn() {                      // time's up: pick any move that still has PP
         if (busy || B.over) return;
-        const ok = cur().moves.filter(m => m.left > 0);
+        const ok = cur().moves.filter(m => m.left > 0 && (!cur().lock || cur().lock === m.id));
         turn({ type: 'move', move: ok.length ? ok[Math.floor(Math.random() * ok.length)] : STRUGGLE });
       }
       let forcedPick = null;
@@ -511,6 +614,7 @@
         return theirs || { type: 'timeout' };
       }
       async function foeSwitch(i, forced) {
+        Object.assign(foe(), { lock: null, mods: {}, streak: 0, lastMove: '' });
         if (!forced) { await say(`${tName} withdrew ${foe().name}!`, 300); await tween(260, k => { V.foe.alpha = 1 - k; }); }
         showHud('foe', false); B.fi = Math.max(0, Math.min(foes.length - 1, i));
         await say(`${tName} sent out ${foe().name}!`, 300);
@@ -524,24 +628,17 @@
         if (mine.type === 'forfeit') { await say('You gave up the battle.'); return finish('lost'); }
         if (theirs.type === 'forfeit' || theirs.type === 'timeout') { await say(theirs.type === 'timeout' ? `${tName} stopped responding.` : `${tName} gave up!`); return finish('won'); }
         // switches happen first (player a's before player b's), then moves by priority, speed, then a coin flip
-        const meA = o.pvp.side === 'a';
         const switches = [['me', mine], ['foe', theirs]].filter(([, c]) => c.type === 'switch');
         if (!meA) switches.reverse();
         for (const [side, c] of switches) { if (side === 'me') await switchIn(c.i, false); else await foeSwitch(c.i, false); }
         const moveOf = (side, c) => c.i < 0 ? STRUGGLE : (side === 'me' ? cur() : foe()).moves[c.i] || STRUGGLE;
         const acts = [['me', mine], ['foe', theirs]].filter(([, c]) => c.type === 'move').map(([side, c]) => [side, moveOf(side, c)]);
-        if (acts.length === 2) {
-          const [m1, m2] = [acts[0][1], acts[1][1]], p1 = m1.priority || 0, p2 = m2.priority || 0;
-          let meFirst;
-          if (p1 !== p2) meFirst = p1 > p2;
-          else if (cur().spe !== foe().spe) meFirst = cur().spe > foe().spe;
-          else { const aFirst = R() < .5; meFirst = meA ? aFirst : !aFirst; }
-          if (!meFirst) acts.reverse();
-        }
+        if (acts.length === 2 && !meFirst(acts[0][1], acts[1][1])) acts.reverse();
         for (const [side, mv] of acts) {
           if (cur().hp <= 0 || foe().hp <= 0) break;
           await useMove(side, mv);
         }
+        await endOfTurn();
         return pvpAfter();
       }
       async function pvpAfter() {
@@ -574,18 +671,21 @@
         if (f.hp <= 0) {
           if (me.hp > 0) {
             const n = Math.max(1, Math.floor(f.sp.baseExp * f.lv / set.expDivisor * set.battleExpMult * (o.expMult || 1) * (B.kind === 'trainer' ? set.trainerExpMult : 1)));
-            await gainExp(me, n);
-            // EXP Share: the rest of the team (not fainted) gets a part of it, quietly
-            const share = Math.floor(n * (o.expShare || 0));
-            const others = share > 0 ? party.filter(m => m !== me && m.hp > 0 && m.lv < CAP) : [];
+            const egg = m => (hx(m) && hx(m).exp) || 1;                       // Lucky Egg
+            await gainExp(me, Math.floor(n * egg(me)));
+            // EXP Share: the rest of the team (not fainted) gets a part of it, quietly; a held Exp. Share gets at least half
+            const shareOf = m => Math.floor(Math.max(n * (o.expShare || 0), hx(m) && hx(m).shareExp ? n * hx(m).shareExp : 0) * egg(m));
+            const others = party.filter(m => m !== me && m.hp > 0 && m.lv < CAP && shareOf(m) > 0);
+            const share = others.length ? shareOf(others[0]) : 0, same = others.every(m => shareOf(m) === share);
             if (others.length) {
               others.forEach(m => {
+                const share = shareOf(m);
                 gained.set(m, (gained.get(m) || 0) + Math.max(0, Math.min(share, PP.store.expForLevel(m.sp.growth, CAP) - m.exp)));
                 m.exp = Math.min(m.exp + share, PP.store.expForLevel(m.sp.growth, CAP));
                 const lv = Math.min(CAP, PP.store.levelForExp(m.sp.growth, m.exp));
                 if (lv > m.lv) { m.lv = lv; stats(m); B.log.push(`${m.name} grew to Lv ${m.lv} (EXP Share)`); m.moves = movesAt(d, m.sp, m.lv).map(x => Object.assign(x, { left: (m.moves.find(y => y.id === x.id) || x).left })); }
               });
-              await say(`The rest of your team gained ${share} EXP thanks to the EXP Share!`, 400);
+              await say(same ? `The rest of your team gained ${share} EXP thanks to the EXP Share!` : 'The rest of your team gained EXP thanks to the EXP Share!', 400);
               const grew = others.filter(m => B.log.some(l => l === `${m.name} grew to Lv ${m.lv} (EXP Share)`));
               if (grew.length) { sfx('levelup'); await say(grew.map(m => `${m.name} grew to Lv ${m.lv}!`).join(' ')); }
             }
@@ -610,9 +710,13 @@
         if (B.over) return; B.over = true; busy = true; if (typeof stopClock === 'function') stopClock();
         if (PP.Audio) { if (outcome === 'won' || outcome === 'beat' || outcome === 'caught') { PP.Audio.stop(); sfx('victory'); } else if (outcome === 'lost' || outcome === 'draw') { PP.Audio.stop(); sfx('lose'); } }
         // write the battle back onto the player's Pokémon (friend battles never change your Pokémon)
-        if (!PVP) party.forEach(m => { m.ref.hp = m.hp >= m.maxhp ? null : Math.max(0, m.hp); m.ref.exp = m.exp; m.ref.level = m.lv; });
+        if (!PVP) party.forEach(m => {
+          m.ref.hp = m.hp >= m.maxhp ? null : Math.max(0, m.hp); m.ref.exp = m.exp; m.ref.level = m.lv;
+          if (m.lost && m.lost.length) { m.ref.held = m.held || ''; m.lost.forEach(id => B.log.push(`${m.name} used up its ${itemName(id)}`)); }   // Gems, Focus Sash…
+        });
         const f = foe();
-        const prize = outcome === 'won' && o.trainer ? o.trainer.prize || 0 : 0;
+        const prizeMult = !PVP && party.some(m => hx(m) && hx(m).prize) ? Math.max(...party.map(m => (hx(m) && hx(m).prize) || 1)) : 1;   // Amulet Coin
+        const prize = outcome === 'won' && o.trainer ? Math.round((o.trainer.prize || 0) * prizeMult) : 0;
         const R = {
           won: [I('star'), 'You won!', `You beat ${tName}${prize ? ` and got ${prize.toLocaleString()} ${set.coinName}` : ''}.`],
           beat: [I('swords'), 'Victory', `The wild ${f.name} fainted.`],

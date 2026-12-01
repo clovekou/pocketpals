@@ -35,9 +35,11 @@ PP.SCHEMA = {
   version: 1,
   // Bump this when new default rows are added (e.g. a rebuilt item catalogue). Saved game data from
   // an older version gets the new rows merged in; rows the admin already has are left alone.
-  contentVersion: 46,
+  contentVersion: 47,
   // One-time changes to rows of older saved data (e.g. retiring areas that were replaced).
   rowUpdates: [
+    // v47: every item gets its in-game description (js/catalog-item-text.js) where it has none yet
+    { v: 47, collection: 'items', ids: '*', fill: ['description'] },
     // the legendary altar pictures: every event's map and battle background
     { v: 45, collection: 'events', ids: '*', set: { background: 'path-legendary', ground: 82, battleBackground: 'battle-legendary' } },
     { v: 46, collection: 'events', ids: ['golden-vault'], set: { background: 'path-treasure', battleBackground: 'battle-treasure' } },   // (after v45, which sets every event)
@@ -352,6 +354,17 @@ PP.SCHEMA = {
       { key: 'tabShop', label: 'Tab name: Shop', type: 'text', def: 'Shop', max: 12 },
       { key: 'tabProfile', label: 'Tab name: Profile', type: 'text', def: 'Profile', max: 12 },
     ] },
+    { id: 'login', label: 'Daily login & eggs', icon: 'egg', desc: 'Every day a player opens the game counts once on their login calendar. Reaching the days below gives an Egg, which hatches into a random Pokémon of its tier (Content → Pokémon → Egg tier). After the last day a new calendar starts.', fields: [
+      { key: 'loginOn', label: 'Daily login calendar on', type: 'bool', def: true },
+      { key: 'loginDays', label: 'Days in a calendar', type: 'int', min: 1, max: 366, def: 31, help: 'After this many login days a new calendar starts from day 1.' },
+      { key: 'loginStreak', label: 'Missing a day starts the calendar over', type: 'bool', def: false, help: 'Off: login days add up even with breaks. On: the days must be in a row.' },
+      { key: 'loginMysteryDay', label: 'Mystery Egg on day', type: 'int', min: 0, max: 366, def: 7, help: '0 = never.' },
+      { key: 'loginRareDay', label: 'Rare Egg on day', type: 'int', min: 0, max: 366, def: 14, help: '0 = never.' },
+      { key: 'loginEpicDay', label: 'Epic Egg on day', type: 'int', min: 0, max: 366, def: 21, help: '0 = never.' },
+      { key: 'loginLegendaryDay', label: 'Legendary Egg on day', type: 'int', min: 0, max: 366, def: 31, help: '0 = never.' },
+      { key: 'loginCoins', label: 'Coins for every other login day', type: 'int', min: 0, max: 1e6, def: 0, help: 'A small reward on days without an Egg. 0 = none.' },
+      { key: 'eggLevel', label: 'Pokémon from Eggs hatch at level', type: 'int', min: 1, max: 100, def: 5 },
+    ] },
     { id: 'system', label: 'System', icon: 'database', desc: 'Housekeeping.', fields: [
       { key: 'logLimit', label: 'Activity log keeps', type: 'int', min: 20, max: 5000, def: 500, suffix: 'entries' },
     ] },
@@ -483,6 +496,8 @@ PP.SCHEMA = {
         { key: 'baseExp', label: 'EXP it gives when beaten', type: 'int', min: 1, max: 1000, def: 50 },
         { key: 'growth', label: 'Levelling speed', type: 'select', def: 'medium', options: [['fast', 'Fast'], ['medium', 'Medium'], ['medium-slow', 'Medium slow'], ['slow', 'Slow'], ['erratic', 'Erratic'], ['fluctuating', 'Fluctuating']] },
         { key: 'legendary', label: 'Legendary or mythical', type: 'bool', def: false, help: 'Kept out of ordinary encounter tables (the content check warns about it).' },
+        { key: 'eggTier', label: 'Egg tier', type: 'select', def: 'auto', options: [['auto', 'Automatic (from its family’s strength)'], ['none', 'Never from Eggs'], ['mystery', 'Mystery Egg'], ['rare', 'Rare Egg'], ['epic', 'Epic Egg'], ['legendary', 'Legendary Egg']],
+          help: 'Which daily-login Egg it can hatch from. Automatic: base forms only; legendaries → Legendary, families whose final form has a base stat total of 540+ → Epic, 500–539 → Rare, the rest → Mystery.' },
         { key: 'evolvesFrom', label: 'Evolves from (Dex number)', type: 'int', min: 0, max: 9999, def: 0 },
         { key: 'evoMethod', label: 'How it evolves from that Pokémon', type: 'select', def: 'none', options: [['none', 'It doesn’t (or not in this game)'], ['level', 'Reach a level'], ['item', 'Use an item on it'], ['happiness', 'High friendship, then level up'], ['trade', 'Trade it to a friend']] },
         { key: 'evoLevel', label: 'Evolution: level', type: 'int', min: 1, max: 100, def: 1, help: 'For “Reach a level”. Level 1 + a held item = any level-up while holding it.' },
@@ -551,7 +566,7 @@ PP.SCHEMA = {
         { key: 'category', label: 'Shop category', type: 'select', optionsFrom: 'categoriesOrNone', def: 'none' },
         { key: 'image', label: 'Picture', type: 'image', preview: 'square', def: '', max: 300, help: 'Path to a PNG, e.g. assets/Pokemon Items/Recovery/Potion.png. Leave empty to use the icon below.' },
         { key: 'icon', label: 'Icon (when there’s no picture)', type: 'select', optionsFrom: 'icons', def: 'box' },
-        { key: 'description', label: 'Description', type: 'textarea', def: '', max: 160 },
+        { key: 'description', label: 'Description', type: 'textarea', def: '', max: 240 },
         { key: 'inShop', label: 'Sold in the shop', type: 'bool', def: true },
         { key: 'currency', label: 'Paid with', type: 'select', options: [['coins', 'Coins'], ['gems', 'Gems']], def: 'coins' },
         { key: 'buy', label: 'Shop price', type: 'int', min: 0, max: 1e9, def: 50, help: '0 = cannot be bought.' },
@@ -562,6 +577,7 @@ PP.SCHEMA = {
         { key: 'ball', label: 'Catching power (Poké Balls)', type: 'number', min: 0, max: 255, step: 0.5, def: 0, help: '0 = not a ball. 1 = Poké Ball, 1.5 = Great Ball, 2 = Ultra Ball, 255 = always catches.' },
         { key: 'heal', label: 'HP restored in battle', type: 'int', min: 0, max: 9999, def: 0, help: '0 = not medicine. 9999 = full HP.' },
         { key: 'dropWeight', label: 'Random-drop weight', type: 'int', min: 0, max: 1000, def: 10, help: 'How often it is picked when an area drops a random item. 0 = never.' },
+        { key: 'egg', label: 'Egg: hatches into', type: 'select', def: 'none', options: [['none', 'Not an Egg'], ['mystery', 'A Mystery Egg Pokémon'], ['rare', 'A Rare Egg Pokémon'], ['epic', 'An Epic Egg Pokémon'], ['legendary', 'A Legendary Egg Pokémon']], help: 'An Egg can be hatched from the Bag into a random Pokémon of that tier.' },
       ],
       // the care items below, then the catalogue built from assets/Pokemon Items/ (js/catalog-items.js)
       rows: [
@@ -574,7 +590,13 @@ PP.SCHEMA = {
         { id: 'ultra-ball', name: 'Ultra Ball', icon: 'pokeball', image: 'assets/Pokemon Items/Pokeball/Ultraball.png', category: 'balls', description: 'A high-performance ball.', inShop: true, buy: 1200, sell: 300, effectNeed: 'none', effectAmount: 0, exp: 0, dropWeight: 1, ball: 2, heal: 0 },
         { id: 'master-ball', name: 'Master Ball', icon: 'pokeball', image: 'assets/Pokemon Items/Pokeball/Masterball.png', category: 'balls', description: 'Never fails to catch.', inShop: false, buy: 0, sell: 0, effectNeed: 'none', effectAmount: 0, exp: 0, dropWeight: 0, ball: 255, heal: 0 },
         { id: 'pebble', name: 'Shiny Pebble', icon: 'gem', category: 'none', description: 'Pretty, and worth a few coins.', inShop: false, buy: 0, sell: 60, effectNeed: 'none', effectAmount: 0, exp: 0, dropWeight: 10 },
-      ].concat(PP.ITEM_CATALOG || []).map(r => (ITEM_PRICES[r.id] ? Object.assign({}, r, ITEM_PRICES[r.id]) : r)),
+        // Eggs from the daily login calendar (Game settings → Daily login & eggs)
+        { id: 'mystery-egg', name: 'Mystery Egg', icon: 'egg', category: 'none', inShop: false, buy: 0, sell: 0, effectNeed: 'none', effectAmount: 0, exp: 0, dropWeight: 0, egg: 'mystery' },
+        { id: 'rare-egg', name: 'Rare Egg', icon: 'egg', category: 'none', inShop: false, buy: 0, sell: 0, effectNeed: 'none', effectAmount: 0, exp: 0, dropWeight: 0, egg: 'rare' },
+        { id: 'epic-egg', name: 'Epic Egg', icon: 'egg', category: 'none', inShop: false, buy: 0, sell: 0, effectNeed: 'none', effectAmount: 0, exp: 0, dropWeight: 0, egg: 'epic' },
+        { id: 'legendary-egg', name: 'Legendary Egg', icon: 'egg', category: 'none', inShop: false, buy: 0, sell: 0, effectNeed: 'none', effectAmount: 0, exp: 0, dropWeight: 0, egg: 'legendary' },
+      ].concat(PP.ITEM_CATALOG || []).map(r => (ITEM_PRICES[r.id] ? Object.assign({}, r, ITEM_PRICES[r.id]) : r))
+        .map(r => (r.description ? r : Object.assign({}, r, { description: (PP.ITEM_TEXT || {})[r.id] || '' }))),
     },
 
     actions: {

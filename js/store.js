@@ -157,10 +157,12 @@
       if (Array.isArray(raw[k])) byVersion(SC.rowUpdates).forEach(u => {
         if (u.collection !== k || (Number(raw.contentVersion) || 1) >= u.v) return;
         // `reset`: put these fields back to the built-in values (ids '*' = every row that has built-in values)
-        const defById = u.reset ? Object.fromEntries(def[k].map(r => [r.id, r])) : null;
+        // `fill`: the same, but only where the field is still empty (keeps what the admin wrote)
+        const defById = u.reset || u.fill ? Object.fromEntries(def[k].map(r => [r.id, r])) : null;
         rows = rows.map(r => {
           if (!r || !(u.ids === '*' || u.ids.includes(r.id))) return r;
           if (u.reset) { const b = defById[r.id]; return b ? Object.assign({}, r, Object.fromEntries(u.reset.map(f => [f, b[f]]))) : r; }
+          if (u.fill) { const b = defById[r.id]; return b ? Object.assign({}, r, Object.fromEntries(u.fill.filter(f => r[f] == null || r[f] === '').map(f => [f, b[f]]))) : r; }
           return Object.assign({}, r, u.set);
         });
       });
@@ -200,6 +202,7 @@
       stats: { explores: 0, coinsEarned: 0, encounters: 0 },
       story: { done: {}, chapters: {} }, badges: {}, beaten: {},
       daily: { day: '', ids: [] },     // today's daily quests (day key, picked quest ids)
+      login: { days: 0, last: '', rounds: 0, seen: '' },   // daily login calendar (see game.js checkIn)
       tradesDone: {},                  // trade id → what this player already did with it (online trades)
       expShare: false, expShareOn: true,   // the EXP Share (given by the Professor after the first badge)
       dex: { seen: {}, caught: {} },   // species id → time first seen / caught
@@ -237,7 +240,7 @@
     return SAVE_MIGRATIONS.filter(m => m.v > from).sort((a, b) => a.v - b.v).reduce((s, m) => m.up(s), raw);
   }
   // the fields normalizeSave builds; anything else in a save is kept as it is
-  const KNOWN_ENTRY = new Set(['uid', 'species', 'nickname', 'since', 'level', 'exp', 'caughtAt', 'friendship', 'held', 'hp', 'shiny', 'stopEvo', 'ivs']);
+  const KNOWN_ENTRY = new Set(['uid', 'species', 'nickname', 'since', 'level', 'exp', 'caughtAt', 'friendship', 'held', 'hp', 'shiny', 'stopEvo', 'ivs', 'nature', 'mint']);
   // ---------- IVs (individual values), as in the main games: 0–31 for each stat, set when the Pokémon is met ----------
   const IV_KEYS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'], IV_MAX = 31;
   const randomIvs = () => Object.fromEntries(IV_KEYS.map(k => [k, Math.floor(Math.random() * (IV_MAX + 1))]));
@@ -253,10 +256,26 @@
     return Object.fromEntries(IV_KEYS.map(k => [k, Math.max(0, Math.min(IV_MAX, Math.round(Number(v[k]))))]));
   }
   const ivSeed = e => (e && (e.uid || e.species) || '') + '|' + (e && (e.since || e.level) || '');
-  /** a stat at a level, main-game formula without EVs or natures. key: 'hp' or atk/def/spa/spd/spe */
-  function statFor(base, key, level, iv) {
+  // ---------- natures, as in the main games: +10% to one stat and −10% to another (five change nothing) ----------
+  // A Mint changes which stats the nature affects (e.mint) but not the nature itself (e.nature), as in Sword & Shield.
+  const NATURES = [['hardy', '', ''], ['lonely', 'atk', 'def'], ['brave', 'atk', 'spe'], ['adamant', 'atk', 'spa'], ['naughty', 'atk', 'spd'],
+    ['bold', 'def', 'atk'], ['docile', '', ''], ['relaxed', 'def', 'spe'], ['impish', 'def', 'spa'], ['lax', 'def', 'spd'],
+    ['timid', 'spe', 'atk'], ['hasty', 'spe', 'def'], ['serious', '', ''], ['jolly', 'spe', 'spa'], ['naive', 'spe', 'spd'],
+    ['modest', 'spa', 'atk'], ['mild', 'spa', 'def'], ['quiet', 'spa', 'spe'], ['bashful', '', ''], ['rash', 'spa', 'spd'],
+    ['calm', 'spd', 'atk'], ['gentle', 'spd', 'def'], ['sassy', 'spd', 'spe'], ['careful', 'spd', 'spa'], ['quirky', '', '']]
+    .map(([id, up, down]) => ({ id, name: id[0].toUpperCase() + id.slice(1), up, down }));
+  const natureById = id => NATURES.find(n => n.id === id) || null;
+  const randomNature = () => NATURES[Math.floor(Math.random() * NATURES.length)].id;
+  /** the same nature every time for the same seed (Pokémon from before natures existed) */
+  function seededNature(seed) { let h = 2166136261; for (const c of String(seed) + '#nature') h = Math.imul(h ^ c.charCodeAt(0), 16777619); return NATURES[(h >>> 0) % NATURES.length].id; }
+  /** a Pokémon's nature, and the one that sets its stats (its Mint's, if it had one) */
+  const natureOf = e => (e && natureById(e.nature) ? e.nature : seededNature(ivSeed(e)));
+  const statNature = e => (e && natureById(e.mint) ? e.mint : natureOf(e));
+  const natureMult = (id, key) => { const n = natureById(id); return !n || !n.up ? 1 : key === n.up ? 1.1 : key === n.down ? 0.9 : 1; };
+  /** a stat at a level, main-game formula without EVs. key: 'hp' or atk/def/spa/spd/spe; nature: a nature id (HP never changes) */
+  function statFor(base, key, level, iv, nature) {
     const x = Math.floor((2 * (Number(base) || 0) + (Number(iv) || 0)) * level / 100);
-    return key === 'hp' ? x + level + 10 : x + 5;
+    return key === 'hp' ? x + level + 10 : Math.floor((x + 5) * natureMult(nature, key));
   }
   function normalizeSave(raw, d) {
     const base = newSave(d);
@@ -299,7 +318,8 @@
         friendship: num(e.friendship, 0, 255, 70, true), held: d.items.some(it => it.id === e.held) ? e.held : '',
         hp: e.hp == null || e.hp === '' ? null : num(e.hp, 0, 9999, 0, true),      // null = full HP
         ...(e.shiny ? { shiny: true } : {}), ...(e.stopEvo ? { stopEvo: true } : {}),      // stopEvo: the player stopped its evolution
-        ivs: normIvs(e.ivs, ivSeed(Object.assign({}, e, { uid }))) };
+        ivs: normIvs(e.ivs, ivSeed(Object.assign({}, e, { uid }))), nature: natureOf(Object.assign({}, e, { uid })),
+        ...(natureById(e.mint) ? { mint: e.mint } : {}) };
     });
     out.partner = out.box.some(e => e.uid === raw.partner) ? raw.partner : (out.box[0] ? out.box[0].uid : '');
     out.avatar = out.box.some(e => e.species === raw.avatar) ? raw.avatar : '';
@@ -310,7 +330,7 @@
     const pb = raw.pendingBattle;
     out.pendingBattle = pb && typeof pb === 'object' && Array.isArray(pb.foes) && pb.foes.length && pb.foes.every(f => f && known(f.species))
       ? { kind: pb.kind === 'trainer' ? 'trainer' : 'wild', area: String(pb.area || ''), at: Number(pb.at) || Date.now(),
-          foes: pb.foes.map(f => ({ species: f.species, level: num(f.level, 1, 100, 5, true), ...(f.ivs ? { ivs: normIvs(f.ivs, f.species) } : {}), ...(f.shiny ? { shiny: true } : {}), ...(f.elite ? { elite: true } : {}) })),
+          foes: pb.foes.map(f => ({ species: f.species, level: num(f.level, 1, 100, 5, true), ...(f.ivs ? { ivs: normIvs(f.ivs, f.species) } : {}), ...(natureById(f.nature) ? { nature: f.nature } : {}), ...(f.shiny ? { shiny: true } : {}), ...(f.elite ? { elite: true } : {}) })),
           step: String(pb.step || ''), trainer: String(pb.trainer || '') }
       : null;
     out.kitGiven = !!raw.kitGiven;
@@ -326,6 +346,9 @@
     const rdy = raw.daily && typeof raw.daily === 'object' ? raw.daily : {};
     out.expShare = !!raw.expShare; out.expShareOn = raw.expShareOn !== false;
     out.tradesDone = Object.fromEntries(Object.entries(raw.tradesDone && typeof raw.tradesDone === 'object' ? raw.tradesDone : {}).filter(([k, v]) => typeof v === 'string').slice(-300).map(([k, v]) => [String(k).slice(0, 40), v.slice(0, 12)]));
+    // daily login calendar: days logged in this round (1–cycle), the last day counted, rounds finished
+    const rl = raw.login && typeof raw.login === 'object' ? raw.login : {};
+    out.login = { days: num(rl.days, 0, 366, 0, true), last: String(rl.last || '').slice(0, 10), rounds: num(rl.rounds, 0, 1e6, 0, true), seen: String(rl.seen || '').slice(0, 10) };
     out.daily = { day: String(rdy.day || '').slice(0, 10), ids: (Array.isArray(rdy.ids) ? rdy.ids : []).filter(id => d.quests.some(q => q.id === id)) };
     out.lastTown = d.locations.some(l => l.id === raw.lastTown) ? raw.lastTown : '';
     out.named = !!raw.named;
@@ -379,7 +402,7 @@
   PP.slug = slug;
   PP.store = {
     KEYS, LAYOUT, clone, options, expForLevel, levelForExp, coerce, defaults, defaultRow, normalizeData, normalizeSave, newSave, expNeed,
-    IV_KEYS, IV_MAX, randomIvs, normIvs, ivSeed, statFor,
+    IV_KEYS, IV_MAX, randomIvs, normIvs, ivSeed, statFor, NATURES, natureById, randomNature, natureOf, statNature, natureMult,
     loadData() { const d = normalizeData(read(KEYS.data), true); logLimit = d.settings.logLimit; return d; },
     writeData(d) { const n = normalizeData(d); logLimit = n.settings.logLimit; write(KEYS.data, n); return n; },
     /** the player's save. If it can't be read (damaged), the backup copy is used instead of starting over */

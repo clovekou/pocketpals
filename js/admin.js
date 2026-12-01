@@ -411,6 +411,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   // Works on a copy (boxDraft) until "Save"; every click marks the section changed.
   let boxDraft = null, boxSel = '';
   const speciesOf = id => data.pokemon.find(p => p.id === id) || {};
+  const STAT_SHORT = { atk: 'Atk', def: 'Def', spa: 'SpA', spd: 'SpD', spe: 'Spe' };
   const portraitOf = id => { const p = speciesOf(id); try { return p.folder && PP.Sprite && PP.Sprite.portrait(p.folder) || ''; } catch (e) { return ''; } };
   const monImg = (id, shiny) => { const p = speciesOf(id); let h = ''; try { h = p.folder ? PP.Sprite.portraitImg(p.folder, shiny, '', 'loading="lazy"') : ''; } catch (e) {} return h || I('pokeball'); };
   function avatarImg(sv) { const e = sv.box.find(b => b.uid === sv.partner); const id = sv.avatar || (e && e.species); return id ? monImg(id) : I('user'); }
@@ -445,6 +446,8 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
           <div class="f wide"><span class="fl">IVs <small class="muted">(0–31 each · total ${S.IV_KEYS.reduce((t, k) => t + S.normIvs(sel.ivs, S.ivSeed(sel))[k], 0)}/186)</small></span>
             <div class="iv-edit">${S.IV_KEYS.map(k => `<label><span>${({ hp: 'HP', atk: 'Atk', def: 'Def', spa: 'Sp. Atk', spd: 'Sp. Def', spe: 'Speed' })[k]}</span><input class="inp tnum" type="number" min="0" max="31" data-mf="iv:${k}" value="${S.normIvs(sel.ivs, S.ivSeed(sel))[k]}"></label>`).join('')}</div>
             <div class="iv-quick">${btn('All 31', 'mon-iv', { cls: 'btn-sm', attrs: 'data-iv="max"' })}${btn('Random', 'mon-iv', { cls: 'btn-sm', attrs: 'data-iv="random"' })}</div></div>
+          <div class="f"><label class="fl" for="mNature">Nature</label><select class="inp" id="mNature" data-mf="nature">${S.NATURES.map(n => `<option value="${n.id}"${n.id === S.natureOf(sel) ? ' selected' : ''}>${n.name}${n.up ? ` (+${STAT_SHORT[n.up]} −${STAT_SHORT[n.down]})` : ''}</option>`).join('')}</select></div>
+          <div class="f"><label class="fl" for="mMint">Mint (stats grow like)</label><select class="inp" id="mMint" data-mf="mint"><option value="">No Mint</option>${S.NATURES.map(n => `<option value="${n.id}"${n.id === sel.mint ? ' selected' : ''}>${n.name} Mint${n.up ? ` (+${STAT_SHORT[n.up]} −${STAT_SHORT[n.down]})` : ''}</option>`).join('')}</select></div>
           <div class="f"><div class="f-row"><label class="fl" for="mShiny">Shiny</label><label class="switch"><input type="checkbox" id="mShiny" data-mf="shiny" ${sel.shiny ? 'checked' : ''}><span></span></label></div></div>
         </div>
         <div class="look-sec">${looksHTML(p.folder, !!sel.shiny)}</div>
@@ -527,6 +530,8 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const sel = boxDraft && boxDraft.box.find(x => x.uid === boxSel); if (!sel) return;
     const k = t.dataset.mf;
     if (k === 'shiny') { if (t.checked) sel.shiny = true; else delete sel.shiny; }
+    else if (k === 'nature') { sel.nature = t.value; if (sel.mint === sel.nature) delete sel.mint; }
+    else if (k === 'mint') { if (t.value && t.value !== S.natureOf(sel)) sel.mint = t.value; else delete sel.mint; }
     else if (k === 'level') { sel.level = Math.max(1, Math.min(100, Math.round(Number(t.value) || 1))); sel.exp = S.expForLevel(speciesOf(sel.species).growth, sel.level); sel.hp = null; }
     else if (k === 'species') { sel.species = t.value; sel.exp = S.expForLevel(speciesOf(sel.species).growth, sel.level); sel.hp = null; delete sel.stopEvo; }
     else if (k === 'nickname') sel.nickname = t.value.trim().slice(0, 16);
