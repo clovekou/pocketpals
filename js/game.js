@@ -541,25 +541,29 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   }
 
   // ---------------- Pokémon Center ----------------
-  // Explore → Wild battles / Dungeons: a card at the top when a team Pokémon is low or fainted. It heals the whole
-  // team, then waits (Game settings → Battles) before it can heal again.
+  // Explore (every tab): a card at the top that is always there. It heals the whole team whenever anyone is below
+  // full HP, then waits (Game settings → Battles) before it can heal again.
   const centerWait = () => (data.settings.centerCooldownMin ? Math.max(0, (save.cooldowns.__center || 0) - Date.now()) : 0);   // no wait when it's off
   const hurtTeam = () => teamEntries().filter(e => hpOf(e) <= 0 || hpOf(e) / maxHp(e) * 100 < data.settings.centerLowPct);
+  const scratchedTeam = () => teamEntries().filter(e => hpOf(e) < maxHp(e));
   function centerHTML() {
-    const s = data.settings, hurt = hurtTeam();
-    if (!s.centerOn || !hurt.length) return '';
+    const hurt = hurtTeam(), scratched = scratchedTeam();
     const fainted = hurt.filter(e => hpOf(e) <= 0).length, wait = centerWait();
     const names = hurt.map(e => esc(labelOf(e))), list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
-    const what = hurt.length === 1 ? `${list} ${fainted ? 'has fainted' : 'is low on HP'}` : `${list} need care${fainted ? ` (${fainted} fainted)` : ''}`;
+    const what = !scratched.length ? 'Your team is in full health'
+      : !hurt.length ? 'Top up your team’s HP any time'
+      : hurt.length === 1 ? `${list} ${fainted ? 'has fainted' : 'is low on HP'}` : `${list} need care${fainted ? ` (${fainted} fainted)` : ''}`;
     const mins = Math.ceil(wait / 60000);
+    const action = wait ? `<span class="center-wait tnum">Next heal in ${mins} min</span>`
+      : `<button class="btn btn-primary btn-sm" data-do="center-heal"${scratched.length ? '' : ' disabled'}>Heal team</button>`;
     return `<div class="center-card"><span class="center-ic">${I('heart')}</span>
       <div class="center-main"><b>Pokémon Center</b><small>${what}${canBattle() ? '' : ' · heal them before you battle'}</small></div>
-      ${wait ? `<span class="center-wait tnum">Next heal in ${mins} min</span>` : `<button class="btn btn-primary btn-sm" data-do="center-heal">Heal team</button>`}</div>`;
+      ${action}</div>`;
   }
   function centerHeal() {
     const s = data.settings, wait = centerWait();
-    if (!s.centerOn) return;
     if (wait) return toast(`The Pokémon Center can heal again in ${Math.ceil(wait / 60000)} min`);
+    if (!scratchedTeam().length) return toast('Your team is already in full health');
     healTeam('at the Pokémon Center'); bump('heal');
     if (s.centerCooldownMin) save.cooldowns.__center = Date.now() + s.centerCooldownMin * 60000;
     commit(); PP.Audio.sfx('heal'); toast('Your team is fully healed!');
@@ -2122,7 +2126,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       const TABS = [s.storyMode && ['story', 'flag', 'Story'], ['wild', 'paw', 'Wild battles'], dunOn && ['dungeons', 'compass', 'Dungeons'], ['events', 'sparkle', 'Events']].filter(Boolean);
       const tabs = TABS.length < 2 ? '' : `<div class="seg">${TABS.map(([id, ic, label]) => `<button class="seg-btn${exploreTab === id ? ' on' : ''}" data-do="explore-tab" data-id="${id}">${I(ic)}${label}</button>`).join('')}</div>`;
       if (exploreTab === 'dungeons') { const dv = dunView && dunOf(dunView); return { title: s.tabExplore, body: tabs + centerHTML() + (dv && dv.enabled ? dungeonDetailHTML(dv) : dungeonsHTML()) }; }
-      if (exploreTab === 'story') return { title: s.tabExplore, body: tabs + storyHTML() };
+      if (exploreTab === 'story') return { title: s.tabExplore, body: tabs + centerHTML() + storyHTML() };
       if (exploreTab === 'events') return { title: s.tabExplore, body: tabs + centerHTML() + eventsHTML() };
       // story mode off: the Gen 1 wild battle areas, plus any older area the player has already played (still replayable).
       // Story mode on: every wild area, regions in their admin order. Villages and towns aren't battle spots.

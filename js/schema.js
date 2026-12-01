@@ -307,8 +307,7 @@ PP.SCHEMA = {
     ] },
     { id: 'battle', label: 'Battles', icon: 'bolt', desc: 'Wild battles, catching, EXP and healing. Moves are under Content → Moves; each Pokémon’s moves are in its “Moves learned”.', fields: [
       { key: 'pvpTurnSeconds', label: 'Friend battles: time to choose', type: 'int', min: 10, max: 120, def: 30, suffix: 'sec', help: 'When it runs out, a random move is chosen.' },
-      { key: 'centerOn', label: 'Pokémon Center in Explore', type: 'bool', def: true, help: 'A card at the top of Wild battles and Dungeons when a team Pokémon is low on HP or fainted. It heals the whole team.' },
-      { key: 'centerLowPct', label: 'Pokémon Center: shows when HP is below', type: 'int', min: 1, max: 100, def: 30, suffix: '%' },
+      { key: 'centerLowPct', label: 'Pokémon Center: calls HP low below', type: 'int', min: 1, max: 100, def: 30, suffix: '%' },
       { key: 'centerCooldownMin', label: 'Pokémon Center: wait between heals', type: 'int', min: 0, max: 1440, def: 0, suffix: 'min', help: '0 = heal any time.' },
       { key: 'teamMax', label: 'Team size', type: 'int', min: 1, max: 6, def: 6, help: 'How many Pokémon can battle with you.' },
       { key: 'trainerExpWin', label: 'Trainer EXP for winning a battle', type: 'number', min: 0, max: 100, step: 0.5, def: 3, suffix: '× foe level', help: 'Beating a wild Pokémon or a trainer. A Lv 10 foe at 3 gives 30 trainer EXP.' },
