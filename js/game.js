@@ -2201,7 +2201,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
             ${it.effectNeed !== 'none' ? `<button class="btn btn-primary btn-sm" data-do="use" data-id="${esc(it.id)}">Use</button>` : ''}
             ${evoItemIds().has(it.id) || it.id === 'rare-candy' || isMint(it) ? `<button class="btn btn-primary btn-sm" data-do="bag-on" data-id="${esc(it.id)}" data-mode="use">Use on…</button>` : ''}
             ${holdable(it) ? `<button class="btn btn-sm" data-do="bag-on" data-id="${esc(it.id)}" data-mode="give">Give</button>` : ''}
-            ${it.sell > 0 ? `<button class="btn btn-sm" data-do="sell" data-id="${esc(it.id)}">Sell ${fmt(it.sell)}</button>` : ''}
+            ${it.sell > 0 ? `<button class="btn btn-sm btn-sell" data-do="sell" data-id="${esc(it.id)}" aria-label="Sell ${esc(it.name)} for ${fmt(it.sell)} ${esc(coinName())}">Sell${priceTag(it.sell, 'coins')}</button>` : ''}
           </div></div>${bagPick && bagPick.id === it.id ? bagPickHTML(it) : ''}`).join('') : empty('bag', 'Your bag is empty', 'Buy things in the shop or find them while exploring.', data.settings.shopOpen ? { label: `Visit the ${data.settings.tabShop}`, kind: 'shop' } : null)) };
     },
     shop() {
@@ -2412,8 +2412,8 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       const title = data.settings.tabParty;
       if (!SO.on) return { title, body: empty('users', 'Friends need Google sign-in', 'When the game is online, sign in with Google to add friends, chat, trade and battle together.') };
       if (!save.named || !petSpecies()) return { title, body: empty('users', 'Finish the welcome first', 'Choose your name and your first Pokémon, then come back to add friends.') };
-      if (friendView && SO.friend(friendView)) return { title, body: friendPageHTML(SO.friend(friendView)) };
-      friendView = null;
+      if (friendView && SO.friend(friendView)) return { title, body: chatOpen ? chatScreenHTML(SO.friend(friendView)) : friendPageHTML(SO.friend(friendView)) };
+      friendView = null; chatOpen = false;
       return { title, body: friendsListHTML() };
     },
     profile() {
@@ -2515,7 +2515,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   };
   // ---------------- friends (online only; data in js/online/social.js) ----------------
   const SO = PP.Social || { on: false };
-  let friendView = null, friendQuery = '', friendResults = null, friendSuggest = null, suggestBusy = false, chatPair = null, chatUnsub = null, chatMsgs = [], tradePicking = false, tradeSel = null;
+  let friendView = null, friendQuery = '', friendResults = null, friendSuggest = null, suggestBusy = false, chatPair = null, chatUnsub = null, chatMsgs = [], chatOpen = false, tradePicking = false, tradeSel = null;
   const handled = new Set();              // trades and battles this tab already acted on
   let pvpOn = null;
   const portraitOf = sp => { const p = speciesOf(sp); return p ? PP.Sprite.portrait(p.folder) : null; };
@@ -2651,7 +2651,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
 
   function friendPageHTML(f) {
     const p = SO.state.profiles[f.uid] || {}, online = SO.isOnline(f.uid);
-    if (chatPair !== f.id) openChat(f.id);
+    if (chatPair) closeChat();
     const myInvite = invitesOut().find(b => b.b === f.uid), theirInvite = invitesIn().find(b => b.a === f.uid);
     const battle = theirInvite ? `<div class="f-box"><p><b>${esc(f.name)}</b> challenges you to a live battle!</p>
         <div class="f-actions"><button class="btn" data-do="b-decline" data-id="${esc(theirInvite.id)}">Not now</button><button class="btn btn-primary" data-do="b-accept" data-id="${esc(theirInvite.id)}">${I('swords')}Battle</button></div></div>`
@@ -2661,16 +2661,25 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const trade = tradeHTML(f, inOffer, outOffer);
     return `<button class="f-back" data-do="friend" data-id="">${I('chevron')}Friends</button>
       <div class="f-head">${avatarImg(p.avatar)}<div><b>${esc(f.name)}</b><span>${dot(f.uid)}${esc(statusText(f.uid))}${p.level ? ` · Trainer Lv ${p.level}` : ''}</span>
-        <small>${p.caught ? `${p.caught} Pokémon caught` : ''}${p.badges ? ` · ${p.badges} badge${p.badges === 1 ? '' : 's'}` : ''}</small></div></div>
+        <small>${p.caught ? `${p.caught} Pokémon caught` : ''}${p.badges ? ` · ${p.badges} badge${p.badges === 1 ? '' : 's'}` : ''}</small></div>
+        <button class="f-chat-btn" data-do="f-chat" aria-label="Chat with ${esc(f.name)}" title="Chat">${I('chat')}${SO.unread(f) ? '<i class="f-chat-dot" aria-hidden="true"></i>' : ''}</button></div>
       <div class="sec-label">Visit</div>
       <button class="btn btn-primary f-big" data-do="f-visit" data-id="${esc(f.uid)}">${I('home')}Visit ${esc(f.name)}’s home</button>
       <p class="muted" style="margin:6px 0 0;text-align:left">${esc(labelOf(partnerEntry()))} will drop by to chat with ${esc(f.name)}’s Pokémon${save.visits && save.visits[f.uid] === dayKey() ? '.' : ' and make your bond stronger.'}</p>
       <div class="sec-label">Battle</div>${battle}
       <div class="sec-label">Trade</div>${trade}
-      <div class="sec-label">Chat</div>
-      <div class="chat-log" id="chatLog">${chatHTML()}</div>
-      <form class="field" data-form="chat"><input id="chatInput" placeholder="Message ${esc(f.name)}" maxlength="300" autocomplete="off"><button class="btn btn-primary" type="submit">Send</button></form>
       <button class="f-remove" data-do="f-remove" data-id="${esc(f.uid)}">Remove friend</button>`;
+  }
+  /** the chat screen: a top bar with the friend, the messages filling the screen, and a typing bar at the bottom */
+  function chatScreenHTML(f) {
+    const p = SO.state.profiles[f.uid] || {};
+    if (chatPair !== f.id) openChat(f.id);
+    return `<div class="chat-screen">
+      <div class="chat-top"><button class="chat-back" data-do="f-chat-close" aria-label="Back to ${esc(f.name)}">${I('chevron')}</button>
+        ${avatarImg(p.avatar)}<div class="chat-who"><b>${esc(f.name)}</b><span>${dot(f.uid)}${esc(statusText(f.uid))}</span></div></div>
+      <div class="chat-log" id="chatLog" aria-live="polite">${chatHTML()}</div>
+      <form class="chat-bar" data-form="chat"><input id="chatInput" placeholder="Message ${esc(f.name)}…" maxlength="300" autocomplete="off" enterkeyhint="send">
+        <button class="chat-send" type="submit" aria-label="Send">${I('send')}</button></form></div>`;
   }
   function chatHTML() {
     if (!chatMsgs.length) return '<p class="muted">No messages yet. Say hi!</p>';
@@ -3738,24 +3747,49 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   const IV_LABEL = { hp: 'HP', atk: 'Attack', def: 'Defense', spa: 'Sp. Atk', spd: 'Sp. Def', spe: 'Speed' };
   const ivJudge = v => v >= 31 ? 'Best' : v >= 29 ? 'Fantastic' : v >= 26 ? 'Very good' : v >= 16 ? 'Pretty good' : v >= 1 ? 'Decent' : 'No good';
   const ivOverall = t => t >= 151 ? 'Outstanding potential' : t >= 121 ? 'Relatively superior potential' : t >= 91 ? 'Above-average potential' : 'Decent potential';
+  // each IV is one line with a slider: drag it right to choose how many points to add, then tap the price to buy.
+  // It stops at the most the player can afford with their gems (the striped part of the track can't be reached yet).
   function ivPanel(e) {
     const iv = ivsOf(e), cost = data.settings.ivGemCost, total = S.IV_KEYS.reduce((a, k) => a + iv[k], 0);
+    const afford = cost > 0 ? Math.floor(save.gems / cost) : S.IV_MAX;
+    const pct = v => (v / S.IV_MAX * 100).toFixed(2) + '%';
     return `<div class="bd-ivs"><div class="iv-head"><b>IVs</b><span>${ivOverall(total)} · ${total}/${S.IV_MAX * 6}</span></div>
-      ${S.IV_KEYS.map(k => `<div class="iv-row"><span>${natLab(IV_LABEL[k], k, e)}</span><b class="tnum">${iv[k]}</b><span class="st-bar"><i style="width:${iv[k] / S.IV_MAX * 100}%;background:${iv[k] >= S.IV_MAX ? 'var(--gold)' : 'var(--accent)'}"></i></span><small>${ivJudge(iv[k])}</small>
-        ${iv[k] >= S.IV_MAX ? '<span class="iv-max">MAX</span>' : `<button class="btn btn-sm iv-up" data-do="iv-up" data-id="${esc(e.uid)}" data-stat="${k}" ${save.gems < cost ? 'disabled' : ''} title="Raise ${IV_LABEL[k]} by 1 for ${cost} ${esc(gemName())}">+1 · ${cost}${I('gem')}</button>`}</div>`).join('')}
-      <small class="muted">Each IV goes from 0 to ${S.IV_MAX}. Raise one by 1 for ${cost} ${esc(gemName())} (you have ${fmt(save.gems)}).</small></div>`;
+      ${S.IV_KEYS.map(k => { const v = iv[k], cap = Math.min(S.IV_MAX, v + afford);
+        return `<div class="iv-line" data-iv-row="${k}" title="${esc(IV_LABEL[k])}: ${ivJudge(v)}">
+          <span class="iv-name">${natLab(IV_LABEL[k], k, e)}</span>
+          <b class="iv-val tnum">${v}<span class="iv-new" hidden>→<em></em></span></b>
+          ${v >= S.IV_MAX ? `<span class="iv-full"><i></i></span><span class="iv-max">MAX</span>`
+          : `<input type="range" class="iv-slide" min="0" max="${S.IV_MAX}" step="1" value="${v}" data-iv-slide data-base="${v}" data-cap="${cap}" data-cost="${cost}"
+              style="--base:${pct(v)};--cap:${pct(cap)};--v:${pct(v)}" aria-label="Raise ${IV_LABEL[k]}" aria-valuetext="${v}" ${cap <= v ? 'disabled' : ''}>
+            <button class="iv-buy" data-do="iv-up" data-id="${esc(e.uid)}" data-stat="${k}" data-n="0" disabled aria-label="Raise ${IV_LABEL[k]}">+0</button>`}
+        </div>`; }).join('')}
+      <small class="iv-foot">0–${S.IV_MAX} · +1 = ${priceTag(cost, 'gems')} · you have ${priceTag(save.gems, 'gems')}</small></div>`;
   }
-  function raiseIv(uid, k) {
+  /** a slider moved: keep it between the current IV and what the player can afford, and show the new value and price */
+  function ivSlide(el) {
+    const base = +el.dataset.base, cap = +el.dataset.cap, cost = +el.dataset.cost;
+    let v = Math.max(base, Math.min(cap, +el.value));
+    if (+el.value !== v) el.value = v;
+    const n = v - base, row = el.closest('[data-iv-row]');
+    el.style.setProperty('--v', (v / S.IV_MAX * 100).toFixed(2) + '%'); el.setAttribute('aria-valuetext', String(v));
+    const nw = row.querySelector('.iv-new'); nw.hidden = !n; nw.querySelector('em').textContent = v;
+    row.title = `${IV_LABEL[row.dataset.ivRow]}: ${ivJudge(v)}`;
+    const b = row.querySelector('.iv-buy'); b.dataset.n = n; b.disabled = !n;
+    b.innerHTML = n ? `+${n}${priceTag(n * cost, 'gems')}` : '+0';
+  }
+  function raiseIv(uid, k, n = 1) {
     const e = save.box.find(x => x.uid === uid), cost = data.settings.ivGemCost;
     if (!e || !S.IV_KEYS.includes(k)) return;
     const iv = ivsOf(e);
+    n = Math.max(1, Math.min(Math.floor(n) || 1, S.IV_MAX - iv[k]));
     if (iv[k] >= S.IV_MAX) return;
-    if (save.gems < cost) return toast(`You need ${cost} ${gemName()} to raise an IV.`);
+    if (save.gems < cost * n) return toast(`You need ${cost * n} ${gemName()} for that.`);
     const oldMax = maxHp(e);
-    save.gems -= cost; iv[k]++; e.ivs = iv;
+    save.gems -= cost * n; iv[k] += n; e.ivs = iv;
     if (k === 'hp' && e.hp != null) e.hp = Math.min(maxHp(e), e.hp + maxHp(e) - oldMax);   // the extra HP comes filled
-    S.log('pokemon', `Raised ${labelOf(e)}’s ${IV_LABEL[k]} IV to ${iv[k]} (−${cost} ${gemName()})`);
-    commit(); PP.Audio.sfx('coin');
+    S.log('pokemon', `Raised ${labelOf(e)}’s ${IV_LABEL[k]} IV to ${iv[k]} (−${cost * n} ${gemName()})`);
+    toast(`${IV_LABEL[k]} IV raised to ${iv[k]}!`);
+    commit(); PP.Audio.sfx('levelup');
   }
 
   /** the badges of a chapter's region (each region has its own badge case) */
@@ -3852,6 +3886,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const a = document.activeElement;
     if (a && (a.id === 'nameInput' || a.id === 'petNameInput' || a.id === 'nickInput' || a.id === 'resetName')) return;   // don't wipe what's being typed
     if (sheetKind === 'party' && a && (a.id === 'chatInput' || a.id === 'friendSearch')) return;
+    if (a && a.dataset && 'ivSlide' in a.dataset && +a.value !== +a.dataset.base) return;            // an IV slider being dragged
     if (sheetKind === 'shop' && a && a.id === 'shopSearch' && $('shopGrid')) { refreshShop(); return; }
     if ((sheetKind === 'welcome' || sheetKind === 'v2') && a && a.id === 'giftSearch') return;           // don't wipe the search being typed
     const v = SHEETS[sheetKind](), g = groupOf(sheetKind);
@@ -3861,8 +3896,13 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     }
     if (body._html === v.body && $('sheetTitle').textContent === v.title) return;   // nothing changed: leave the page alone
     $('sheetTitle').textContent = v.title;
+    const draft = $('chatInput') ? $('chatInput').value : '', oldLog = $('chatLog');
+    const logAtEnd = !oldLog || oldLog.scrollHeight - oldLog.scrollTop - oldLog.clientHeight < 40;
     body.innerHTML = v.body; body._html = v.body;
     body.scrollTop = scroll;
+    // the chat screen: keep a half-typed message, and stay at the newest message unless the player scrolled up to read
+    const ci = $('chatInput'); if (ci && draft) ci.value = draft;
+    const log = $('chatLog'); if (log) log.scrollTop = logAtEnd ? log.scrollHeight : oldLog.scrollTop;
   }
 
   /** update the shop's tabs and grid without rebuilding the search box */
@@ -3953,7 +3993,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'gift-claim': claimWelcome(); break;
       case 'gift-open': openGift(id === 'v2' ? 'v2' : 'welcome'); break;
       case 'gift-type': giftType = id; document.querySelectorAll('.wg-type').forEach(x => x.classList.toggle('on', x.dataset.id === id)); filterGift(); break;
-      case 'iv-up': raiseIv(id, b.dataset.stat); boxDetail = id; renderSheet(); break;
+      case 'iv-up': raiseIv(id, b.dataset.stat, +b.dataset.n || 1); boxDetail = id; renderSheet(); break;
       case 'moves-edit': { const e = save.box.find(x => x.uid === id); if (e) { moveEdit = { uid: id, sel: PP.Battle.build(data, Object.assign({}, e)).moves.map(x => x.id) }; boxDetail = id; renderSheet(); } break; }
       case 'move-toggle': toggleMove(id, b.dataset.move); boxDetail = id; renderSheet(); break;
       case 'moves-save': saveMoves(id); boxDetail = id; renderSheet(); break;
@@ -3973,7 +4013,9 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'dun-home': if (dun && !dun.over) dunEnd('home'); break;
       case 'dun-leave': if (dun && !dun.over && !dun.fight && confirm('Head home now? You keep everything you found.')) dunEnd('home'); break;
       case 'dun-close': dunClose(); break;
-      case 'friend': friendView = id || null; tradePicking = false; tradeSel = null; if (!friendView) closeChat(); renderSheet(); $('sheetBody').scrollTop = 0; break;
+      case 'f-chat': chatOpen = true; renderSheet(); { const log = $('chatLog'); if (log) log.scrollTop = log.scrollHeight; } break;
+      case 'f-chat-close': chatOpen = false; closeChat(); renderSheet(); $('sheetBody').scrollTop = 0; break;
+      case 'friend': chatOpen = false; friendView = id || null; tradePicking = false; tradeSel = null; if (!friendView) closeChat(); renderSheet(); $('sheetBody').scrollTop = 0; break;
       case 'f-suggest': friendSuggest = null; renderSheet(); loadSuggestions(); break;
       case 'f-add': SO.sendRequest(id, b.dataset.name).then(() => toast('Friend request sent'), () => toast('Couldn’t send the request. Try again.')); break;
       case 'r-accept': { const r = SO.state.reqIn.find(x => x.id === id); if (r) SO.accept(r).then(() => toast(`You and ${r.fromName} are now friends!`), () => toast('Couldn’t accept. Try again.')); break; }
@@ -4012,6 +4054,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (e.target.dataset && e.target.dataset.vol === 'sfx' && +e.target.value > 0) PP.Audio.move('normal');
   });
   document.addEventListener('input', e => {
+    if (e.target.dataset && 'ivSlide' in e.target.dataset) { ivSlide(e.target); return; }
     const vk = e.target.dataset && e.target.dataset.vol;
     if (vk) {                                   // volume sliders in the settings: change as the player drags
       const was = PP.Audio.level(vk), v = +e.target.value;

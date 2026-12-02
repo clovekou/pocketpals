@@ -26,6 +26,7 @@
   --ds-inner: color-mix(in srgb, var(--pk-red) 35%, #fff);              /* the soft inner line of a text box, in the theme colour */
   --ds-drop: color-mix(in srgb, var(--ds-line) 28%, transparent);        /* hard pixel drop shadow */
   --ds-bevel: #ddd3bf;                                                   /* the darker bottom edge of a white button */
+  --ds-hi: rgba(255, 255, 255, .7);                                      /* the light top edge of a white button */
   --ds-stripe: repeating-linear-gradient(0deg, transparent 0 3px, rgba(0, 0, 0, .08) 3px 6px);
   --ds-dots: radial-gradient(color-mix(in srgb, var(--text) 7%, transparent) 1px, transparent 1.5px);
   /* ---- the outline (3 px), drawn as a ring that follows the rounded corner ---- */
@@ -38,13 +39,13 @@
   --page: #121014; --bg: #19161b; --surface: #2a252c; --surface-2: #221e24; --border: #3a333d; --border-strong: #4d4450;
   --text: #f3eee6; --text-2: #bdb3a7; --text-3: #8b8178;
   --accent: var(--pk-red-light); --accent-ink: #ffffff; --accent-soft: color-mix(in srgb, var(--pk-red) 28%, #19161b); --track: #3a333d;
-  --ds-line: #050405; --ds-inner: color-mix(in srgb, var(--pk-red) 55%, #000); --ds-drop: rgba(0, 0, 0, .55); --ds-bevel: #1a171b;
+  --ds-line: #050405; --ds-inner: color-mix(in srgb, var(--pk-red) 55%, #000); --ds-drop: rgba(0, 0, 0, .55); --ds-bevel: #1a171b; --ds-hi: rgba(255, 255, 255, .06);
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --page: #121014; --bg: #19161b; --surface: #2a252c; --surface-2: #221e24; --border: #3a333d; --border-strong: #4d4450;
   --text: #f3eee6; --text-2: #bdb3a7; --text-3: #8b8178;
   --accent: var(--pk-red-light); --accent-ink: #ffffff; --accent-soft: color-mix(in srgb, var(--pk-red) 28%, #19161b); --track: #3a333d;
-  --ds-line: #050405; --ds-inner: color-mix(in srgb, var(--pk-red) 55%, #000); --ds-drop: rgba(0, 0, 0, .55); --ds-bevel: #1a171b;
+  --ds-line: #050405; --ds-inner: color-mix(in srgb, var(--pk-red) 55%, #000); --ds-drop: rgba(0, 0, 0, .55); --ds-bevel: #1a171b; --ds-hi: rgba(255, 255, 255, .06);
 } }
 
 /* ---------------- theme colours (Settings → Theme colour) ----------------
@@ -109,7 +110,7 @@ h1, h2, h3, .sheet-head h2, .gate-title, .dlg-who, .row-title, .battle .hud-name
 
 /* ---------------- buttons: a pixel bevel (light top edge, dark bottom edge) that presses down ---------------- */
 .btn { border: 0; background: var(--surface); color: var(--text);
-  box-shadow: inset 0 var(--px) 0 rgba(255, 255, 255, .7), inset 0 calc(var(--px) * -1) 0 var(--ds-bevel), var(--frame), var(--drop);
+  box-shadow: inset 0 var(--px) 0 var(--ds-hi), inset 0 calc(var(--px) * -1) 0 var(--ds-bevel), var(--frame), var(--drop);
   transition: transform var(--dur-fast) steps(2), filter var(--dur); }
 .btn:hover:not(:disabled) { filter: brightness(1.04); }
 .btn:active:not(:disabled) { transform: translateY(var(--px)); box-shadow: inset 0 calc(var(--px) * -1) 0 var(--ds-bevel), var(--frame); }
@@ -117,6 +118,58 @@ h1, h2, h3, .sheet-head h2, .gate-title, .dlg-who, .row-title, .battle .hud-name
   box-shadow: inset 0 var(--px) 0 var(--pk-red-light), inset 0 calc(var(--px) * -1) 0 var(--pk-red-dark), var(--frame), var(--drop); }
 .btn-primary:active:not(:disabled) { box-shadow: inset 0 calc(var(--px) * -1) 0 var(--pk-red-dark), var(--frame); }
 .btn-danger { color: var(--pk-red); }
+
+/* prices in buttons: the plain bold font, so numbers read clearly (in the pixel font 8 looked like S) */
+.btn .price { font-family: var(--font); font-weight: 800; font-size: 15px; letter-spacing: 0; gap: 4px; text-shadow: none; }
+.btn .price .ic { width: 16px; height: 16px; stroke-width: 2.4; }
+/* Sell: a gold button with dark writing and a coin, since selling gives you coins */
+.btn-sell { gap: 8px; padding: 0 14px; background: var(--pk-yellow); color: var(--ds-line);
+  box-shadow: inset 0 var(--px) 0 #ffe27a, inset 0 calc(var(--px) * -1) 0 var(--pk-yellow-dark), var(--frame), var(--drop); }
+.btn-sell .price .ic { color: #8a6400; }
+.btn-sell:active:not(:disabled) { box-shadow: inset 0 calc(var(--px) * -1) 0 var(--pk-yellow-dark), var(--frame); }
+/* Buy in the shop: the price big and clear; the coin turns white on the coloured button */
+.shop-buy { height: 40px; }
+.shop-buy .price { font-size: 15.5px; }
+.shop-buy.btn-primary .price { text-shadow: 1px 1px 0 var(--pk-red-dark); }
+.shop-buy:disabled { opacity: .7; filter: grayscale(.4); }
+.shop-buy:disabled .price { color: var(--text-2); }
+
+/* ---------------- IVs: one compact line per stat: name · value · slider · buy ---------------- */
+.bd-ivs { display: flex; flex-direction: column; gap: 2px; }
+.iv-line { display: grid; grid-template-columns: 62px 50px minmax(0, 1fr) 76px; align-items: center; gap: 8px; min-height: 34px; }
+.iv-name { font-size: 13px; color: var(--text-2); white-space: nowrap; }
+.iv-val { font-size: 14px; font-weight: 800; white-space: nowrap; }
+.iv-new { font-weight: 800; color: var(--pk-red); margin-left: 2px; }
+.iv-new em { font-style: normal; }
+.iv-full { height: 8px; border-radius: 4px; background: var(--gold); }
+.iv-max { font: 700 12px var(--font-ds); color: var(--gold); letter-spacing: .08em; text-align: center; }
+.iv-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-top: 6px; font-size: 12px; color: var(--text-3); }
+.iv-foot .price { font-size: 12px; font-weight: 700; color: var(--text-2); }
+.iv-foot .price .ic { width: 12px; height: 12px; }
+
+/* the slider's track: what it has (theme colour) · what you're adding (yellow) · what you could still afford (light) ·
+   what your gems can't reach yet (striped) */
+.iv-slide { width: 100%; min-width: 0; height: 26px; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; touch-action: pan-y; }
+.iv-slide:disabled { cursor: not-allowed; opacity: .6; }
+.iv-slide::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ds-line) 60%, transparent);
+  background: linear-gradient(90deg, var(--pk-red) 0 var(--base), var(--pk-yellow) var(--base) var(--v), color-mix(in srgb, var(--pk-yellow) 22%, var(--surface-2)) var(--v) var(--cap), transparent var(--cap)),
+    repeating-linear-gradient(135deg, var(--surface-2) 0 4px, color-mix(in srgb, var(--text) 14%, transparent) 4px 7px); }
+.iv-slide::-moz-range-track { height: 8px; border-radius: 4px; box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ds-line) 60%, transparent);
+  background: linear-gradient(90deg, var(--pk-red) 0 var(--base), var(--pk-yellow) var(--base) var(--v), color-mix(in srgb, var(--pk-yellow) 22%, var(--surface-2)) var(--v) var(--cap), transparent var(--cap)),
+    repeating-linear-gradient(135deg, var(--surface-2) 0 4px, color-mix(in srgb, var(--text) 14%, transparent) 4px 7px); }
+.iv-slide::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -5px; border-radius: 50%; border: 2px solid var(--ds-line);
+  background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .3); }
+.iv-slide::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--ds-line); background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .3); }
+.iv-slide:focus-visible { outline: none; }
+.iv-slide:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--pk-yellow); }
+
+/* the buy button: a small pill with the price ("+3 💎15"); greyed until the slider has moved */
+.iv-buy { height: 28px; padding: 0 8px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  font-size: 12.5px; font-weight: 800; color: var(--text-3); background: var(--surface-2); box-shadow: 0 0 0 1.5px var(--border-strong); }
+.iv-buy .price { font-size: 12.5px; font-weight: 800; }
+.iv-buy .price .ic { width: 12px; height: 12px; color: currentColor; }
+.iv-buy:not(:disabled) { color: #fff; background: var(--pk-red); box-shadow: 0 0 0 1.5px var(--ds-line), 0 2px 0 1.5px var(--ds-drop); }
+.iv-buy:not(:disabled):active { transform: translateY(2px); box-shadow: 0 0 0 1.5px var(--ds-line); }
 
 /* sub-tabs (Items / Shop, Trainer / Friends / Settings): a pixel switch; the open one is a red tab */
 .seg { border-radius: var(--r); background: var(--surface-2); box-shadow: var(--frame); padding: 5px; margin: 3px 3px 16px; }
@@ -143,6 +196,49 @@ h1, h2, h3, .sheet-head h2, .gate-title, .dlg-who, .row-title, .battle .hud-name
 .cat-n { margin-left: 6px; min-width: 18px; padding: 0 4px; border-radius: var(--r-xs); font-size: 11px; line-height: 17px; text-align: center; text-shadow: none;
   background: var(--surface-2); color: var(--text-2); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ds-line) 40%, transparent); }
 .cat-tab.on .cat-n { background: var(--pk-yellow); color: var(--ds-line); box-shadow: 0 0 0 1.5px var(--ds-line); }
+
+/* ---------------- friends: the round chat button and the chat screen ---------------- */
+.f-head > div { flex: 1; }
+.f-chat-btn { position: relative; flex: none; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; color: #fff;
+  background: radial-gradient(circle at 32% 26%, rgba(255, 255, 255, .45) 0 4px, rgba(255, 255, 255, 0) 5px), var(--pk-red);
+  box-shadow: inset 0 -4px 0 var(--pk-red-dark), 0 0 0 var(--px) var(--ds-line), 0 5px 0 var(--px) var(--ds-drop);
+  transition: transform var(--dur-fast) steps(2); }
+.f-chat-btn .ic { width: 26px; height: 26px; stroke-width: 2.2; }
+.f-chat-btn:active { transform: translateY(var(--px)); box-shadow: inset 0 -4px 0 var(--pk-red-dark), 0 0 0 var(--px) var(--ds-line); }
+.f-chat-dot { position: absolute; top: -3px; right: -3px; width: 16px; height: 16px; border-radius: 50%; background: var(--pk-yellow);
+  box-shadow: 0 0 0 2px var(--ds-line); animation: ds-blink 1.2s steps(2) infinite; }
+
+/* the chat screen fills the menu: a top bar, the messages, and the typing bar at the bottom */
+.chat-screen { display: flex; flex-direction: column; height: min(66vh, 620px); padding-top: 3px; }
+.chat-top { display: flex; align-items: center; gap: 10px; padding: 8px 10px; margin-bottom: 12px; border-radius: var(--r); background: var(--surface);
+  box-shadow: var(--frame), var(--drop); }
+.chat-top .f-ava { width: 40px; height: 40px; border-radius: var(--r-sm); box-shadow: 0 0 0 2px var(--ds-line); }
+.chat-back { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 50%; color: var(--text); background: var(--surface-2);
+  box-shadow: 0 0 0 2px var(--ds-line); }
+.chat-back .ic { width: 20px; height: 20px; transform: rotate(180deg); stroke-width: 2.4; }
+.chat-who { display: flex; flex-direction: column; min-width: 0; }
+.chat-who b { font: 700 18px var(--font-ds); letter-spacing: .03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-who span { font-size: var(--fs-xs); color: var(--text-2); }
+.chat-who .f-dot { width: 8px; height: 8px; margin-right: 5px; box-shadow: none; vertical-align: 0; }
+
+.chat-screen .chat-log { flex: 1; max-height: none; min-height: 0; margin: 0 0 14px; padding: 14px 12px; gap: 10px; border-radius: var(--r);
+  background-color: var(--surface-2); background-image: var(--ds-dots); background-size: 8px 8px; box-shadow: var(--frame); }
+/* speech bubbles: theirs white with an outline, yours in the theme colour */
+.chat-log .msg { max-width: 82%; }
+.chat-log .msg span { padding: 8px 12px; font-size: 15px; line-height: 1.4; border-radius: 14px 14px 14px 4px; background: var(--surface); color: var(--text);
+  box-shadow: 0 0 0 2px var(--ds-line), 0 3px 0 2px var(--ds-drop); }
+.chat-log .msg.me span { background: var(--pk-red); color: #fff; border-radius: 14px 14px 4px 14px; text-shadow: 1px 1px 0 var(--pk-red-dark); }
+.chat-log .msg small { margin-top: 5px; }
+
+/* the typing bar: a rounded box and a round send button */
+.chat-bar { display: flex; gap: 10px; align-items: center; padding: 3px 3px 6px; }
+.chat-bar input { flex: 1; min-width: 0; height: 46px; padding: 0 16px; border: 0; border-radius: 23px; outline: none; font-size: 16px;
+  background: var(--surface); color: var(--text); box-shadow: 0 0 0 2px var(--ds-line), 0 4px 0 2px var(--ds-drop); }
+.chat-bar input:focus { box-shadow: 0 0 0 2px var(--ds-line), 0 0 0 5px var(--pk-yellow); }
+.chat-send { width: 46px; height: 46px; flex: none; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--pk-red);
+  box-shadow: inset 0 -3px 0 var(--pk-red-dark), 0 0 0 2px var(--ds-line), 0 4px 0 2px var(--ds-drop); }
+.chat-send .ic { width: 22px; height: 22px; stroke-width: 2.2; margin-left: -2px; }
+.chat-send:active { transform: translateY(3px); box-shadow: inset 0 -3px 0 var(--pk-red-dark), 0 0 0 2px var(--ds-line); }
 
 /* ---------------- bars: square, outlined, like an HP bar ---------------- */
 .bar { border-radius: var(--r-xs); border: 2px solid var(--ds-line); box-shadow: none; }
