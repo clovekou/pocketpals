@@ -80,6 +80,20 @@ window.PP = window.PP || {};
       pad: { wave: 'pad', vol: .03, oct: 3 },
       drums: { vol: .55, kick: 'x..x..x.x..x..x.', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.', tom: '........x.x.xxxx' },
     },
+    // the Arena: an original league-finale theme in B minor. A rising fanfare intro, then a fast, driving loop with brass
+    // doubled an octave below, rolling sixteenth arpeggios, octave-jumping bass and tom fills
+    arena: {
+      name: 'Summit of Champions (Arena battle)', bpm: 176, loop: 2,
+      chords: ['Bm', 'F#', 'Bm', 'G', 'Em', 'F#', 'Bm', 'D', 'G', 'F#'],
+      lead: { wave: 'horn', vol: .085, div: 2, vib: true, double: -12, doubleWave: 'horn', notes:
+        'B4 B4 . B4 D5 . F#5 . | A#5 - - - F#5 . C#6 . | ' +
+        'B5 - F#5 - D5 - B4 D5 | G5 - D5 - B4 - D5 G5 | E5 - G5 - B5 - A5 G5 | F#5 - - - A#5 - C#6 . | ' +
+        'D6 - C#6 B5 F#5 - B5 D6 | F#6 - E6 D6 A5 - D6 F#6 | G6 - F#6 E6 D6 - B5 G5 | F#5 - A#5 - C#6 - F#6 .' },
+      arp: { wave: 'pluck', vol: .055, div: 4, oct: 4, pattern: [0, 2, 1, 3] },
+      bass: { wave: 'bass', vol: .25, div: 4, oct: 2, pattern: 'R . O R . R O . R . O R 5 . O 5' },
+      pad: { wave: 'pad', vol: .026, oct: 3 },
+      drums: { vol: .52, kick: 'x..x..x.x..x..x.', snare: '....x.......x.xx', hat: 'xxxxxxxxxxxxxxxx', tom: '............xxxx' },
+    },
   };
   const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   function midi(n) {

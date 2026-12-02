@@ -2484,6 +2484,20 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
           return `<button class="icon-pick${p.id === icon ? ' on' : ''}" data-do="avatar" data-id="${esc(p.id)}" title="${esc(p.name)}" aria-pressed="${p.id === icon}">${pic ? `<img ${picAttrs(p, ownShiny(p))} alt="">` : I('pokeball')}<span>${esc(p.name)}</span></button>`; }).join('')}</div>`
           : '<p class="muted" style="text-align:left">Choose a starter first.</p>'}` };
     },
+    arenagift() {
+      giftKind = 'arena';
+      const P = save.arenaPrize;
+      if (!arenaPrizeDue()) return { title: 'Arena prize', body: empty('check', 'Prize claimed', 'You already chose your shiny Pokémon. Climb the Arena again this month!') };
+      const pool = giftPool('arena'), cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
+      const STAT = { atk: 'Atk', def: 'Def', spa: 'Sp.Atk', spd: 'Sp.Def', spe: 'Speed' };
+      const natures = P.perfect ? `<div class="sec-label">Pick its nature${arenaNature ? ` · ${cap(arenaNature)}` : ''}</div>
+        <div class="ar-natures">${S.NATURES.map(([id, up, dn]) => `<button class="ar-nat${id === arenaNature ? ' on' : ''}" data-do="arena-nature" data-id="${id}"><b>${cap(id)}</b>
+          <small>${up ? `<span class="up">▲${STAT[up]}</span> <span class="dn">▼${STAT[dn]}</span>` : 'No change'}</small></button>`).join('')}</div>` : '';
+      return { title: 'Arena prize', body: `
+        <div class="od-hero"><span class="od-hero-ic" style="background:${ARENA_TIERS[P.tier][2]}">${I('sparkle')}</span><div><b>${ARENA_TIERS[P.tier][1]} prize · ${esc(seasonName(P.season))}</b>
+          <span>Choose any Pokémon that isn’t legendary. It will be <b>shiny</b>${P.perfect ? ', with <b>max IVs</b> and the nature you pick' : ''}.</span></div></div>
+        ${natures}${giftPickerHTML(pool)}` };
+    },
     olddata() {
       const title = 'Old Data', O = oldXfer, OS = PP.OldSave;
       if (!PP.Cloud.on || !OS) return { title, body: empty('download', 'Needs Google sign-in', 'Sign in with Google to bring Pokémon over from the first Pocket Pals.') };
@@ -3522,10 +3536,11 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   const welcomeDue = () => { const s = data.settings; return s.welcomeOn && save.tutorialDone && !!petSpecies() && (save.welcome === 'pending' || (save.welcome === '' && s.welcomeExisting)); };
   /** the Version 2 gift: everyone once, until its last day (if it has one) */
   const v2Due = () => { const s = data.settings; return s.v2On && save.tutorialDone && !!petSpecies() && save.v2gift !== 'claimed' && !(s.v2Until && dayKey() > s.v2Until); };
-  const giftDue = kind => (kind === 'v2' ? v2Due() : welcomeDue());
+  const giftDue = kind => (kind === 'arena' ? arenaPrizeDue() : kind === 'v2' ? v2Due() : welcomeDue());
   /** the Pokémon a gift offers (minus the ones the admin unticked) */
   function giftPool(kind = giftKind) {
     const s = data.settings, off = new Set((kind === 'v2' ? s.v2Exclude : s.welcomeExclude) || []), UB = new Set(PP.ULTRA_BEASTS || []);
+    if (kind === 'arena') return data.pokemon.filter(p => PP.Sprite.has(p.folder) && !p.legendary && !UB.has(p.id)).sort((a, b) => a.dex - b.dex);   // any Pokémon but legendary / mythical / Ultra Beast
     return data.pokemon.filter(p => !off.has(p.id) && PP.Sprite.has(p.folder) && (kind === 'v2' ? p.legendary || UB.has(p.id)
       : !p.legendary && !(p.evolvesFrom && data.pokemon.some(x => x.dex === p.evolvesFrom)))).sort((a, b) => a.dex - b.dex);
   }
@@ -3533,7 +3548,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   function openGift(kind, preview) {
     if (giftKind !== kind) { giftPick = ''; giftQuery = ''; giftType = ''; }
     giftKind = kind; giftPreview = !!preview; giftShownFor[kind] = true;
-    openSheet(kind === 'v2' ? 'v2' : 'welcome');
+    openSheet(kind === 'arena' ? 'arenagift' : kind === 'v2' ? 'v2' : 'welcome');
   }
   /** offer each gift once a session, when nothing else is going on (the welcome gift first) */
   function welcomeShow() {
@@ -3565,6 +3580,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     tick();
   }
   function claimWelcome() {
+    if (giftKind === 'arena') return claimArenaPrize();
     const kind = giftKind, sp = speciesOf(giftPick), s = data.settings, v2 = kind === 'v2';
     const look = v2 ? { kicker: s.v2Title || 'Pocket Pals Version 2', color: '#9b51e0', sound: 'legend', intro: `<div class="rv-ball legend">${I('star')}</div>`, introMs: 1700 }
       : { kicker: 'Welcome gift', color: '#ffc93c', sound: 'catch', intro: `<div class="rv-ball">${I('pokeball')}</div>`, introMs: 1300 };
@@ -3593,6 +3609,26 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       sub: v2 ? `Thank you for playing Pocket Pals! ${toTeam ? 'It joined your team.' : 'It’s waiting in your PC box.'}` : toTeam ? 'It joined your team. Your adventure starts now!' : 'It’s waiting in your PC box.',
       rewards: kitRewards(kind), button: v2 ? 'Legendary!' : 'Let’s go!' }));
     setTimeout(() => { try { PP.Audio.cry(sp.folder, false, sp.id); } catch (err) {} }, look.introMs + 100);
+  }
+  /** the Arena season prize: a shiny of their choice (Champion: max IVs and a nature they pick first) */
+  function claimArenaPrize() {
+    const P = save.arenaPrize, sp = speciesOf(giftPick);
+    if (!arenaPrizeDue() || !sp || !giftPool('arena').some(p => p.id === sp.id)) return;
+    if (P.perfect && !arenaNature) { renderSheet(); const n = document.querySelector('.ar-natures'); if (n) n.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+    const level = giftLevel('welcome'), now = Date.now(), s = data.settings;
+    const e = { uid: newUid(), species: sp.id, nickname: '', since: now, level, exp: S.expForLevel(sp.growth, level), caughtAt: `Arena prize · ${seasonName(P.season)}`, shiny: true,
+      ivs: P.perfect ? { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 } : S.randomIvs(), nature: P.perfect && S.natureById(arenaNature) ? arenaNature : S.randomNature() };
+    save.box.push(e);
+    const toTeam = save.team.length < s.teamMax; if (toTeam) save.team.push(e.uid);
+    save.dex.seen[sp.id] = save.dex.seen[sp.id] || now; save.dex.caught[sp.id] = save.dex.caught[sp.id] || now;
+    save.counters.shiniesCaught = (save.counters.shiniesCaught || 0) + 1;
+    P.picked = true; giftPick = ''; arenaNature = '';
+    S.log('pokemon', `Arena prize (${ARENA_TIERS[P.tier][1]}, ${seasonName(P.season)}): a shiny ${sp.name}` + (P.perfect ? ` with max IVs (${e.nature})` : ''));
+    commit(); closeSheet();
+    reveal({ kicker: `Arena prize · ${ARENA_TIERS[P.tier][1]}`, color: ARENA_TIERS[P.tier][2], sound: 'shiny', intro: `<div class="rv-ball legend">${I('sparkle')}</div>`, introMs: 1500,
+      hero: `<div class="rv-mon">${sprCanvas(sp.folder, true, 'Hop', 'big')}</div>`, title: `A shiny ${sp.name} is yours!`,
+      sub: (P.perfect ? `Max IVs and a ${e.nature[0].toUpperCase() + e.nature.slice(1)} nature. ` : '') + (toTeam ? 'It joined your team.' : 'It’s waiting in your PC box.'), button: 'Amazing!' });
+    setTimeout(() => { try { PP.Audio.cry(sp.folder, true, sp.id); } catch (err) {} }, 1600);
   }
   /** the gift picker: the preview card, search, type filters and the grid. extra: more filter chips, e.g. [['ub', 'Ultra Beasts']] */
   function giftPickerHTML(pool, extra = []) {
@@ -3976,6 +4012,14 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     { lo: 490, hi: 600, iv: [31, 31], final: true }, { lo: 520, hi: 720, iv: [31, 31], final: true }];
   const ARENA_BOTS = ['Ace Trainer Rin', 'Veteran Tobi', 'Ace Trainer Mei', 'Battle Girl Sora', 'Cool Trainer Jin', 'Expert Hana', 'Ace Trainer Leo', 'Veteran Aki', 'Ace Trainer Noa', 'Battle Girl Yui'];
   let arenaMode = 's', arenaEdit = null, arenaOpps = null, arenaBusy = false, arenaCtx = null;
+  // ---- monthly seasons: each calendar month is a season. When it ends, the best rank reached that month (the higher of
+  // Singles and Doubles, for players who battled at least once) pays out, and ratings start again at 1000.
+  // Master Ball: also a shiny Pokémon of their choice; Champion: a shiny with max IVs and the nature they pick.
+  // The choice is any Pokémon that isn't legendary, mythical or an Ultra Beast.
+  const SEASON_COINS = [2000, 5000, 12000, 25000, 50000], SEASON_GEMS = [20, 50, 120, 250, 500];
+  const seasonKey = (t = Date.now()) => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+  const seasonName = k => { const [y, mo] = String(k).split('-').map(Number); return new Date(y, (mo || 1) - 1, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }); };
+  const seasonDaysLeft = () => { const d = new Date(), end = new Date(d.getFullYear(), d.getMonth() + 1, 1); return Math.max(1, Math.ceil((end - d) / 864e5)); };
   const arenaRec = m => { const A = save.arena || (save.arena = {}); return A[m] || (A[m] = { team: [], r: 1000, w: 0, l: 0 }); };
   const arenaTier = r => { let t = 0; ARENA_TIERS.forEach((x, i) => { if (r >= x[0]) t = i; }); return t; };
   const arenaTeam = m => arenaRec(m).team.map(u => save.box.find(e => e.uid === u)).filter(e => e && speciesOf(e.species));
@@ -3983,13 +4027,42 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   const arenaBall = (t, big) => `<span class="ar-ball${big ? ' big' : ''}" style="--c:${ARENA_TIERS[t][2]}"></span>`;
   /** the Elo change for a result against a rating */
   const arenaDelta = (me, opp, won) => Math.round(32 * ((won ? 1 : 0) - 1 / (1 + Math.pow(10, (opp - me) / 400))));
+  /** a new month: pay out last season and start the new one (runs at start-up and every so often) */
+  function arenaSeason() {
+    const A = save.arena || (save.arena = {}), now = seasonKey();
+    if (!A.season) { A.season = now; return; }
+    if (A.season === now) return;
+    const played = ['s', 'd'].filter(m => A[m] && (A[m].sn || 0) > 0);
+    if (played.length) {
+      const tier = Math.max(...played.map(m => arenaTier(Math.max(A[m].peak || 0, A[m].r || 0))));
+      save.arenaPrize = { season: A.season, tier, coins: SEASON_COINS[tier], gems: SEASON_GEMS[tier], shiny: tier >= 3, perfect: tier >= 4, picked: false, shown: false };
+      addCoins(SEASON_COINS[tier]); save.gems += SEASON_GEMS[tier];
+      S.log('battle', `Arena season ${seasonName(A.season)} ended at ${ARENA_TIERS[tier][1]} rank: +${fmt(SEASON_COINS[tier])} ${coinName()}, +${SEASON_GEMS[tier]} ${gemName()}` + (tier >= 3 ? ', and a shiny Pokémon of your choice' : ''));
+    }
+    ['s', 'd'].forEach(m => { if (A[m]) Object.assign(A[m], { r: 1000, peak: 1000, sn: 0 }); });
+    A.season = now; persist();
+  }
   // a battle that was left unfinished (page closed or refreshed) counts as a loss
   if (save.arenaPending) {
     const P = save.arenaPending, R = arenaRec(P.m), d = Math.max(-R.r, arenaDelta(R.r, P.r, false));
-    R.r += d; R.l++; save.arenaPending = null;
+    R.r += d; R.l++; R.sn = (R.sn || 0) + 1; save.arenaPending = null;
     S.log('battle', `Arena: left a battle unfinished, counted as a loss (${d} rating)`);
     setTimeout(() => toast(`You left an Arena battle, so it counted as a loss (${d} rating).`, 'warn'), 1500);
   }
+
+  arenaSeason();
+  /** the season reward screen, once, when nothing else is going on */
+  function arenaPrizeShow() {
+    const P = save.arenaPrize; if (!P || P.shown) return;
+    if (sheetKind || storyOn() || dun || walk || !$('battleLayer').hidden || pvpOn || $('reveal') || loginNew) return;
+    P.shown = true; persist();
+    reveal({ kicker: `Arena · ${seasonName(P.season)} season`, color: ARENA_TIERS[P.tier][2], sound: 'victory', hero: `<div class="rv-gift">${arenaBall(P.tier, true)}</div>`,
+      title: `You finished at ${ARENA_TIERS[P.tier][1]} rank!`,
+      sub: (P.perfect ? 'Champion! Choose any shiny Pokémon (not legendary): it comes with max IVs and the nature you pick.' : P.shiny ? 'Master Ball rank! Choose any shiny Pokémon (not legendary) as your prize.' : 'A new season has started: your rating is back to 1000. Climb again!'),
+      rewards: [rwCoin(P.coins), rwGem(P.gems)], actions: P.shiny ? [{ label: 'Choose my shiny', do: 'arena-prize' }] : [], button: P.shiny ? 'Later' : 'Great!' });
+  }
+  const arenaPrizeDue = () => !!(save.arenaPrize && save.arenaPrize.shiny && !save.arenaPrize.picked);
+  let arenaNature = '';                              // Champion prize: the nature picked
 
   function arenaHTML() {
     const m = arenaMode, R = arenaRec(m), t = arenaTier(R.r), next = ARENA_TIERS[t + 1], team = arenaTeam(m), N = ARENA_N[m];
@@ -4015,7 +4088,15 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
           <span>${arenaBall(ot)}${ARENA_TIERS[ot][1]} · ${o.rating}</span>
           <div class="ar-opp-team">${o.team.map(e => { const sp = speciesOf(e.species); return sp ? PP.Sprite.portraitImg(sp.folder, e.shiny, 'pix', 'loading="lazy"') : ''; }).join('')}</div></div>
           <button class="btn btn-primary btn-sm" data-do="arena-go" data-id="${i}" ${ready ? '' : 'disabled'}>${I('swords')}Battle</button></div>`; }).join('') : '';
-    return seg + rank + `
+    const peak = Math.max(...['s', 'd'].map(k => arenaTier(Math.max(arenaRec(k).peak || 0, arenaRec(k).r))));
+    const played = ['s', 'd'].some(k => (arenaRec(k).sn || 0) > 0);
+    const season = `<div class="ar-season"><div class="ar-season-top"><b>${esc(seasonName(save.arena.season || seasonKey()))} season</b><span>ends in ${seasonDaysLeft()} day${seasonDaysLeft() === 1 ? '' : 's'}</span></div>
+      <p>${played ? `Best rank so far: <b>${ARENA_TIERS[peak][1]}</b> (the higher of Singles and Doubles).` : 'Battle at least once this month to get a reward when it ends.'}</p>
+      <div class="ar-prizes">${ARENA_TIERS.map((x, i) => `<div class="ar-prize${played && i === peak ? ' on' : ''}">${arenaBall(i)}<b>${x[1]}</b>
+        <span>${fmt(SEASON_COINS[i])} ${esc(coinName())} · ${SEASON_GEMS[i]} ${esc(gemName())}${i === 3 ? ' · <em>shiny of your choice</em>' : i === 4 ? ' · <em>shiny, max IVs, pick its nature</em>' : ''}</span></div>`).join('')}</div>
+      <small>Ratings go back to 1000 when a new month starts. Your teams stay.</small></div>`;
+    const claim = arenaPrizeDue() ? `<button class="btn btn-primary f-big ar-claim" data-do="arena-prize">${I('sparkle')}Choose your shiny Pokémon (${ARENA_TIERS[save.arenaPrize.tier][1]} prize)</button>` : '';
+    return seg + claim + rank + season + `
       <div class="sec-label sec-split"><span>Your ${m === 's' ? 'Singles' : 'Doubles'} team</span><button class="link" data-do="arena-edit">${team.length ? 'Change' : 'Set up'}</button></div>
       <div class="ar-team">${slots}</div>
       <p class="muted ar-note">This team battles for you, and defends when other players challenge you (the computer plays it). Everyone is Lv ${ARENA_LV} in the Arena. The higher your rank, the stronger and smarter your opponents.</p>
@@ -4064,11 +4145,11 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     arenaCtx = { m, opp: O };
     closeSheet(true); setCare(false);
     const layer = $('battleLayer'); layer.hidden = false;
-    PP.Audio.play(data.settings.musicGym || data.settings.musicTrainer);
+    PP.Audio.play(data.settings.musicArena && data.settings.musicArena !== 'none' ? data.settings.musicArena : data.settings.musicGym);
     PP.Battle.start({
       root: layer, data, kind: 'trainer', foes, team: mine.map(at50), bag: {}, protect: false, levelCap: 100, expMult: 1, foeDamageMult: 1, expShare: 0,
       trainer: { name: O.name, prize: 0 }, arena: true, skill: arenaTier(arenaRec(m).r), double: m === 'd',
-      backgrounds: [bgImage(data.settings.battleBgGym)].filter(Boolean),
+      backgrounds: [bgImage('battle-gym') || 'assets/backgrounds/battle-gym.jpg'],      // the Arena always battles in the Gym
       summary: arenaSummary, onEnd: arenaEnd,
     });
   }
@@ -4093,6 +4174,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (C) {
       const R = arenaRec(C.m), A = save.arena, before = arenaTier(R.r);
       R.r = Math.max(0, R.r + (C.delta || 0)); if (C.won) R.w++; else R.l++;
+      R.sn = (R.sn || 0) + 1; R.peak = Math.max(R.peak || 1000, R.r);
       if (C.coins) { if (A.day !== dayKey()) { A.day = dayKey(); A.paid = 0; } A.paid = (A.paid || 0) + 1; addCoins(C.coins); }
       S.log('battle', `Arena ${C.m === 's' ? 'Singles' : 'Doubles'}: ${C.won ? 'beat' : 'lost to'} ${C.opp.name} (${C.delta >= 0 ? '+' : ''}${C.delta} rating)` + (C.coins ? `, +${fmt(C.coins)} ${coinName()}` : ''));
       if (C.won) bump('battle:win');
@@ -4199,7 +4281,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (sheetKind === 'party' && a && (a.id === 'chatInput' || a.id === 'friendSearch')) return;
     if (a && a.dataset && 'ivSlide' in a.dataset && +a.value !== +a.dataset.base) return;            // an IV slider being dragged
     if (sheetKind === 'shop' && a && a.id === 'shopSearch' && $('shopGrid')) { refreshShop(); return; }
-    if ((sheetKind === 'welcome' || sheetKind === 'v2') && a && a.id === 'giftSearch') return;           // don't wipe the search being typed
+    if ((sheetKind === 'welcome' || sheetKind === 'v2' || sheetKind === 'arenagift') && a && a.id === 'giftSearch') return;           // don't wipe the search being typed
     const v = SHEETS[sheetKind](), g = groupOf(sheetKind);
     if (g) {                                            // Bag → Items / Shop, Profile → Trainer / Friends / Settings
       v.title = g === 'bag' ? data.settings.tabBag : data.settings.tabProfile;
@@ -4265,6 +4347,8 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'arena-pick': if (arenaEdit) { const k = arenaEdit.indexOf(id); if (k >= 0) arenaEdit.splice(k, 1); else if (arenaEdit.length < ARENA_N[arenaMode]) arenaEdit.push(id); else toast(`Up to ${ARENA_N[arenaMode]} Pokémon`); renderSheet(); } break;
       case 'arena-save': if (arenaEdit && arenaEdit.length >= arenaMin(arenaMode)) { arenaRec(arenaMode).team = arenaEdit.slice(); arenaEdit = null; commit(); if (PP.Cloud.flush) PP.Cloud.flush(); toast('Arena team saved'); } break;
       case 'arena-find': arenaFind(); break;
+      case 'arena-prize': closeReveal(true); openGift('arena'); break;
+      case 'arena-nature': arenaNature = id; renderSheet(); break;
       case 'arena-go': arenaBattle(+id); break;
       case 'ev-battle': evBattle(id); break;
       case 'ev-legend': evBattle(id, b.dataset.legend); break;
@@ -4501,7 +4585,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   setTimeout(onboard, 400);
   requestAnimationFrame(petFrame);
   let ticks = 0;
-  setInterval(() => { advance(); update(); idleReact(); if (++ticks % 5 === 0) { persist(); expShareCatchUp(); } welcomeShow(); loginShow(); announceShow(); }, 1000);
+  setInterval(() => { advance(); update(); idleReact(); if (++ticks % 5 === 0) { persist(); expShareCatchUp(); } welcomeShow(); loginShow(); announceShow(); if (ticks % 30 === 0) arenaSeason(); arenaPrizeShow(); }, 1000);
   // offline: keep this player's own Pokémon (sprites and portraits), the home background and the title-screen faces in the
   // service worker's picture cache now, so the installed game shows them offline even if they were first loaded before
   // the service worker was in control (sw.js serves 'pp-assets-v1' first)

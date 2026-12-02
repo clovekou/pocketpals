@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Battle Preview</title>
-  <link rel="stylesheet" href="css/base.css?v=188">
-  <link rel="stylesheet" href="css/battle.css?v=188">
-  <link rel="stylesheet" href="css/ds.css?v=188">
+  <link rel="stylesheet" href="css/base.css?v=191">
+  <link rel="stylesheet" href="css/battle.css?v=191">
+  <link rel="stylesheet" href="css/ds.css?v=191">
 </head>
 <body class="preview">
   <!-- A sandbox for the real battle engine (js/battle.js) with a sample team. It never touches your save. -->
@@ -16,6 +16,7 @@
       <button class="pv-btn" data-pv="wild">Wild</button>
       <button class="pv-btn" data-pv="double">Double</button>
       <button class="pv-btn" data-pv="spread">Spread moves</button>
+      <button class="pv-btn" data-pv="arena">Arena</button>
       <button class="pv-btn" data-pv="trainer">Trainer</button>
       <button class="pv-btn" data-pv="shiny">Shiny</button>
       <button class="pv-btn" data-pv="legend">Legendary</button>
@@ -24,20 +25,20 @@
     <div class="pv-root" id="root"></div>
   </div>
 
-  <script src="js/icons.js?v=188"></script>
-  <script src="js/catalog-items.js?v=188"></script>
-  <script src="js/catalog-item-text.js?v=188"></script>
-  <script src="js/catalog-pokemon.js?v=188"></script>
-  <script src="js/catalog-moves.js?v=188"></script>
-  <script src="js/catalog-evolution.js?v=188"></script>
-  <script src="js/content-lumera.js?v=188"></script>
-  <script src="js/content-gen1.js?v=188"></script>
-  <script src="js/schema.js?v=188"></script>
-  <script src="js/store.js?v=188"></script>
-  <script src="js/sprite.js?v=188"></script>
-  <script src="js/audio.js?v=188"></script>
-  <script src="js/held.js?v=188"></script>
-  <script src="js/battle.js?v=188"></script>
+  <script src="js/icons.js?v=191"></script>
+  <script src="js/catalog-items.js?v=191"></script>
+  <script src="js/catalog-item-text.js?v=191"></script>
+  <script src="js/catalog-pokemon.js?v=191"></script>
+  <script src="js/catalog-moves.js?v=191"></script>
+  <script src="js/catalog-evolution.js?v=191"></script>
+  <script src="js/content-lumera.js?v=191"></script>
+  <script src="js/content-gen1.js?v=191"></script>
+  <script src="js/schema.js?v=191"></script>
+  <script src="js/store.js?v=191"></script>
+  <script src="js/sprite.js?v=191"></script>
+  <script src="js/audio.js?v=191"></script>
+  <script src="js/held.js?v=191"></script>
+  <script src="js/battle.js?v=191"></script>
   <script>
     (function () {
       const data = PP.store.normalizeData(null);            // the default game data, not your saved data
@@ -48,13 +49,14 @@
       const bg = id => (data.backgrounds.find(b => b.id === id) || {}).image;
       function start(kind) {
         document.querySelectorAll('.pv-btn').forEach(b => b.classList.toggle('on', b.dataset.pv === kind));
-        const team = kind === 'spread'          // moves that hit several Pokémon: Surf / Earthquake hit everyone (your partner too), Rock Slide / Bubble hit both wild ones
+        const team = kind === 'spread' || kind === 'arena'          // moves that hit several Pokémon: Surf / Earthquake hit everyone (your partner too), Rock Slide / Bubble hit both wild ones
           ? [Object.assign(mk('wartortle', 30), { moves: ['surf', 'bubble', 'tackle', 'tail-whip'] }), Object.assign(mk('graveler', 30), { moves: ['earthquake', 'rock-slide', 'tackle', 'defense-curl'] }), mk('pikachu', 25)]
           : [mk('charmander', 7), mk('pikachu', 6), mk('squirtle', 5)];
         const bag = { 'poke-ball': 5, 'great-ball': 2, 'ultra-ball': 1, potion: 3, 'super-potion': 1 };
-        let foes, trainer = null, music = kind === 'trainer' ? 'battle-trainer' : 'battle-wild';
+        let foes, trainer = null, music = kind === 'trainer' ? 'battle-trainer' : kind === 'arena' ? 'battle-arena' : 'battle-wild';
         if (kind === 'shiny') { const e = wildPool[Math.floor(Math.random() * wildPool.length)]; foes = [{ species: e.species, level: e.minLevel, shiny: true }]; }
         else if (kind === 'legend') { const L = data.pokemon.filter(p => p.legendary && PP.Sprite.has(p.folder)); foes = [{ species: L[Math.floor(Math.random() * L.length)].id, level: 50 }]; music = 'battle-legend'; }
+        else if (kind === 'arena') { foes = ['gengar', 'arcanine', 'starmie', 'machamp'].map(id => ({ species: id, level: 50, ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 } })); trainer = { name: 'Ace Trainer Rin', prize: 0 }; }
         else if (kind === 'spread') foes = [{ species: 'pidgeotto', level: 28, tier: 'uncommon' }, { species: 'raticate', level: 28, tier: 'common' }];
         else if (kind === 'double') { const pick = () => { const e = wildPool[Math.floor(Math.random() * wildPool.length)]; return { species: e.species, level: e.minLevel + Math.floor(Math.random() * (e.maxLevel - e.minLevel + 1)), tier: e.rarity }; }; foes = [pick(), pick()]; }
         else if (kind === 'wild') { const e = wildPool[Math.floor(Math.random() * wildPool.length)]; foes = [{ species: e.species, level: e.minLevel + Math.floor(Math.random() * (e.maxLevel - e.minLevel + 1)) }]; }
@@ -62,8 +64,9 @@
         if (kind === 'friend') return friend();
         if (PP.Audio) PP.Audio.play(music);
         PP.Battle.start({
-          root: document.getElementById('root'), data, kind: kind === 'trainer' ? 'trainer' : 'wild', foes, trainer, team, bag,
-          backgrounds: [kind === 'trainer' ? bg('battle-gym') : bg('battle-forest'), bg('sakura-meadow')],
+          root: document.getElementById('root'), data, kind: kind === 'trainer' || kind === 'arena' ? 'trainer' : 'wild', foes, trainer, team: kind === 'arena' ? team.map(e => Object.assign({}, e, { level: 50, exp: S.expForLevel(sp(e.species).growth, 50) })) : team, bag: kind === 'arena' ? {} : bag,
+          ...(kind === 'arena' ? { arena: true, double: true, skill: 3, levelCap: 100 } : {}),
+          backgrounds: [kind === 'trainer' || kind === 'arena' ? bg('battle-gym') : bg('battle-forest'), bg('sakura-meadow')],
           onEnd: () => start(kind),
         });
       }
@@ -84,7 +87,7 @@
       }
       document.addEventListener('click', e => { const b = e.target.closest('[data-pv]'); if (b) start(b.dataset.pv); });
       const want = new URLSearchParams(location.search).get('mode');
-      start(['trainer', 'shiny', 'legend', 'friend', 'double', 'spread'].includes(want) ? want : 'wild');
+      start(['trainer', 'shiny', 'legend', 'friend', 'double', 'spread', 'arena'].includes(want) ? want : 'wild');
     })();
   </script>
 </body>

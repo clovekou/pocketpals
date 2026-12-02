@@ -52,7 +52,7 @@ PP.SCHEMA = {
   version: 1,
   // Bump this when new default rows are added (e.g. a rebuilt item catalogue). Saved game data from
   // an older version gets the new rows merged in; rows the admin already has are left alone.
-  contentVersion: 56,
+  contentVersion: 57,
   // One-time changes to rows of older saved data (e.g. retiring areas that were replaced).
   rowUpdates: [
     // v56: who each move hits in a double battle (from the Pokédex move tables)
@@ -387,6 +387,7 @@ PP.SCHEMA = {
       { key: 'musicTrainer', label: 'Music: trainer battles', type: 'select', optionsFrom: 'musicOrNone', def: 'battle-trainer', help: 'Trainers, rivals and villains.' },
       { key: 'musicGym', label: 'Music: Gym Leaders', type: 'select', optionsFrom: 'musicOrNone', def: 'battle-gym', help: 'Also the Summit Four and the Champion.' },
       { key: 'musicLegend', label: 'Music: legendary Pokémon', type: 'select', optionsFrom: 'musicOrNone', def: 'battle-legend', help: 'When a wild legendary appears (areas, dungeons, events).' },
+      { key: 'musicArena', label: 'Music: Arena battles', type: 'select', optionsFrom: 'musicOrNone', def: 'battle-arena', help: 'Explore → Arena (ranked battles).' },
     ] },
     { id: 'interface', label: 'Interface', icon: 'grid', desc: 'What shows on the home screen, tab names and the announcement banner.', fields: [
       { key: 'homeBackground', label: 'Home background', type: 'select', optionsFrom: 'backgroundsOrNone', def: 'green-meadow', help: 'Add or edit scenes under Content → Backgrounds. Areas can override it.' },
@@ -509,7 +510,7 @@ PP.SCHEMA = {
         { key: 'id', label: 'ID', type: 'id' },
         { key: 'name', label: 'Name', type: 'text', def: 'New track', max: 40 },
         { key: 'enabled', label: 'On', type: 'bool', def: true },
-        { key: 'style', label: 'Built-in piece', type: 'select', def: 'cozy', options: [['cozy', 'Hearthmoor Town (home)'], ['wild', 'Route Rumble (wild battle)'], ['trainer', 'Trainer Showdown (trainer battle)'], ['gym', 'Badge on the Line (Gym Leader, epic)'], ['legend', 'Wrath of the Ancients (legendary battle)']] },
+        { key: 'style', label: 'Built-in piece', type: 'select', def: 'cozy', options: [['cozy', 'Hearthmoor Town (home)'], ['wild', 'Route Rumble (wild battle)'], ['trainer', 'Trainer Showdown (trainer battle)'], ['gym', 'Badge on the Line (Gym Leader, epic)'], ['legend', 'Wrath of the Ancients (legendary battle)'], ['arena', 'Summit of Champions (Arena battle)']] },
         { key: 'file', label: 'Your own audio file (optional)', type: 'text', def: '', max: 200, help: 'e.g. assets/music/home.mp3. Put the file in the project folder. Leave empty to use the built-in piece. It loops.' },
         { key: 'tempo', label: 'Speed (built-in piece)', type: 'int', min: 50, max: 200, def: 100, suffix: '%' },
         { key: 'volume', label: 'Volume', type: 'int', min: 0, max: 150, def: 100, suffix: '%' },
@@ -520,6 +521,7 @@ PP.SCHEMA = {
         { id: 'battle-trainer', name: 'Trainer battle: Trainer Showdown', enabled: true, style: 'trainer', file: '', tempo: 100, volume: 100 },
         { id: 'battle-gym', name: 'Gym Leader: Badge on the Line', enabled: true, style: 'gym', file: '', tempo: 100, volume: 100 },
         { id: 'battle-legend', name: 'Legendary battle: Wrath of the Ancients', enabled: true, style: 'legend', file: '', tempo: 100, volume: 100 },
+        { id: 'battle-arena', name: 'Arena battle: Summit of Champions', enabled: true, style: 'arena', file: '', tempo: 100, volume: 100 },
       ],
     },
 
