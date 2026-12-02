@@ -3335,7 +3335,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     } else { el.classList.add('burst'); pop(); }
     setTimeout(() => { try { el.querySelector('.rv-go').focus({ preventScroll: true }); } catch (e) {} }, 60);
   }
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('reveal')) { e.stopPropagation(); closeReveal(); } }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('reveal')) { e.stopPropagation(); if (!$('reveal').dataset.lock) closeReveal(); } }, true);
   function closeReveal(silent) {
     const el = $('reveal'); if (!el) return;
     el.remove(); const cb = revealCb; revealCb = null;
@@ -3471,6 +3471,28 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   function welcomeShow() {
     if (sheetKind || storyOn() || dun || walk || !$('battleLayer').hidden || pvpOn || $('reveal')) return;
     const kind = ['welcome', 'v2'].find(k => !giftShownFor[k] && giftDue(k)); if (kind) openGift(kind);
+  }
+  // ---- announcement: "recover your old Pokémon" (Old Data), shown once to each player who can still use it.
+  // Its buttons wait 3 seconds before they can be pressed, so it gets read.
+  const oldEligible = () => !!(PP.Cloud.on && PP.OldSave && save.named && petSpecies() && save.tutorialDone && !save.oldImport);
+  function announceShow() {
+    if (save.oldNotice || !oldEligible() || loginNew) return;
+    if (sheetKind || storyOn() || dun || walk || !$('battleLayer').hidden || pvpOn || $('reveal')) return;
+    save.oldNotice = Date.now(); persist();
+    reveal({ kicker: 'Announcement', color: '#2a75bb', sound: 'message', hero: `<div class="rv-gift">${I('download')}</div>`,
+      title: 'Recover your old Pokémon!',
+      sub: 'Played the first Pocket Pals? You can now bring your Pokémon from the old game into this one. They start again at Lv 1. Tap “Old Data” under your quest button any time.',
+      actions: [{ label: 'Recover now', do: 'old-announce-go' }], button: 'Continue' });
+    const el = $('reveal'); if (!el) return;
+    el.dataset.lock = '1';
+    const btns = [...el.querySelectorAll('.rv-actions .btn')], labels = btns.map(b => b.textContent);
+    let left = 3;
+    const tick = () => {
+      if ($('reveal') !== el) return;
+      if (left > 0) { btns.forEach((b, i) => { b.disabled = true; b.textContent = `${labels[i]} (${left})`; }); left--; setTimeout(tick, 1000); }
+      else { delete el.dataset.lock; btns.forEach((b, i) => { b.disabled = false; b.textContent = labels[i]; }); try { el.querySelector('.rv-go').focus({ preventScroll: true }); } catch (e) {} }
+    };
+    tick();
   }
   function claimWelcome() {
     const kind = giftKind, sp = speciesOf(giftPick), s = data.settings, v2 = kind === 'v2';
@@ -4071,6 +4093,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'gift-claim': claimWelcome(); break;
       case 'gift-open': openGift(id === 'v2' ? 'v2' : 'welcome'); break;
       case 'gift-type': giftType = id; document.querySelectorAll('.wg-type').forEach(x => x.classList.toggle('on', x.dataset.id === id)); filterGift(); break;
+      case 'old-announce-go': closeReveal(true); openSheet('olddata'); break;
       case 'old-signin': oldSignIn(); break;
       case 'old-load': oldLoad(); break;
       case 'old-switch': PP.OldSave.signOut().then(() => { oldXfer.err = ''; oldShow(); }); break;
@@ -4259,7 +4282,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   setTimeout(onboard, 400);
   requestAnimationFrame(petFrame);
   let ticks = 0;
-  setInterval(() => { advance(); update(); idleReact(); if (++ticks % 5 === 0) { persist(); expShareCatchUp(); } welcomeShow(); loginShow(); }, 1000);
+  setInterval(() => { advance(); update(); idleReact(); if (++ticks % 5 === 0) { persist(); expShareCatchUp(); } welcomeShow(); loginShow(); announceShow(); }, 1000);
   // offline: keep this player's own Pokémon (sprites and portraits), the home background and the title-screen faces in the
   // service worker's picture cache now, so the installed game shows them offline even if they were first loaded before
   // the service worker was in control (sw.js serves 'pp-assets-v1' first)
