@@ -92,7 +92,7 @@
   /** a battling Pokémon from a box entry ({species, level, hp, exp, nickname}) or a foe ({species, level}) */
   function build(d, ref) {
     const sp = d.pokemon.find(p => p.id === ref.species);
-    const m = { ref, sp, id: sp.id, name: ref.nickname || sp.name, folder: sp.folder, lv: ref.level, shiny: !!ref.shiny, elite: !!ref.elite,
+    const m = { ref, sp, id: sp.id, name: ref.nickname || sp.name, folder: sp.folder, lv: ref.level, shiny: !!ref.shiny, elite: !!ref.elite, tier: ref.tier || '',
       types: [sp.type1, sp.type2].filter(t => t && t !== 'none'), exp: ref.exp != null ? ref.exp : PP.store.expForLevel(sp.growth, ref.level),
       ivs: PP.store.normIvs(ref.ivs, PP.store.ivSeed(ref)),       // seeded when missing, so both sides of a live battle agree
       nat: PP.store.statNature(ref), held: ref.held || '', mods: {},   // nature (or its Mint's) for stats; held item; in-battle stat changes
@@ -124,6 +124,7 @@
       <section class="arena">
         <div class="arena-fill"></div><div class="arena-bg"></div><canvas class="field" aria-label="Battle"></canvas>
         <div class="hud foe gone"><div class="hud-top"><b class="hud-name" data-b="foeName"></b><span class="hud-lv" data-b="foeLv"></span></div>
+          <div class="hud-tier" data-b="foeTier" hidden></div>
           <div class="hud-hp"><span class="hp-tag">HP</span><div class="hp"><b class="hp-ghost" data-b="foeGhost"></b><i data-b="foeHp"></i></div></div><div class="hud-party" data-b="foeParty"></div></div>
         <div class="hud me gone"><div class="hud-top"><b class="hud-name" data-b="meName"></b><span class="hud-lv" data-b="meLv"></span></div>
           <div class="hud-hp"><span class="hp-tag">HP</span><div class="hp"><b class="hp-ghost" data-b="meGhost"></b><i data-b="meHp"></i></div></div>
@@ -168,7 +169,7 @@
       o.root.querySelectorAll('.hud.foe, .hud.me').forEach(h => { h.dataset.b = h.classList.contains('foe') ? 'foeHud' : 'meHud'; });
 
       const party = o.team.filter(e => d.pokemon.some(p => p.id === e.species)).map(e => build(d, e));
-      const foes = o.foes.map(f => build(d, { species: f.species, level: f.level, shiny: !!f.shiny, elite: !!f.elite, ivs: f.ivs, held: f.held || '', nature: f.nature, mint: f.mint }));
+      const foes = o.foes.map(f => build(d, { species: f.species, level: f.level, shiny: !!f.shiny, elite: !!f.elite, tier: f.tier || '', ivs: f.ivs, held: f.held || '', nature: f.nature, mint: f.mint }));
       const B = { kind: o.kind, me: Math.max(0, party.findIndex(m => m.hp > 0)), fi: 0, runs: 0, over: false, used: {}, log: [], turn: 0 };
       const PVP = o.kind === 'pvp', vsTrainer = o.kind !== 'wild';    // a friend battle works like a trainer battle
       const CAP = Math.max(1, Math.min(100, o.levelCap || 100));      // Pokémon can't train past this level (set by the trainer level)
@@ -285,8 +286,12 @@
       // ---- HUDs
       const hpClass = (el, m) => { const r = m.hp / m.maxhp; el.classList.toggle('mid', r <= .5 && r > .2); el.classList.toggle('low', r <= .2); };
       const expPct = m => m.lv >= 100 ? 100 : Math.max(0, Math.min(100, (m.exp - PP.store.expForLevel(m.sp.growth, m.lv)) / Math.max(1, PP.store.expForLevel(m.sp.growth, m.lv + 1) - PP.store.expForLevel(m.sp.growth, m.lv)) * 100));
+      // a wild Pokémon's rarity, under its name (set by the game for wild battles; trainers' Pokémon have none)
+      const TIER = { common: ['Common', '#7d838d'], uncommon: ['Uncommon', '#2f9e4f'], rare: ['Rare', '#2a75bb'], vrare: ['Very rare', '#7b4fd6'],
+        'very-rare': ['Extremely rare', '#d9480f'], extreme: ['Extremely rare', '#d9480f'], boss: ['Boss', '#e3350d'], legendary: ['Legendary', '#e0a800'] };
       function hud(side) {
         const m = side === 'me' ? cur() : foe();
+        if (side === 'foe') { const t = TIER[m.tier], el = $('foeTier'); el.hidden = !t; if (t) { el.textContent = t[0]; el.style.setProperty('--c', t[1]); el.className = 'hud-tier t-' + m.tier; } }
         $(side + 'Name').innerHTML = PP.esc(m.name) + (m.shiny ? ' <span class="hud-star" title="Shiny">✦</span>' : '');
         $(side + 'Lv').innerHTML = (m.status ? `<span class="hud-st st-${m.status}">${STATUS_TAG[m.status]}</span>` : '') + 'Lv ' + m.lv;
         $(side + 'Hud').classList.toggle('legend', !!m.sp.legendary);
@@ -366,16 +371,16 @@
         const trainer = vsTrainer;
         if (PVP) startClock(randomTurn);
         if (PVP) return menu(`<div class="cmds">
-          <button class="cmd" data-c="fight" style="--c:#e03b3b"><span class="cmd-ic">${I('swords')}</span><span>Fight<small>${cur().moves.length} move${cur().moves.length === 1 ? '' : 's'}</small></span></button>
-          <button class="cmd" data-c="bag" style="--c:#e9a100" disabled><span class="cmd-ic">${I('bag')}</span><span>Bag<small>Not in friend battles</small></span></button>
-          <button class="cmd" data-c="party" style="--c:#2f9e6b"><span class="cmd-ic">${I('pokeball')}</span><span>Pokémon<small>Switch</small></span></button>
-          <button class="cmd" data-c="forfeit" style="--c:#3b6ef5"><span class="cmd-ic">${I('flee')}</span><span>Forfeit<small>Give up</small></span></button>
+          <button class="cmd" data-c="fight" style="--c:#e03b3b"><span class="cmd-ic">${I('swords')}</span><span><b class="cmd-label">Fight</b><small>${cur().moves.length} move${cur().moves.length === 1 ? '' : 's'}</small></span></button>
+          <button class="cmd" data-c="bag" style="--c:#e9a100" disabled><span class="cmd-ic">${I('bag')}</span><span><b class="cmd-label">Bag</b><small>Not in friend battles</small></span></button>
+          <button class="cmd" data-c="party" style="--c:#2f9e6b"><span class="cmd-ic">${I('pokeball')}</span><span><b class="cmd-label">Pokémon</b><small>Switch</small></span></button>
+          <button class="cmd" data-c="forfeit" style="--c:#3b6ef5"><span class="cmd-ic">${I('flee')}</span><span><b class="cmd-label">Forfeit</b><small>Give up</small></span></button>
         </div>`);
         menu(`<div class="cmds">
-          <button class="cmd" data-c="fight" style="--c:#e03b3b"><span class="cmd-ic">${I('swords')}</span><span>Fight<small>${cur().moves.length} move${cur().moves.length === 1 ? '' : 's'}</small></span></button>
-          <button class="cmd" data-c="bag" style="--c:#e9a100"><span class="cmd-ic">${I('bag')}</span><span>Bag<small>Balls &amp; medicine</small></span></button>
-          <button class="cmd" data-c="party" style="--c:#2f9e6b"><span class="cmd-ic">${I('pokeball')}</span><span>Pokémon<small>Switch</small></span></button>
-          <button class="cmd" data-c="run" style="--c:#3b6ef5" ${trainer ? 'disabled' : ''}><span class="cmd-ic">${I('flee')}</span><span>Run<small>${trainer ? 'Not from trainers' : 'Escape'}</small></span></button>
+          <button class="cmd" data-c="fight" style="--c:#e03b3b"><span class="cmd-ic">${I('swords')}</span><span><b class="cmd-label">Fight</b><small>${cur().moves.length} move${cur().moves.length === 1 ? '' : 's'}</small></span></button>
+          <button class="cmd" data-c="bag" style="--c:#e9a100"><span class="cmd-ic">${I('bag')}</span><span><b class="cmd-label">Bag</b><small>Balls &amp; medicine</small></span></button>
+          <button class="cmd" data-c="party" style="--c:#2f9e6b"><span class="cmd-ic">${I('pokeball')}</span><span><b class="cmd-label">Pokémon</b><small>Switch</small></span></button>
+          <button class="cmd" data-c="run" style="--c:#3b6ef5" ${trainer ? 'disabled' : ''}><span class="cmd-ic">${I('flee')}</span><span><b class="cmd-label">Run</b><small>${trainer ? 'Not from trainers' : 'Escape'}</small></span></button>
         </div>`);
         if (auto) { $('msgText').textContent = `Auto battle: ${cur().name} is choosing a move…`; autoSoon(); }
       }

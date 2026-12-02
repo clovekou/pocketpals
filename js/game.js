@@ -11,6 +11,16 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   let questOpen = (() => { try { return localStorage.getItem('pp2.questOpen') === '1'; } catch (e) { return false; } })();   // the home quest card starts folded
   let data = S.loadData();
   let save = S.loadSave(data);
+  // ---- theme colour (Settings → Theme colour): the main colour of bars, buttons and menus. Kept in the save so it
+  // follows the player to other devices, and on this device so the next start shows it straight away (index.html)
+  const UI_COLORS = [['red', 'Red', '#e3350d'], ['blue', 'Blue', '#2a75bb'], ['green', 'Green', '#2f9e4f'], ['orange', 'Orange', '#f07a10'],
+    ['pink', 'Pink', '#e0457b'], ['purple', 'Purple', '#7b4fd6'], ['teal', 'Teal', '#1a9e98'], ['black', 'Black', '#3a3a44']];
+  function applyUiColor() {
+    const c = UI_COLORS.some(x => x[0] === save.uiColor) ? save.uiColor : 'red';
+    document.documentElement.dataset.color = c;
+    try { localStorage.setItem('pp2.uiColor', c); } catch (e) {}
+  }
+  applyUiColor();
   let sheetKind = null;
   let careOpen = data.settings.careStartOpen;   // is the care menu dropped down?
   function setCare(open) {
@@ -250,7 +260,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   // ---------------- player actions ----------------
   function doAction(a) {
     const t = Date.now(), cd = save.cooldowns[a.id] || 0;
-    if (cd > t) return toast(`${a.label} is ready in ${Math.ceil((cd - t) / 1000)}s`);
+    if (a.cooldownSec > 0 && cd > t) return toast(`${a.label} is ready in ${Math.ceil((cd - t) / 1000)}s`);
     if (save.coins < a.coinCost) return toast(`Not enough ${coinName()}`);
     const n = needOf(a.need), before = save.needs[a.need];
     save.needs[a.need] = clamp(before + a.amount, 0, 100);
@@ -302,7 +312,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       // walk along the area's path: wild Pokémon jump out on the way, the end of the path finishes the trip
       if (s.walkOn && l.environment !== 'town' && petSpecies()) { commit(); startWalk(l, planWalk(l, force)); return; }
       const enc = PP.Encounters.roll(data, force ? Object.assign({}, l, { encounterChance: 100 }) : l);
-      if (enc && meet(l, enc)) { commit(); startBattle(l, [wildFoe(enc.species, enc.level, l)]); return; }
+      if (enc && meet(l, enc)) { commit(); startBattle(l, [Object.assign(wildFoe(enc.species, enc.level, l), { tier: enc.rarity })]); return; }
       const parts = exploreLoot(l);
       lastExplore = { kind: 'loot', area: l.name, parts };
       bump('explore:any'); bump('explore:' + l.id);
@@ -433,7 +443,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     PP.Audio.sfx('alert');
     setTimeout(() => {
       const f = $('walkFlash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
-      setTimeout(() => { b.hidden = true; w.battles++; startBattle(w.l, [wildFoe(stop.enc.species, stop.enc.level, w.l)], { walk: true }); }, 650);
+      setTimeout(() => { b.hidden = true; w.battles++; startBattle(w.l, [Object.assign(wildFoe(stop.enc.species, stop.enc.level, w.l), { tier: stop.enc.rarity })], { walk: true }); }, 650);
     }, 900);
   }
   /** after a battle on the path: keep walking from where it stopped */
@@ -537,7 +547,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     st.seen[sp.id] = (st.seen[sp.id] || 0) + 1; save.stats.encounters++;
     S.log('battle', `Challenged the ${l.name} boss: ${sp.name} (Lv ${l.bossLevel})`);
     commit();
-    startBattle(l, [wildFoe(sp.id, l.bossLevel, null)], { areaBoss: true });
+    startBattle(l, [Object.assign(wildFoe(sp.id, l.bossLevel, null), { tier: 'boss' })], { areaBoss: true });
   }
 
   // ---------------- Pokémon Center ----------------
@@ -627,7 +637,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   function dunWild(g, floor) {
     const w = dunWeights(g, floor);
     const e = PP.Encounters.pick(dunMons(g).map(x => Object.assign({}, x, { weight: w[x.rarity] })));
-    return e ? { species: e.p.id, level: dunLevel(g, floor) } : null;
+    return e ? { species: e.p.id, level: dunLevel(g, floor), rarity: e.rarity } : null;
   }
   function dunBoss(g) {
     const level = Math.min(100, Math.max(g.levelMin, g.levelMax) + (g.floors - 1) * g.levelPerFloor + g.bossLevelBonus);
@@ -900,7 +910,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     PP.Audio.sfx('alert');
     setTimeout(() => {
       const f = $('walkFlash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
-      setTimeout(() => { b.hidden = true; d.battles++; startBattle(dunArea(d.g), [wildFoe(foe.species, foe.level, null)], { dungeon: true, backgrounds: [bgImage(d.g.battleBackground), bgImage(d.g.background)] }); }, 650);
+      setTimeout(() => { b.hidden = true; d.battles++; startBattle(dunArea(d.g), [Object.assign(wildFoe(foe.species, foe.level, null), { tier: boss ? (foe.legend ? 'legendary' : 'boss') : foe.rarity })], { dungeon: true, backgrounds: [bgImage(d.g.battleBackground), bgImage(d.g.background)] }); }, 650);
     }, 900);
   }
   /** back from a battle in the dungeon */
@@ -1611,7 +1621,10 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   /** start a battle. Wild: foes = [{species, level}]. Trainer: ctx.trainer is set. */
   function startBattle(area, foes, ctx = {}) {
     const trainer = ctx.trainer || null;
-    foes = foes.map(f => Object.assign({}, f, f.ivs ? {} : { ivs: S.randomIvs() }, f.nature ? {} : { nature: S.randomNature() }));   // kept in pendingBattle, so a refresh meets the same Pokémon
+    foes = foes.map(f => Object.assign({}, f, f.ivs ? {} : { ivs: S.randomIvs() }, f.nature ? {} : { nature: S.randomNature() }));
+    // the rarity label under a wild Pokémon's name: from where it was found, else legendary / by its strength
+    if (!trainer) foes.forEach(f => { const sp = speciesOf(f.species);
+      if (!f.tier && sp) f.tier = sp.legendary || sp.mythical || ctx.legend ? 'legendary' : dunRarity(sp, false); });   // kept in pendingBattle, so a refresh meets the same Pokémon
     save.pendingBattle = { kind: trainer ? 'trainer' : 'wild', area: area ? area.id : '', foes, at: Date.now(),
       step: ctx.step ? ctx.step.id : '', trainer: trainer ? trainer.id : '' };            // a refresh resumes this battle
     persist();
@@ -2094,6 +2107,14 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       </div>`;
     }).join('');
   }
+  // ---- bag: the same category tabs as the shop (only the ones the player has items in), with "All" first ----
+  let bagCat = 'all';
+  const knownCat = i => data.categories.some(c => c.id === i.category);
+  function bagTabs(owned) {
+    const tabs = data.categories.filter(c => owned.some(i => i.category === c.id)).map(c => ({ id: c.id, name: c.name }));
+    if (owned.some(i => !knownCat(i))) tabs.push({ id: 'none', name: 'Other' });
+    return [{ id: 'all', name: 'All' }].concat(tabs);
+  }
   function shopTabsHTML() {
     return shopTabs().map(t => `<button class="cat-tab${t.id === shopCat && !shopQuery.trim() ? ' on' : ''}" data-do="cat" data-id="${esc(t.id)}">${esc(t.name)}</button>`).join('');
   }
@@ -2140,17 +2161,17 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       const s = data.settings, L = save.login, gifts = loginGifts(), n = s.loginDays, today = L.last === dayKey();
       loginNew = null;
       const days = Object.keys(gifts).map(Number).sort((a, b) => a - b);
-      const next = days.find(d => d > L.days), big = days.filter(d => gifts[d].items.length);
-      const nextBig = big.find(d => d > L.days), nbEgg = nextBig && gifts[nextBig].items.map(([id]) => itemOf(id)).find(isEgg);
+      const next = days.find(d => d > L.days), big = days.filter(d => gifts[d].items.some(([id]) => isEgg(itemOf(id))));   // the bar marks only the Egg days
+      const nextBig = big.find(d => d > L.days);
       const ms = Math.max(0, nextReset() - Date.now()), hh = Math.floor(ms / 3600e3), mm = Math.floor(ms % 3600e3 / 60000);
       const cells = Array.from({ length: n }, (_, i) => {
         const day = i + 1, got = day <= L.days, isToday = today && day === L.days, g = gifts[day], egg = g && g.items.map(([id]) => itemOf(id)).find(isEgg);
         return `<div class="lg-day${got ? ' got' : ''}${isToday ? ' today' : ''}${g ? ' gift' : ''}${egg ? ' egg' : ''}${day === next ? ' next' : ''}" ${g ? `title="${esc(giftText(g))}"` : ''}${egg ? ` style="--c:${EGG_COLOR[egg.egg]}"` : ''}>
-          <small>${day}</small>${g ? giftIcon(g) : '<i class="lg-dot"></i>'}${g && (g.items.length + (g.coins ? 1 : 0) + (g.gems ? 1 : 0)) > 1 ? '<i class="lg-more">+</i>' : ''}${got ? `<span class="lg-check">${I('check')}</span>` : ''}${isToday ? '<em class="lg-tag">Today</em>' : day === next ? '<em class="lg-tag nx">Next</em>' : ''}</div>`;
+          <small>${day}</small>${g ? giftIcon(g) + `<b class="lg-qty">${esc(rewardQty(g))}</b>` : '<i class="lg-dot"></i>'}${g && (g.items.length + (g.coins ? 1 : 0) + (g.gems ? 1 : 0)) > 1 ? '<i class="lg-more">+</i>' : ''}${got ? `<span class="lg-check">${I('check')}</span>` : ''}${isToday ? '<em class="lg-tag">Today</em>' : day === next ? '<em class="lg-tag nx">Next</em>' : ''}</div>`;
       }).join('');
-      const marks = big.map(d => { const egg = gifts[d].items.map(([id]) => itemOf(id)).find(isEgg); return `<span class="lg-mark${d <= L.days ? ' done' : ''}" style="left:${d / n * 100}%;--c:${egg ? EGG_COLOR[egg.egg] : 'var(--gold)'}" title="Day ${d}: ${esc(giftText(gifts[d]))}">${egg ? I('egg') : I('gift')}</span>`; }).join('');
+      const marks = big.map(d => { const egg = gifts[d].items.map(([id]) => itemOf(id)).find(isEgg); return `<span class="lg-mark${d <= L.days ? ' done' : ''}" style="left:${d / n * 100}%;--c:${egg ? EGG_COLOR[egg.egg] : 'var(--gold)'}" title="Day ${d}: ${esc(giftText(gifts[d]))}">${rewardArt(gifts[d])}</span>`; }).join('');
       const rows = days.map(day => { const g = gifts[day], it = g.items.length && itemOf(g.items[0][0]), hatch = g.items.map(([id]) => itemOf(id)).find(x => isEgg(x) && save.inventory[x.id] > 0);
-        return `<div class="row lg-row${day <= L.days ? ' lg-done' : ''}${day === next ? ' lg-nextrow' : ''}"><span class="row-ic${it && it.image ? ' has-pic' : ''}" style="--c:${it ? itemColor(it) : 'var(--gold)'}">${it ? (isEgg(it) ? I('egg') : itemPic(it)) : I(g.gems ? 'gem' : 'coin')}</span>
+        return `<div class="row lg-row${day <= L.days ? ' lg-done' : ''}${day === next ? ' lg-nextrow' : ''}"><span class="row-ic${it && it.image ? ' has-pic' : ''}" style="--c:${it ? itemColor(it) : 'var(--gold)'}">${rewardArt(g)}</span>
           <div class="row-main"><div class="row-title">Day ${day}${day <= L.days ? ' <span class="qty">✓ Collected</span>' : day === next ? ' <span class="qty lg-soon">Up next</span>' : ''}</div><div class="row-sub">${esc(giftText(g))}</div></div>
           <div class="row-side">${hatch && day <= L.days ? `<button class="btn btn-primary btn-sm" data-do="hatch" data-id="${esc(hatch.id)}">${I('egg')}Hatch</button>` : ''}</div></div>`; }).join('');
       return { title: 'Daily login', body: `
@@ -2158,15 +2179,19 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
           <div class="lg-hero-top"><span class="lg-flame${L.streak > 1 ? ' hot' : ''}">${I('flame')}${L.streak || 0}-day streak</span><span class="lg-when">${today ? `Next check-in in ${hh ? hh + 'h ' : ''}${mm}m` : 'Check in today!'}</span></div>
           <div class="lg-big"><span>Day</span><b>${L.days}</b><small>/ ${n}</small></div>
           <div class="lg-track"><i style="width:${L.days / n * 100}%"></i>${marks}</div>
-          <p class="lg-teaser">${nextBig ? `${nbEgg ? I('egg') : I('gift')}<span><b>${esc(giftText(gifts[nextBig]))}</b> in ${nextBig - L.days} more day${nextBig - L.days === 1 ? '' : 's'}!</span>` : `${I('star')}<span>Calendar complete! A new one starts next login.</span>`}</p>
+          <p class="lg-teaser">${nextBig ? `<span class="lg-teaser-ic">${rewardArt(gifts[nextBig])}</span><span><b>${esc(giftText(gifts[nextBig]))}</b> in ${nextBig - L.days} more day${nextBig - L.days === 1 ? '' : 's'}!</span>` : `${I('star')}<span>Calendar complete! A new one starts next login.</span>`}</p>
         </div>
         <div class="lg-grid">${cells}</div>
         <p class="muted lg-note">${s.loginStreak ? 'Log in every day: missing a day starts the calendar over.' : 'Every day you play counts, even with breaks.'} After day ${n} a new calendar starts.${L.best > 1 ? ` Best streak: ${L.best} days.` : ''}${L.rounds ? ` Calendars finished: ${L.rounds}.` : ''}</p>
         <div class="sec-label">All rewards</div>${rows || '<div class="muted">No rewards are set for this calendar.</div>'}` };
     },
     bag() {
-      const owned = data.items.filter(i => save.inventory[i.id] > 0);
-      return { title: data.settings.tabBag, body: owned.length ? owned.map(it => `
+      const all = data.items.filter(i => save.inventory[i.id] > 0), tabs = bagTabs(all);
+      if (!tabs.some(t => t.id === bagCat)) bagCat = 'all';
+      const owned = bagCat === 'all' ? all : all.filter(i => (bagCat === 'none' ? !knownCat(i) : i.category === bagCat));
+      const tabsHTML = all.length ? `<div class="cat-tabs bag-tabs" role="tablist">${tabs.map(t => { const n = t.id === 'all' ? all.length : all.filter(i => (t.id === 'none' ? !knownCat(i) : i.category === t.id)).length;
+        return `<button class="cat-tab${t.id === bagCat ? ' on' : ''}" role="tab" aria-selected="${t.id === bagCat}" data-do="bag-cat" data-id="${esc(t.id)}">${esc(t.name)}<span class="cat-n">${n}</span></button>`; }).join('')}</div>` : '';
+      return { title: data.settings.tabBag, body: tabsHTML + (owned.length ? owned.map(it => `
         <div class="row"><span class="row-ic${it.image ? ' has-pic' : ''}" style="--c:${itemColor(it)}">${itemPic(it)}</span>
           <div class="row-main"><div class="row-title">${esc(it.name)} <span class="qty tnum">×${fmt(save.inventory[it.id])}</span></div>
           <div class="row-sub">${esc(it.description || (it.effectNeed !== 'none' ? `${it.effectAmount >= 0 ? '+' : ''}${it.effectAmount} ${needOf(it.effectNeed).label}` : ''))}</div>
@@ -2177,7 +2202,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
             ${evoItemIds().has(it.id) || it.id === 'rare-candy' || isMint(it) ? `<button class="btn btn-primary btn-sm" data-do="bag-on" data-id="${esc(it.id)}" data-mode="use">Use on…</button>` : ''}
             ${holdable(it) ? `<button class="btn btn-sm" data-do="bag-on" data-id="${esc(it.id)}" data-mode="give">Give</button>` : ''}
             ${it.sell > 0 ? `<button class="btn btn-sm" data-do="sell" data-id="${esc(it.id)}">Sell ${fmt(it.sell)}</button>` : ''}
-          </div></div>${bagPick && bagPick.id === it.id ? bagPickHTML(it) : ''}`).join('') : empty('bag', 'Your bag is empty', 'Buy things in the shop or find them while exploring.', data.settings.shopOpen ? { label: `Visit the ${data.settings.tabShop}`, kind: 'shop' } : null) };
+          </div></div>${bagPick && bagPick.id === it.id ? bagPickHTML(it) : ''}`).join('') : empty('bag', 'Your bag is empty', 'Buy things in the shop or find them while exploring.', data.settings.shopOpen ? { label: `Visit the ${data.settings.tabShop}`, kind: 'shop' } : null)) };
     },
     shop() {
       if (!data.settings.shopOpen) return { title: data.settings.tabShop, body: empty('cart', 'The shop is closed', 'Check back later.') };
@@ -2456,6 +2481,10 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         ${owned.length ? `<div class="icon-grid">${owned.map(p => { const pic = PP.Sprite.portrait(p.folder);
           return `<button class="icon-pick${p.id === icon ? ' on' : ''}" data-do="avatar" data-id="${esc(p.id)}" title="${esc(p.name)}" aria-pressed="${p.id === icon}">${pic ? `<img ${picAttrs(p, ownShiny(p))} alt="">` : I('pokeball')}<span>${esc(p.name)}</span></button>`; }).join('')}</div>
           <p class="muted" style="margin-top:8px;text-align:left">Pick from the Pokémon in your PC box.</p>` : '<p class="muted" style="text-align:left">Choose a starter first.</p>'}
+        <div class="sec-label">Theme colour</div>
+        <div class="color-row" role="radiogroup" aria-label="Theme colour">${UI_COLORS.map(([id, name, hex]) => { const on = (save.uiColor || 'red') === id;
+          return `<button class="color-dot${on ? ' on' : ''}" role="radio" aria-checked="${on}" data-do="ui-color" data-id="${id}" style="--sw:${hex}" title="${name}">
+            <span class="color-ball" aria-hidden="true"></span><span class="color-name">${name}</span></button>`; }).join('')}</div>
         <div class="sec-label">Sound</div>
         ${[['music', 'music', 'Music', data.settings.musicOn], ['sfx', 'bolt', 'Sound effects', data.settings.soundOn]].map(([k, ic, label, on]) => { const v = on ? PP.Audio.level(k) : 0; return `
         <div class="row vol-row"><span class="row-ic" style="--c:var(--accent)">${I(ic)}</span>
@@ -2690,7 +2719,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   const remoteName = e => (e && (e.n || (speciesOf(e.s) || {}).name)) || 'Pokémon';
   /** a speech bubble with the speaker's face, its tail pointing down at (x, top); grows in over the first moment (age s) */
   function drawTalk(g, x, top, text, face, W, age) {
-    const font = '700 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    const font = '700 13px "Pixelify Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
     g.save(); g.font = font;
     const maxW = 150, lines = [];
     String(text).split(' ').forEach(w => { const l = lines[lines.length - 1]; if (l != null && g.measureText(l + ' ' + w).width <= maxW) lines[lines.length - 1] = l + ' ' + w; else lines.push(w); });
@@ -3296,6 +3325,32 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
 
   // ---------------- Eggs (daily login): hatch into a random Pokémon of the Egg's tier ----------------
   const EGG_COLOR = { mystery: '#2fa39a', rare: '#3b6ef5', epic: '#9b51e0', legendary: '#e9a100' };
+  /** small drawn pictures for rewards, in the game's outlined style: an Egg for each tier, a coin, a gem.
+   *  Mystery: a "?" on it; Rare: spots; Epic: a zigzag band; Legendary: golden with a star. */
+  const OUT = '#24221f';
+  function eggArt(tier) {
+    const c = EGG_COLOR[tier] || EGG_COLOR.mystery;
+    const mark = {
+      mystery: `<text x="12" y="20.5" text-anchor="middle" font-size="11" font-weight="900" font-family="Pixelify Sans, system-ui, sans-serif" fill="${c}">?</text>`,
+      rare: `<circle cx="8" cy="13" r="2.6" fill="${c}"/><circle cx="15.6" cy="9.5" r="2" fill="${c}"/><circle cx="14.6" cy="19" r="3" fill="${c}"/><circle cx="7.6" cy="21.4" r="1.7" fill="${c}"/>`,
+      epic: `<path d="M3.6 15.5 L7 12.5 L10.4 15.5 L13.6 12.5 L17 15.5 L20.4 12.5 L20.8 17.5 L17 20.5 L13.6 17.5 L10.4 20.5 L7 17.5 L3.4 20.5 Z" fill="${c}"/>`,
+      legendary: `<path d="M12 10.2 L13.7 14 L17.8 14.3 L14.7 17 L15.7 21 L12 18.8 L8.3 21 L9.3 17 L6.2 14.3 L10.3 14 Z" fill="#fff6c8" stroke="${OUT}" stroke-width="1.2" stroke-linejoin="round"/>`,
+    }[tier] || '';
+    const shell = tier === 'legendary' ? c : '#fffaf0';
+    return `<svg class="px-art" viewBox="0 0 24 28" aria-hidden="true"><path d="M12 1.5C6.6 1.5 3 10 3 16.6 3 22.6 7 26.5 12 26.5s9-3.9 9-9.9C21 10 17.4 1.5 12 1.5z" fill="${shell}" stroke="${OUT}" stroke-width="2"/>` +
+      `${mark}<ellipse cx="8.4" cy="7.6" rx="1.6" ry="2.4" fill="#fff" opacity=".85"/></svg>`;
+  }
+  const coinArt = () => `<svg class="px-art" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#ffcb05" stroke="${OUT}" stroke-width="2"/>` +
+    `<circle cx="12" cy="12" r="6.4" fill="none" stroke="#c79a00" stroke-width="1.8"/><path d="M12 8.2v7.6" stroke="#c79a00" stroke-width="2" stroke-linecap="round"/>` +
+    `<path d="M6.5 8.5a7 7 0 0 1 3.5-3.2" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".9"/></svg>`;
+  const gemArt = () => `<svg class="px-art" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10l5 6.5L12 22 2 9.5z" fill="#9b6bff" stroke="${OUT}" stroke-width="2" stroke-linejoin="round"/>` +
+    `<path d="M2.5 9.5h19M7 3l3 6.5L12 22M17 3l-3 6.5L12 22" stroke="#5b33c4" stroke-width="1.2" fill="none" stroke-linejoin="round"/><path d="M8.2 4.6l1.6 3.4" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/></svg>`;
+  /** 1500 → "1.5K", 2000000 → "2M": amounts that fit in a small calendar box */
+  const shortNum = n => n >= 1e6 ? +(n / 1e6).toFixed(n % 1e6 ? 1 : 0) + 'M' : n >= 1e4 ? +(n / 1e3).toFixed(n % 1e3 ? 1 : 0) + 'K' : String(n);
+  /** how much of a day's main reward (the one its picture shows: an item first, then coins, then gems): "×2" or an amount */
+  const rewardQty = g => g.items.length ? '×' + g.items[0][1] : shortNum(g.coins || g.gems);
+  /** the picture for one reward: an Egg in its tier, the item's own picture, or a coin / gem */
+  const rewardArt = g => { const it = g.items.length && itemOf(g.items[0][0]); return it ? (isEgg(it) ? eggArt(it.egg) : itemPic(it)) : g.coins ? coinArt() : gemArt(); };
   const EGG_NAME = { mystery: 'Mystery', rare: 'Rare', epic: 'Epic', legendary: 'Legendary' };
   const isEgg = it => !!(it && it.egg && it.egg !== 'none');
   const bstOf = p => p.hp + p.atk + p.def + p.spatk + p.spdef + p.speed;
@@ -3471,8 +3526,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   /** the picture for a calendar day: the item's (an Egg in its tier colour), else a gem or coin */
   function giftIcon(g) {
     const it = g.items.length && itemOf(g.items[0][0]);
-    if (it) return isEgg(it) ? `<span class="lg-ic" style="--c:${EGG_COLOR[it.egg]}">${I('egg')}</span>` : `<span class="lg-ic">${itemPic(it)}</span>`;
-    return `<span class="lg-ic" style="--c:var(--gold)">${I(g.gems ? 'gem' : 'coin')}</span>`;
+    return `<span class="lg-ic"${it && isEgg(it) ? ` style="--c:${EGG_COLOR[it.egg]}"` : ''}>${rewardArt(g)}</span>`;
   }
   /** count today once; returns true when it's a new login day */
   function checkIn() {
@@ -3869,6 +3923,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'pals-view': palsView = id; renderSheet(); break;
       case 'avatar': setAvatar(id); break;
       case 'choose-starter': { const sp = data.pokemon.find(p => p.id === starterPick); if (sp) choose(sp); break; }
+      case 'bag-cat': bagCat = id; bagPick = null; renderSheet(); $('sheetBody').scrollTop = 0; break;
       case 'cat': {
         shopCat = id; shopQuery = '';
         const s = $('shopSearch'); if (s) s.value = '';
@@ -3910,6 +3965,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'area-boss': areaBoss(locOf(id)); break;
       case 'install': installApp(); break;
       case 'evolve': { const e = save.box.find(x => x.uid === id), to = e && canEvolve(e, 'level'); if (to) { boxDetail = null; renderSheet(); queueEvolution(e, to); } break; }
+      case 'ui-color': if (UI_COLORS.some(x => x[0] === id)) { save.uiColor = id; applyUiColor(); commit(); } break;
       case 'card-theme': { const t = CARD_THEMES.find(x => x.id === id); if (t && t.ok()) { save.cardTheme = id; commit(); } break; }
       case 'backup-save': backupSave(); break;
       case 'dun-go': startDungeon(dunOf(id)); break;
@@ -4024,6 +4080,13 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   ['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
   document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
 
+  // ---------------- tap sounds on the bottom bar, the sub-tabs and the category tabs ----------------
+  // (captured first, so a tab that opens a screen still makes its sound even if the screen stops the click)
+  document.addEventListener('click', e => {
+    const t = e.target.closest && e.target.closest('.tabbar .tab, .seg-btn, .cat-tab, .battle .tab'); if (!t || t.disabled) return;
+    PP.Audio.sfx(t.classList.contains('closed') ? 'locked' : t.classList.contains('center') ? 'tabcenter' : 'tab');
+  }, true);
+
   // ---------------- live sync with the admin ----------------
   window.addEventListener('pp-admin-edit', e => toast(e.detail.full ? 'An admin started your game over' : 'An admin updated your account'));
   S.onExternal(k => {
@@ -4037,6 +4100,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (k === 'save' || k === 'all') {
       const s = S.rawSave();
       save = s ? S.normalizeSave(s, data) : S.newSave(data);
+      applyUiColor();
     }
     if (k === 'data' || k === 'save' || k === 'all') { ensureDaily(); questNotices(true); }
     if (k !== 'log') {

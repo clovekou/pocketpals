@@ -66,13 +66,18 @@
   <link rel="dns-prefetch" href="https://veekun.com">
   <link rel="dns-prefetch" href="https://play.pokemonshowdown.com">
   <script>
+    // the player's theme colour (Settings → Theme colour), set before the page is drawn so it doesn't flash red first
+    try { document.documentElement.dataset.color = localStorage.getItem('pp2.uiColor') || 'red'; } catch (e) {}
     // keep pictures and game files on the device so the game opens quickly next time (see sw.js)
     if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
   </script>
   <title>Pocket Pals</title>
-  <link rel="stylesheet" href="css/base.css?v=159">
-  <link rel="stylesheet" href="css/game.css?v=159">
-  <link rel="stylesheet" href="css/battle.css?v=159">
+  <link rel="stylesheet" href="css/base.css?v=174">
+  <link rel="stylesheet" href="css/game.css?v=174">
+  <link rel="stylesheet" href="css/battle.css?v=174">
+  <link rel="stylesheet" href="css/ds.css?v=174">
+  <link rel="preload" href="assets/fonts/pixelify-sans-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/pixelify-sans-700.woff2" as="font" type="font/woff2" crossorigin>
 </head>
 <body>
   <div class="app" id="app">
@@ -150,28 +155,28 @@
     </div>
   </div>
 
-  <script src="js/icons.js?v=159"></script>
-  <script src="js/update.js?v=159"></script>
-  <script src="js/catalog-items.js?v=159"></script>
-  <script src="js/catalog-item-text.js?v=159"></script>
-  <script src="js/catalog-pokemon.js?v=159"></script>
-  <script src="js/catalog-moves.js?v=159"></script>
-  <script src="js/catalog-evolution.js?v=159"></script>
-  <script src="js/content-lumera.js?v=159"></script>
-  <script src="js/content-gen1.js?v=159"></script>
-  <script src="js/schema.js?v=159"></script>
-  <script src="js/store.js?v=159"></script>
-  <script src="js/sprite.js?v=159"></script>
-  <script src="js/online/firebase-config.js?v=159"></script>
-  <script src="js/online/cloud.js?v=159"></script>
-  <script src="js/online/social.js?v=159"></script>
-  <script src="js/engine/progression.js?v=159"></script>
-  <script src="js/engine/encounters.js?v=159"></script>
-  <script src="js/audio.js?v=159"></script>
-  <script src="js/held.js?v=159"></script>
-  <script src="js/battle.js?v=159"></script>
-  <script src="js/engine/story.js?v=159"></script>
-  <script src="js/dialogs.js?v=159"></script>
-  <script src="js/game.js?v=159"></script>
+  <script src="js/icons.js?v=174"></script>
+  <script src="js/update.js?v=174"></script>
+  <script src="js/catalog-items.js?v=174"></script>
+  <script src="js/catalog-item-text.js?v=174"></script>
+  <script src="js/catalog-pokemon.js?v=174"></script>
+  <script src="js/catalog-moves.js?v=174"></script>
+  <script src="js/catalog-evolution.js?v=174"></script>
+  <script src="js/content-lumera.js?v=174"></script>
+  <script src="js/content-gen1.js?v=174"></script>
+  <script src="js/schema.js?v=174"></script>
+  <script src="js/store.js?v=174"></script>
+  <script src="js/sprite.js?v=174"></script>
+  <script src="js/online/firebase-config.js?v=174"></script>
+  <script src="js/online/cloud.js?v=174"></script>
+  <script src="js/online/social.js?v=174"></script>
+  <script src="js/engine/progression.js?v=174"></script>
+  <script src="js/engine/encounters.js?v=174"></script>
+  <script src="js/audio.js?v=174"></script>
+  <script src="js/held.js?v=174"></script>
+  <script src="js/battle.js?v=174"></script>
+  <script src="js/engine/story.js?v=174"></script>
+  <script src="js/dialogs.js?v=174"></script>
+  <script src="js/game.js?v=174"></script>
 </body>
 </html>

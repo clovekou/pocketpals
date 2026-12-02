@@ -37,13 +37,29 @@ const DUNGEON_TIERS = [
 PP.ULTRA_BEASTS = ['nihilego', 'buzzwole', 'pheromosa', 'xurkitree', 'celesteela', 'kartana', 'guzzlord', 'poipole', 'naganadel', 'stakataka', 'blacephalon'];
 PP.TYPES = { normal: '#9a9a7a', fire: '#ee7f30', water: '#4f8ff0', grass: '#5fb544', electric: '#d9ad00', ice: '#5fc4c4', fighting: '#c03028', poison: '#a040a0', ground: '#c9a046', flying: '#8f7fe8', psychic: '#f85888', bug: '#98ac20', rock: '#b49d3c', ghost: '#705898', dragon: '#6f3cf0', dark: '#705848', steel: '#9a9abb', fairy: '#e898c8' };
 
+// The daily login calendar's built-in rewards: something every day, growing through the month, with an Egg at the
+// end of each week. [coins, gems, item, how many]
+PP.LOGIN_PLAN = {
+  1: [100], 2: [100], 3: [0, 0, 'poke-ball', 5], 4: [100], 5: [0, 5], 6: [0, 0, 'potion', 3], 7: [0, 0, 'mystery-egg', 1],
+  8: [150], 9: [150], 10: [0, 0, 'great-ball', 3], 11: [150], 12: [0, 10], 13: [0, 0, 'super-potion', 2], 14: [0, 0, 'rare-egg', 1],
+  15: [200], 16: [200], 17: [0, 0, 'ultra-ball', 2], 18: [200], 19: [0, 15], 20: [0, 0, 'revive', 2], 21: [0, 0, 'epic-egg', 1],
+  22: [250], 23: [250], 24: [0, 0, 'rare-candy', 1], 25: [250], 26: [0, 20], 27: [0, 0, 'hyper-potion', 2], 28: [500],
+  29: [0, 0, 'ultra-ball', 5], 30: [0, 30], 31: [0, 0, 'legendary-egg', 1],
+};
+PP.loginRow = day => { const [coins = 0, gems = 0, item = 'none', qty = 0] = PP.LOGIN_PLAN[day] || []; return { id: 'day-' + day, day, coins, gems, item, qty }; };
+
 PP.SCHEMA = {
   version: 1,
   // Bump this when new default rows are added (e.g. a rebuilt item catalogue). Saved game data from
   // an older version gets the new rows merged in; rows the admin already has are left alone.
-  contentVersion: 52,
+  contentVersion: 55,
   // One-time changes to rows of older saved data (e.g. retiring areas that were replaced).
   rowUpdates: [
+    // v54: every day of the login calendar gives something (coins, gems or an item), not only the Egg days
+    ...Object.keys(PP.LOGIN_PLAN).filter(d => !/-egg$/.test(PP.LOGIN_PLAN[d][2] || '')).map(d => {
+      const r = PP.loginRow(+d); return { v: 54, collection: 'loginRewards', ids: [r.id], set: { coins: r.coins, gems: r.gems, item: r.item, qty: r.qty } }; }),
+    // v53: caring for your Pokémon (Feed, Play, Wash, Rest and any others) has no wait between uses
+    { v: 53, collection: 'actions', ids: '*', set: { cooldownSec: 0 } },
     // v52: Hoopa, very rarely, waits at the bottom of the Golden Vault instead of its boss (0.2% of runs that reach it)
     { v: 52, collection: 'dungeons', ids: ['treasure-vault'], set: { legend: 'hoopa', legendChance: 0.2 } },
     // v51: all 920 moves with their real effects, and every Pokémon's real level-up moves (tools/build_moves.py).
@@ -193,6 +209,7 @@ PP.SCHEMA = {
   // One-time setting changes applied to saved data older than `v` (new defaults that should win over
   // values saved before they existed). The admin can change them again afterwards.
   settingsUpdates: [
+    { v: 55, set: { wildLabel: '' } },                            // the "Gen 1" tab above Explore → Wild battles is hidden
     { v: 3, set: { homeBackground: 'green-meadow', tabPals: 'Pokemon', tabParty: 'Friends' } },
     { v: 5, set: { expGrowth: 1.06 } },
     { v: 13, set: { professorName: 'Professor Kou' } },
@@ -378,7 +395,7 @@ PP.SCHEMA = {
       { key: 'showQuest', label: 'Show quest card', type: 'bool', def: true },
       { key: 'showLocation', label: 'Show area card', type: 'bool', def: false, help: 'The small card on the home screen with your current area and how many areas are open.' },
       { key: 'storyMode', label: 'Story mode', type: 'bool', def: false, help: 'Off hides the Story tab in Explore and Quests, and areas no longer wait on story steps. Players keep their story progress for when it is switched back on.' },
-      { key: 'wildLabel', label: 'Label above the wild areas', type: 'text', def: 'Gen 1', max: 20, help: 'Shown as a tab above Explore → Wild battles. Leave empty to hide it.' },
+      { key: 'wildLabel', label: 'Label above the wild areas', type: 'text', def: '', max: 20, help: 'Shown as a tab above Explore → Wild battles. Leave empty to hide it.' },
       { key: 'exploreOpen', label: 'Exploring open', type: 'bool', def: true },
       { key: 'shopOpen', label: 'Shop open', type: 'bool', def: true },
       { key: 'tabHome', label: 'Tab name: Home', type: 'text', def: 'Home', max: 12 },
@@ -697,7 +714,7 @@ PP.SCHEMA = {
       label: 'Care actions', single: 'Action', icon: 'star',
       desc: 'The round buttons on the left of the home screen.',
       title: r => r.label,
-      sub: r => `${r.amount >= 0 ? '+' : ''}${r.amount} ${r.need} · ${r.exp} EXP · every ${r.cooldownSec}s${r.coinCost ? ` · costs ${r.coinCost}` : ''}`,
+      sub: r => `${r.amount >= 0 ? '+' : ''}${r.amount} ${r.need} · ${r.exp} EXP · ${r.cooldownSec ? `every ${r.cooldownSec}s` : 'no wait'}${r.coinCost ? ` · costs ${r.coinCost}` : ''}`,
       color: (r, d) => (d.needs.find(n => n.id === r.need) || {}).color,
       off: r => !r.enabled,
       fields: [
@@ -709,15 +726,15 @@ PP.SCHEMA = {
         { key: 'amount', label: 'By', type: 'int', min: -100, max: 100, def: 20 },
         { key: 'exp', label: 'EXP gained', type: 'int', min: 0, max: 1e6, def: 5 },
         { key: 'coinCost', label: 'Costs', type: 'int', min: 0, max: 1e9, def: 0, suffix: 'coins' },
-        { key: 'cooldownSec', label: 'Cooldown', type: 'int', min: 0, max: 86400, def: 30, suffix: 'sec' },
+        { key: 'cooldownSec', label: 'Cooldown', type: 'int', min: 0, max: 86400, def: 0, suffix: 'sec', help: '0 = no wait.' },
         { key: 'anim', label: 'Pokémon animation', type: 'select', options: [['none', 'None'], ['Hop', 'Hop'], ['Eat', 'Eat'], ['Sleep', 'Sleep'], ['Nod', 'Nod'], ['Pose', 'Pose'], ['Attack', 'Attack']], def: 'Hop', help: 'What your Pokémon does when the button is pressed.' },
         { key: 'emotion', label: 'Reaction face', type: 'select', optionsFrom: 'emotionsOrNone', def: 'Happy', help: 'The portrait in its speech bubble afterwards (Game settings → Pokémon sets how often).' },
       ],
       rows: [
-        { id: 'feed', label: 'Feed', icon: 'apple', enabled: true, need: 'food', amount: 20, exp: 5, coinCost: 0, cooldownSec: 30, anim: 'Eat', emotion: 'Happy' },
-        { id: 'play', label: 'Play', icon: 'star', enabled: true, need: 'joy', amount: 15, exp: 8, coinCost: 0, cooldownSec: 30, anim: 'Hop', emotion: 'Joyous' },
-        { id: 'wash', label: 'Wash', icon: 'drop', enabled: true, need: 'hygiene', amount: 25, exp: 5, coinCost: 0, cooldownSec: 60, anim: 'Nod', emotion: 'Inspired' },
-        { id: 'rest', label: 'Rest', icon: 'moon', enabled: true, need: 'energy', amount: 30, exp: 3, coinCost: 0, cooldownSec: 120, anim: 'Sleep', emotion: 'Sigh' },
+        { id: 'feed', label: 'Feed', icon: 'apple', enabled: true, need: 'food', amount: 20, exp: 5, coinCost: 0, cooldownSec: 0, anim: 'Eat', emotion: 'Happy' },
+        { id: 'play', label: 'Play', icon: 'star', enabled: true, need: 'joy', amount: 15, exp: 8, coinCost: 0, cooldownSec: 0, anim: 'Hop', emotion: 'Joyous' },
+        { id: 'wash', label: 'Wash', icon: 'drop', enabled: true, need: 'hygiene', amount: 25, exp: 5, coinCost: 0, cooldownSec: 0, anim: 'Nod', emotion: 'Inspired' },
+        { id: 'rest', label: 'Rest', icon: 'moon', enabled: true, need: 'energy', amount: 30, exp: 3, coinCost: 0, cooldownSec: 0, anim: 'Sleep', emotion: 'Sigh' },
       ],
     },
 
@@ -1092,9 +1109,8 @@ PP.SCHEMA = {
         { key: 'item', label: 'Item', type: 'select', optionsFrom: 'itemsOrNone', def: 'none' },
         { key: 'qty', label: 'How many of the item', type: 'int', min: 0, max: 999, def: 1 },
       ],
-      // one row for every day of the default 31-day calendar; Eggs on days 7, 14, 21 and 31
-      rows: Array.from({ length: 31 }, (_, i) => { const day = i + 1, egg = { 7: 'mystery-egg', 14: 'rare-egg', 21: 'epic-egg', 31: 'legendary-egg' }[day];
-        return { id: 'day-' + day, day, coins: 0, gems: 0, item: egg || 'none', qty: egg ? 1 : 0 }; }),
+      // one row for every day of the default 31-day calendar (PP.LOGIN_PLAN); Eggs on days 7, 14, 21 and 31
+      rows: Array.from({ length: 31 }, (_, i) => PP.loginRow(i + 1)),
     },
   },
 

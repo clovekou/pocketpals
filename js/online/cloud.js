@@ -87,6 +87,22 @@ window.PP = window.PP || {};
   const SAVE_EVERY = 20000;                                   // at most one cloud save write per 20 s
   const nameKey = n => encodeURIComponent(String(n).trim().toLowerCase());
   let db, auth, uid, saveTimer = null, lastPushed = '', wiping = false;   // wiping: an admin removed this player
+  let synced = false, seenRemote = '';   // synced: this device's save was compared with the cloud copy, so it may upload
+
+  // ---- which copy of a save to keep ----
+  // lastTick can't decide this: it is the time the game was last open, and it moves to "now" every second the game
+  // runs, so an old copy on a phone that was just opened looked newest and was uploaded over newer progress (players
+  // fell from Lv 26 back to Lv 18). Instead: a started-over or admin-edited game (a higher gen) wins, then more progress.
+  const genOf = s => Number(s && (s.gen || s.createdAt)) || 0;
+  const progressOf = s => { s = s || {}; return [Number(s.level) || 0, Number(s.exp) || 0, Object.keys((s.dex || {}).caught || {}).length]; };
+  /** > 0: a is further along than b, < 0: b is, 0: can't tell */
+  function compareSaves(a, b) {
+    if (genOf(a) !== genOf(b)) return genOf(a) - genOf(b);
+    const x = progressOf(a), y = progressOf(b);
+    for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i];
+    return 0;
+  }
+  const parse = j => { try { return JSON.parse(j || 'null'); } catch (e) { return null; } };
 
   function signIn() {
     const p = new firebase.auth.GoogleAuthProvider();
@@ -119,6 +135,7 @@ window.PP = window.PP || {};
     uid = u.uid;
     Cloud.user = { uid, email: (u.email || '').toLowerCase(), name: u.displayName || '' };
     const local = S.rawSave(), localOwner = localStorage.getItem(OWNER_KEY);
+    const localTick = Number(local && local.lastTick) || 0;   // read before the game starts and moves it to "now"
     // every read at once (one round trip instead of one after another)
     const accessP = db.doc('config/access').get().then(() => true, () => false);   // only admins may read it
     const gameP = db.doc('config/game').get();
@@ -128,7 +145,7 @@ window.PP = window.PP || {};
     if (PAGE === 'game' && local && localOwner === uid && localStorage.getItem(KEYS.data)) {
       hookWrites(); go();
       accessP.then(a => { Cloud.admin = a; });
-      catchUp(gameP, saveP, accessP).catch(e => console.warn('Background sync', e));
+      catchUp(gameP, saveP, accessP, localTick).catch(e => { console.warn('Background sync', e); synced = true; listen(); });
       return;
     }
 
@@ -144,33 +161,40 @@ window.PP = window.PP || {};
     const snap = await saveP;
     let upload = false;
     if (snap.exists) {
-      const remote = JSON.parse(snap.data().json || 'null') || {};
-      if (local && localOwner === uid && (Number(local.lastTick) || 0) > (Number(remote.lastTick) || 0)) upload = true;
-      else localStorage.setItem(KEYS.save, snap.data().json);
+      if (local && localOwner === uid && keepLocal(local, localTick, parse(snap.data().json))) upload = true;
+      else { localStorage.setItem(KEYS.save, snap.data().json); lastPushed = seenRemote = snap.data().json; }
     } else if (local && (!localOwner || localOwner === uid)) upload = true;    // first sign-in: bring this browser's progress along
     else localStorage.removeItem(KEYS.save);                                    // someone else's progress on a shared browser
     localStorage.setItem(OWNER_KEY, uid);
 
     if (PAGE === 'game') await checkName();
+    synced = true;
     hookWrites(); listen();
     go();
     if (upload) pushSave(true);
     profile().catch(() => {});
   }
   /** after a quick start: newer game data or a newer save from another device replaces what's on screen */
-  async function catchUp(gameP, saveP, accessP) {
+  async function catchUp(gameP, saveP, accessP, localTick) {
     Cloud.admin = await accessP;
     await applyGame(await gameP, true);
     const snap = await saveP, local = S.rawSave();
-    if (snap.exists) {
-      const remote = JSON.parse(snap.data().json || 'null') || {};
-      if ((Number(remote.lastTick) || 0) > (Number(local && local.lastTick) || 0) + 2000) { localStorage.setItem(KEYS.save, snap.data().json); lastPushed = snap.data().json; S.emit('save'); }
-      else pushSave(true);
+    synced = true;
+    if (snap.exists && !keepLocal(local, localTick, parse(snap.data().json))) {
+      localStorage.setItem(KEYS.save, snap.data().json); lastPushed = seenRemote = snap.data().json; S.emit('save');
     } else pushSave(true);
     listen();
     const before = S.rawSave(); await checkName();
     if (before && before.named && !S.rawSave().named) S.emit('save');   // their name was taken meanwhile: ask again
     await profile();
+  }
+  /** at start-up: keep this device's save over the cloud copy? Ties go to whichever was played last (lastTick from
+   *  before this start-up, when it still meant that) */
+  function keepLocal(local, localTick, remote) {
+    if (!local) return false;
+    if (!remote) return true;
+    const c = compareSaves(local, remote);
+    return c ? c > 0 : localTick > (Number(remote.lastTick) || 0);
   }
   /** public profile for friends, private details (email) for the admin; not needed to start playing */
   async function profile() {
@@ -220,7 +244,7 @@ window.PP = window.PP || {};
   function pushSave(now) {
     clearTimeout(saveTimer); saveTimer = null;
     const json = localStorage.getItem(KEYS.save);
-    if (wiping || !json || json === lastPushed || !uid) return Promise.resolve();
+    if (wiping || !synced || !json || json === lastPushed || !uid) return Promise.resolve();
     lastPushed = json;
     const s = JSON.parse(json), box = Array.isArray(s.box) ? s.box : [];
     const partner = box.find(e => e.uid === s.partner) || box[0];
@@ -261,16 +285,22 @@ window.PP = window.PP || {};
     return batch.commit().then(() => { localStorage.setItem(VER_KEY, String(version)); });
   }
   /** changes made elsewhere (the admin, another device) reach this tab */
+  let listening = false;
   function listen() {
+    if (listening) return; listening = true;
     db.doc('config/game').onSnapshot(s => {
       if (!s.exists || s.metadata.hasPendingWrites) return;
       applyGame(s, true).catch(() => {});
     }, () => {});
     db.doc('saves/' + uid).onSnapshot(s => {
       if (!s.exists || s.metadata.hasPendingWrites || s.data().device === DEVICE) return;
-      const j = s.data().json, here = S.rawSave();
-      let theirs = 0; try { theirs = Number(JSON.parse(j).lastTick) || 0; } catch (e) {}
-      if (j && j !== localStorage.getItem(KEYS.save) && theirs > (Number(here && here.lastTick) || 0)) { localStorage.setItem(KEYS.save, j); lastPushed = j; S.emit('save'); }   // never older over newer
+      const j = s.data().json; if (!j || j === seenRemote) return;
+      seenRemote = j;
+      // another device saved: take its copy when it is further along (a started-over game, a higher level, more EXP or
+      // more Pokémon caught). Otherwise this one is kept and uploaded next. A tie keeps this one, so two devices open at
+      // once don't keep swapping copies.
+      const theirs = parse(j); if (!theirs) return;
+      if (j !== localStorage.getItem(KEYS.save) && compareSaves(S.rawSave(), theirs) < 0) { localStorage.setItem(KEYS.save, j); lastPushed = j; S.emit('save'); }
     }, () => {});
     if (PAGE === 'game') db.doc('edits/' + uid).onSnapshot(s => {
       if (s.exists && !s.metadata.hasPendingWrites) applyEdit(s.data());
@@ -287,6 +317,7 @@ window.PP = window.PP || {};
     if (!patch || typeof patch !== 'object') return;
     const s = e.full ? patch : Object.assign({}, here, patch);
     s.adminEdit = e.id;
+    s.gen = Date.now();                                  // an admin's change wins over older copies on the player's other devices
     s.lastTick = Number(here.lastTick) || Date.now();
     localStorage.setItem(KEYS.save, JSON.stringify(s));
     S.emit('save');

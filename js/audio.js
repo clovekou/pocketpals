@@ -3,7 +3,7 @@
 //   PP.Audio.configure(data)    read volumes, switches and tracks from the admin's settings
 //   PP.Audio.play(trackId)      start a music track (Content → Music); the same id keeps playing
 //   PP.Audio.sfx(name)          hit, super, weak, crit, miss, faint, throw, shake, catch, breakout,
-//                               heal, levelup, run, victory, lose, coin, click, pop, talkopen, talknext,
+//                               heal, levelup, run, victory, lose, coin, click, tab, tabcenter, locked, pop, talkopen, talknext,
 //                               buy, sell, message, friend, trade
 //   PP.Audio.prefs()/setPrefs() this player's own music / sound switches (kept on this device)
 //
@@ -341,6 +341,12 @@ window.PP = window.PP || {};
     coin: t => { tone(sfxBus, 988, t, .07, { wave: 'square', vol: .12 }); tone(sfxBus, 1319, t + .07, .2, { wave: 'square', vol: .12 }); },
     alert: t => { tone(sfxBus, hz(84), t, .08, { wave: 'square', vol: .14 }); tone(sfxBus, hz(91), t + .09, .16, { wave: 'square', vol: .14 }); },
     click: t => tone(sfxBus, 1200, t, .03, { wave: 'square', vol: .06 }),
+    // the bottom bar: a quick two-note menu "bip" for a tab, a bouncy ball-pop for the big middle button,
+    // and a low double "bonk" for a tab that isn't open yet
+    tab: t => { tone(sfxBus, hz(88), t, .035, { wave: 'pulse25', vol: .09, cutoff: 4000 }); tone(sfxBus, hz(93), t + .04, .06, { wave: 'pulse25', vol: .09, cutoff: 4000 }); },
+    tabcenter: t => { tone(sfxBus, 380, t, .09, { wave: 'square', slide: 760, vol: .1, cutoff: 2600 });
+      tone(sfxBus, hz(84), t + .08, .05, { wave: 'pulse25', vol: .09 }); tone(sfxBus, hz(91), t + .13, .12, { wave: 'pulse25', vol: .09, release: .08 }); },
+    locked: t => { tone(sfxBus, 180, t, .06, { wave: 'square', vol: .1, cutoff: 900 }); tone(sfxBus, 150, t + .08, .08, { wave: 'square', vol: .1, cutoff: 900 }); },
     pop: t => tone(sfxBus, 500, t, .09, { wave: 'sine', slide: 900, vol: .16 }),
     // shop: a "ka-ching" when buying, coins dropping into the wallet when selling
     buy: t => { hit(sfxBus, t, { type: 'highpass', freq: 4000, dur: .04, vol: .25 });

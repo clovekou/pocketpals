@@ -1,0 +1,327 @@
+/* Pixel-art handheld look for the game (index.html only), in the style of the DS monster-catching games:
+   softly rounded boxes with thick black outlines, pixel bevels on buttons, square HP-style bars,
+   a ▶ cursor on menu rows, and Pokémon colours (ball red, electric yellow, trainer blue, white panels).
+   The outline is a box-shadow ring (--frame), so it follows the softly rounded corners and takes no layout space.
+   Font: Pixelify Sans (SIL Open Font License, assets/fonts/OFL.txt), kept on the site so it works offline. */
+@font-face { font-family: "Pixelify Sans"; font-style: normal; font-weight: 100 549; font-display: swap;
+  src: url("../assets/fonts/pixelify-sans-400.woff2") format("woff2"); }
+@font-face { font-family: "Pixelify Sans"; font-style: normal; font-weight: 550 1000; font-display: swap;
+  src: url("../assets/fonts/pixelify-sans-700.woff2") format("woff2"); }
+
+:root {
+  /* the pixel font is for big text only (titles, dialogue, buttons, names); small text keeps the clear system font */
+  --font-ds: "Pixelify Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  /* softly rounded corners (round things like the ball button and avatars stay round) */
+  --r-xs: 4px; --r-sm: 6px; --r: 8px; --r-lg: 10px; --r-xl: 14px; --r-pill: 8px;
+  /* ---- colours ---- */
+  --pk-red: #e3350d; --pk-red-dark: #a8230a; --pk-red-light: #ff7a5c;
+  --pk-yellow: #ffcb05; --pk-yellow-dark: #c79a00; --pk-blue: #2a75bb; --pk-blue-dark: #1c4f86;
+  --page: #f3efe6; --bg: #faf7f0; --surface: #ffffff; --surface-2: #f4efe4;
+  --border: #e3dccd; --border-strong: #c9bfab;
+  --text: #1f1d1a; --text-2: #5b554c; --text-3: #8f877a;
+  --accent: var(--pk-red); --accent-ink: #ffffff; --accent-soft: color-mix(in srgb, var(--pk-red) 12%, #fff);
+  --gold: #e0a800; --info: var(--pk-blue);
+  --track: #e9e3d6;
+  --ds-line: #24221f;                                                    /* black pixel outline */
+  --ds-inner: color-mix(in srgb, var(--pk-red) 35%, #fff);              /* the soft inner line of a text box, in the theme colour */
+  --ds-drop: color-mix(in srgb, var(--ds-line) 28%, transparent);        /* hard pixel drop shadow */
+  --ds-bevel: #ddd3bf;                                                   /* the darker bottom edge of a white button */
+  --ds-stripe: repeating-linear-gradient(0deg, transparent 0 3px, rgba(0, 0, 0, .08) 3px 6px);
+  --ds-dots: radial-gradient(color-mix(in srgb, var(--text) 7%, transparent) 1px, transparent 1.5px);
+  /* ---- the outline (3 px), drawn as a ring that follows the rounded corner ---- */
+  --px: 3px;
+  --frame: 0 0 0 var(--px) var(--ds-line);
+  --drop: 0 calc(var(--px) * 2) 0 0 var(--ds-drop);
+  --shadow: var(--frame), var(--drop);
+}
+:root[data-theme="dark"] {
+  --page: #121014; --bg: #19161b; --surface: #2a252c; --surface-2: #221e24; --border: #3a333d; --border-strong: #4d4450;
+  --text: #f3eee6; --text-2: #bdb3a7; --text-3: #8b8178;
+  --accent: var(--pk-red-light); --accent-ink: #ffffff; --accent-soft: color-mix(in srgb, var(--pk-red) 28%, #19161b); --track: #3a333d;
+  --ds-line: #050405; --ds-inner: color-mix(in srgb, var(--pk-red) 55%, #000); --ds-drop: rgba(0, 0, 0, .55); --ds-bevel: #1a171b;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --page: #121014; --bg: #19161b; --surface: #2a252c; --surface-2: #221e24; --border: #3a333d; --border-strong: #4d4450;
+  --text: #f3eee6; --text-2: #bdb3a7; --text-3: #8b8178;
+  --accent: var(--pk-red-light); --accent-ink: #ffffff; --accent-soft: color-mix(in srgb, var(--pk-red) 28%, #19161b); --track: #3a333d;
+  --ds-line: #050405; --ds-inner: color-mix(in srgb, var(--pk-red) 55%, #000); --ds-drop: rgba(0, 0, 0, .55); --ds-bevel: #1a171b;
+} }
+
+/* ---------------- theme colours (Settings → Theme colour) ----------------
+   Each one swaps the main colour (named --pk-red because red is the default) with its darker and lighter shades;
+   everything else (buttons, bars, menus, the tab bar, the ball button) is built from these three. */
+:root[data-color="blue"]   { --pk-red: #2a75bb; --pk-red-dark: #1b4f86; --pk-red-light: #62a6e8; }
+:root[data-color="green"]  { --pk-red: #2f9e4f; --pk-red-dark: #1d6b33; --pk-red-light: #6fd189; }
+:root[data-color="orange"] { --pk-red: #f07a10; --pk-red-dark: #b0560a; --pk-red-light: #ffac5e; }
+:root[data-color="pink"]   { --pk-red: #e0457b; --pk-red-dark: #a32c58; --pk-red-light: #f78db2; }
+:root[data-color="purple"] { --pk-red: #7b4fd6; --pk-red-dark: #52309c; --pk-red-light: #ab8cf2; }
+:root[data-color="teal"]   { --pk-red: #1a9e98; --pk-red-dark: #106c68; --pk-red-light: #5fd3cb; }
+:root[data-color="black"]  { --pk-red: #3a3a44; --pk-red-dark: #1e1e24; --pk-red-light: #6e6e7c; }
+
+/* the colour picker in Settings: a row of little balls in each colour, the chosen one ringed in yellow */
+.color-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 8px; margin: 4px 0 8px; }
+.color-dot { display: grid; justify-items: center; gap: 5px; padding: 4px 0; color: var(--text-2); }
+.color-ball { width: 40px; height: 40px; border-radius: 50%; border: var(--px) solid var(--ds-line);
+  background: radial-gradient(circle at 30% 24%, rgba(255, 255, 255, .7) 0 3px, rgba(255, 255, 255, 0) 4px),
+    linear-gradient(180deg, var(--sw) 0 44%, var(--ds-line) 44% 56%, #fff 56%);
+  box-shadow: 0 4px 0 var(--ds-drop); transition: transform var(--dur-fast) steps(2); }
+.color-name { font: 500 12.5px var(--font-ds); letter-spacing: .03em; }
+.color-dot.on .color-ball { box-shadow: 0 0 0 3px var(--pk-yellow), 0 0 0 6px var(--ds-line), 0 4px 0 6px var(--ds-drop); }
+.color-dot.on .color-name { color: var(--text); font-weight: 700; }
+.color-dot:active .color-ball { transform: translateY(3px); box-shadow: none; }
+
+/* ---------------- type ---------------- */
+h1, h2, h3, .btn, .tabbar .tab, .row-title, .sheet-head h2, .dlg-who, .dlg-text, .toast, .gate-title, .gate-btn, .seg-btn,
+.battle .msg, .battle .hud-name, .battle .move b, .battle .cmd-label, .battle .tab, .battle .back {
+  font-family: var(--font-ds); letter-spacing: .03em; font-weight: 500;
+}
+h1, h2, h3, .sheet-head h2, .gate-title, .dlg-who, .row-title, .battle .hud-name { font-weight: 700; }
+.btn { font-size: calc(var(--fs-sm) + 1.5px); }
+.btn-sm { font-size: calc(var(--fs-xs) + 1.5px); }
+.tabbar .tab { font-size: calc(var(--fs-xs) + 1px); }
+.seg-btn { font-size: calc(var(--fs-sm) + 1px); }
+.row-title { font-size: calc(var(--fs-md) + 1px); }
+.toast { font-size: calc(var(--fs-sm) + 1px); }
+.sec-label { letter-spacing: .1em; }
+
+/* ---------------- pixel boxes: cards, rows, the trainer card, the wallet ---------------- */
+.card, .row, .profile, .pill { border: 0; box-shadow: var(--frame), var(--drop); }
+.row { margin-bottom: 14px; }
+/* the trainer card's level in red, coins in yellow */
+.p-lv b { color: var(--pk-red); }
+.pill-ic { color: var(--pk-yellow-dark); }
+.pill-plus { background: var(--pk-yellow); color: var(--ds-line); border-radius: var(--r); box-shadow: inset 0 -2px 0 var(--pk-yellow-dark); }
+.row-ic { border-radius: var(--r); box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--c, var(--text-3)) 22%, transparent); }
+
+/* menu rows you can tap get the ▶ cursor of a DS menu when pointed at */
+.row-link { position: relative; transition: transform var(--dur-fast) steps(2); }
+.row-link:active { transform: translateY(var(--px)); box-shadow: var(--frame); }
+@media (hover: hover) {
+  .row-link:hover::before { content: "▶"; position: absolute; left: -15px; top: 50%; transform: translateY(-50%);
+    font: 700 11px var(--font-ds); color: var(--pk-red); animation: ds-blink 1s steps(2) infinite; }
+}
+.row-link:focus-visible { outline: none; box-shadow: var(--frame), 0 0 0 calc(var(--px) * 2) var(--pk-yellow); }
+
+/* section labels: a little pixel ball in front */
+.sec-label { color: var(--text-2); display: flex; align-items: center; gap: 7px; }
+.sec-label::before { content: ""; width: 10px; height: 10px; flex: none; border-radius: 50%; border: 2px solid var(--ds-line);
+  background: linear-gradient(180deg, var(--pk-red) 0 45%, var(--ds-line) 45% 58%, #fff 58%); }
+
+/* ---------------- buttons: a pixel bevel (light top edge, dark bottom edge) that presses down ---------------- */
+.btn { border: 0; background: var(--surface); color: var(--text);
+  box-shadow: inset 0 var(--px) 0 rgba(255, 255, 255, .7), inset 0 calc(var(--px) * -1) 0 var(--ds-bevel), var(--frame), var(--drop);
+  transition: transform var(--dur-fast) steps(2), filter var(--dur); }
+.btn:hover:not(:disabled) { filter: brightness(1.04); }
+.btn:active:not(:disabled) { transform: translateY(var(--px)); box-shadow: inset 0 calc(var(--px) * -1) 0 var(--ds-bevel), var(--frame); }
+.btn-primary { background: var(--pk-red); color: #fff; text-shadow: 2px 2px 0 var(--pk-red-dark);
+  box-shadow: inset 0 var(--px) 0 var(--pk-red-light), inset 0 calc(var(--px) * -1) 0 var(--pk-red-dark), var(--frame), var(--drop); }
+.btn-primary:active:not(:disabled) { box-shadow: inset 0 calc(var(--px) * -1) 0 var(--pk-red-dark), var(--frame); }
+.btn-danger { color: var(--pk-red); }
+
+/* sub-tabs (Items / Shop, Trainer / Friends / Settings): a pixel switch; the open one is a red tab */
+.seg { border-radius: var(--r); background: var(--surface-2); box-shadow: var(--frame); padding: 5px; margin: 3px 3px 16px; }
+.seg-btn { border-radius: var(--r); }
+.seg-btn.on { background: var(--pk-red); color: #fff; text-shadow: 1px 1px 0 var(--pk-red-dark);
+  box-shadow: inset 0 var(--px) 0 var(--pk-red-light), inset 0 calc(var(--px) * -1) 0 var(--pk-red-dark); }
+
+/* round icon buttons (top bar) become pixel boxes; toggles get a square pixel knob */
+.icon-btn { border: 0; }
+.icon-btn.sm { border: 0; }
+.switch span { box-shadow: 0 0 0 2px var(--ds-line); }
+.switch span::after { border-radius: var(--r-xs); box-shadow: inset 0 -2px 0 var(--ds-bevel); }
+.switch input:checked + span { background: var(--pk-red); }
+
+/* category tabs (Bag and Shop): outlined boxes in the pixel font; the open one in the theme colour, with a count tag */
+.cat-tabs { padding-top: 5px; padding-bottom: 14px; gap: 10px; }
+.cat-tab { height: 36px; padding: 0 12px; border: 0; border-radius: var(--r-sm); font: 500 calc(var(--fs-sm) + 1px) var(--font-ds); letter-spacing: .03em;
+  color: var(--text-2); background: var(--surface);
+  box-shadow: inset 0 calc(var(--px) * -1) 0 var(--ds-bevel), 0 0 0 2px var(--ds-line), 0 4px 0 2px var(--ds-drop);
+  transition: transform var(--dur-fast) steps(2); }
+.cat-tab:active { transform: translateY(3px); box-shadow: 0 0 0 2px var(--ds-line); }
+.cat-tab.on { background: var(--pk-red); color: #fff; text-shadow: 1px 1px 0 var(--pk-red-dark);
+  box-shadow: inset 0 var(--px) 0 var(--pk-red-light), inset 0 calc(var(--px) * -1) 0 var(--pk-red-dark), 0 0 0 2px var(--ds-line), 0 4px 0 2px var(--ds-drop); }
+.cat-n { margin-left: 6px; min-width: 18px; padding: 0 4px; border-radius: var(--r-xs); font-size: 11px; line-height: 17px; text-align: center; text-shadow: none;
+  background: var(--surface-2); color: var(--text-2); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ds-line) 40%, transparent); }
+.cat-tab.on .cat-n { background: var(--pk-yellow); color: var(--ds-line); box-shadow: 0 0 0 1.5px var(--ds-line); }
+
+/* ---------------- bars: square, outlined, like an HP bar ---------------- */
+.bar { border-radius: var(--r-xs); border: 2px solid var(--ds-line); box-shadow: none; }
+.bar > i { border-radius: 2px; }
+
+/* ---------------- the text box ---------------- */
+/* white box, stepped black outline, a white gap and a soft red inner line, grey shadow under the letters */
+.dialog, .battle .msg { border: 0; border-radius: var(--r-lg);
+  box-shadow: inset 0 0 0 var(--px) var(--surface), inset 0 0 0 calc(var(--px) * 2) var(--ds-inner), var(--frame), var(--drop); }
+.dialog { left: 15px; right: 15px; padding: 16px 16px 12px;
+  box-shadow: inset 0 0 0 var(--px) var(--surface), inset 0 0 0 calc(var(--px) * 2) var(--ds-inner), var(--frame), var(--drop), 0 14px 30px rgba(0, 0, 0, .28); }
+.dlg-text, .battle .msg { text-shadow: 1px 1px 0 color-mix(in srgb, var(--text) 20%, transparent); }
+.dlg-text { font-size: calc(var(--fs-lg) + 1px); line-height: 1.45; }
+.battle .msg { font-size: calc(var(--fs-md) + 1.5px); line-height: 1.45; }
+.dlg-who { color: var(--pk-red); letter-spacing: .08em; }
+.dlg-face { border: 0; border-radius: var(--r); background: var(--accent-soft); box-shadow: 0 0 0 2px var(--ds-line); }
+.dlg-face img { image-rendering: pixelated; }
+.dlg-next, .battle .msg-next { color: var(--pk-red); animation: ds-blink 1s steps(2) infinite; }
+
+/* ---------------- the bottom bar: red, striped, white labels; the open tab lights up yellow ---------------- */
+.tabbar { background-color: var(--pk-red); background-image: var(--ds-stripe); border-top: var(--px) solid var(--ds-line);
+  box-shadow: inset 0 var(--px) 0 var(--pk-red-light); }
+.has-bg .tabbar { background-color: color-mix(in srgb, var(--pk-red) 90%, transparent); background-image: var(--ds-stripe);
+  border-top-color: var(--ds-line); }
+.tabbar .tab { color: rgba(255, 255, 255, .8); }
+.tabbar .tab.on { color: var(--pk-yellow); text-shadow: 2px 2px 0 var(--pk-red-dark); }
+.tabbar .tab.center { color: #fff; }
+/* the middle button is a ball: shaded red top, black band, white bottom, a little shine, and the icon sits in the
+   white centre button. The picture is drawn from the outer edge (border-box, no-repeat) so nothing repeats into the
+   outline, and the outline stays black on screens with a background picture too. */
+.tab-fab, .has-bg .tab-fab {
+  border-radius: 50%; color: var(--ds-line); border: var(--px) solid var(--ds-line);
+  background:
+    radial-gradient(circle at 30% 22%, rgba(255, 255, 255, .75) 0 4px, rgba(255, 255, 255, 0) 5px),
+    radial-gradient(circle at 50% 120%, rgba(0, 0, 0, .14) 0 45%, rgba(0, 0, 0, 0) 46%),
+    linear-gradient(180deg, var(--pk-red-light) 0 10%, var(--pk-red) 22% 43%, var(--ds-line) 43% 57%, #ffffff 57% 88%, #e4ddcf 100%);
+  background-origin: border-box; background-clip: border-box; background-repeat: no-repeat;
+  box-shadow: 0 0 0 3px #fff, 0 5px 0 3px rgba(0, 0, 0, .28);
+}
+.tab-fab .ic { width: 18px; height: 18px; padding: 5px; box-sizing: content-box; border-radius: 50%;
+  background: #fff; border: var(--px) solid var(--ds-line); box-shadow: inset 0 0 0 2px #e4ddcf; stroke-width: 2.4; }
+.tabbar .tab.on .tab-fab { box-shadow: 0 0 0 3px var(--pk-yellow), 0 5px 0 3px rgba(0, 0, 0, .28); }
+
+/* ---------------- menus that slide up: a red title bar, a dotted body ---------------- */
+.sheet { border: var(--px) solid var(--ds-line); border-bottom: 0; border-radius: 16px 16px 0 0; overflow: hidden; }
+.sheet::before { position: absolute; left: 50%; transform: translateX(-50%); top: 0; z-index: 1; border-radius: var(--r); background: rgba(255, 255, 255, .6); }
+.sheet-head { background-color: var(--pk-red); background-image: var(--ds-stripe); color: #fff; padding-top: 16px;
+  border-bottom: var(--px) solid var(--ds-line); box-shadow: inset 0 var(--px) 0 var(--pk-red-light); }
+.sheet-head h2 { color: #fff; text-shadow: 2px 2px 0 var(--pk-red-dark); }
+.sheet-head .icon-btn { color: #fff; background: transparent; }
+.sheet-body { background-image: var(--ds-dots); background-size: 8px 8px; padding-left: 20px; padding-right: 20px; }
+
+/* ---------------- pop-up notes: a dark box with a yellow pixel edge ---------------- */
+.toast { border: 0; border-radius: var(--r); background: rgba(31, 29, 26, .96); color: #fff;
+  box-shadow: inset 0 0 0 2px var(--pk-yellow), var(--frame), var(--drop); }
+
+/* ---------------- battle ---------------- */
+.battle .hud { border: 0; border-radius: var(--r); background: var(--surface);
+  box-shadow: inset 0 0 0 var(--px) var(--surface), inset 0 0 0 calc(var(--px) * 2) var(--ds-inner), var(--frame), var(--drop); }
+/* move buttons: the type colour as a thick pixel stripe on the left */
+.battle .move { border: 0; border-radius: var(--r);
+  box-shadow: inset 6px 0 0 var(--c), inset 0 calc(var(--px) * -1) 0 var(--ds-bevel), var(--frame), var(--drop); }
+.battle .move:active:not(:disabled) { transform: translateY(var(--px)); box-shadow: inset 6px 0 0 var(--c), var(--frame); }
+.battle .type { border-radius: var(--r-xs); }
+
+/* a wild Pokémon's rarity under its name: a small tag in the rarity's colour (Legendary gold, with a shine) */
+/* it hangs just below the box (outside it, at its left edge), so the box itself stays as it was */
+.battle .hud-tier { position: absolute; left: 0; top: 100%; margin-top: 12px; padding: 3px 12px; border-radius: var(--r-sm); background: var(--c); color: #fff;
+  font: 700 14px/1.4 var(--font-ds); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; text-shadow: 1px 1px 0 rgba(0, 0, 0, .35);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, .3), inset 0 -2px 0 rgba(0, 0, 0, .2), 0 0 0 2px var(--ds-line), 0 4px 0 2px var(--ds-drop); }
+.battle .hud-tier.t-legendary { color: var(--ds-line); text-shadow: 1px 1px 0 rgba(255, 255, 255, .5);
+  background: linear-gradient(110deg, #ffcb05 0 40%, #fff3b0 50%, #ffcb05 60%) 0 0 / 250% 100%; animation: ds-shine 2.4s linear infinite; }
+@keyframes ds-shine { to { background-position: -250% 0; } }
+
+/* the battle menu, made easy to read: big solid buttons in their colour (Fight red, Bag yellow, Pokémon green,
+   Run blue) with a white label in the pixel font and the description in the plain font underneath */
+.battle .cmds { gap: 12px; padding: 3px; }
+.battle .cmd { border: 0; min-height: 58px; padding: 0 12px; border-radius: var(--r); color: #fff; background: var(--c);
+  box-shadow: inset 0 var(--px) 0 color-mix(in srgb, var(--c) 60%, #fff), inset 0 calc(var(--px) * -1) 0 color-mix(in srgb, var(--c) 65%, #000),
+    0 0 0 2px var(--ds-line), 0 5px 0 2px var(--ds-drop); transition: transform var(--dur-fast) steps(2); }
+.battle .cmd:hover:not(:disabled) { filter: brightness(1.06); }
+.battle .cmd:active:not(:disabled) { transform: translateY(var(--px)); box-shadow: inset 0 calc(var(--px) * -1) 0 color-mix(in srgb, var(--c) 65%, #000), 0 0 0 2px var(--ds-line); }
+.battle .cmd .cmd-ic { width: 38px; height: 38px; border-radius: 50%; background: rgba(255, 255, 255, .95); color: var(--c); box-shadow: 0 0 0 2px var(--ds-line); }
+.battle .cmd .cmd-ic .ic { stroke-width: 2.4; }
+.battle .cmd-label { font-size: 19px; font-weight: 700; letter-spacing: .04em; line-height: 1.1;
+  text-shadow: 2px 2px 0 color-mix(in srgb, var(--c) 55%, #000); }
+.battle .cmd small { font-family: var(--font); font-size: 12.5px; font-weight: 600; letter-spacing: 0; color: rgba(255, 255, 255, .92); margin-top: 3px;
+  text-shadow: 1px 1px 0 color-mix(in srgb, var(--c) 55%, #000); }
+.battle .cmd:disabled { opacity: .5; filter: grayscale(.5); }
+/* yellow is too light for white writing: dark writing on the Bag button */
+.battle .cmd[data-c="bag"] { color: var(--ds-line); }
+.battle .cmd[data-c="bag"] .cmd-label, .battle .cmd[data-c="bag"] small { color: var(--ds-line); text-shadow: 1px 1px 0 rgba(255, 255, 255, .45); }
+.battle .cmd[data-c="bag"] .cmd-ic { color: #b07a00; }
+
+/* moves: the name in the pixel font, the type and PP in the plain font, a bit bigger */
+.battle .moves { gap: 12px; padding: 3px; }
+.battle .move b { font-size: 17px; }
+.battle .pp { font-size: 13px; color: var(--text); }
+.battle .type { font-size: 11px; padding: 2px 8px; }
+
+/* the battle's bag and party lists: outlined tabs and rows, a clear Back button */
+.battle .tabs { gap: 10px; margin-bottom: 12px; padding: 3px; }
+.battle .tab { height: 34px; padding: 0 14px; border: 0; border-radius: var(--r-sm); font-size: 15px; font-weight: 500; letter-spacing: .03em;
+  color: var(--text-2); background: var(--surface); box-shadow: inset 0 calc(var(--px) * -1) 0 var(--ds-bevel), 0 0 0 2px var(--ds-line), 0 4px 0 2px var(--ds-drop); }
+.battle .tab.on { background: var(--pk-red); color: #fff; text-shadow: 1px 1px 0 var(--pk-red-dark);
+  box-shadow: inset 0 var(--px) 0 var(--pk-red-light), inset 0 calc(var(--px) * -1) 0 var(--pk-red-dark), 0 0 0 2px var(--ds-line), 0 4px 0 2px var(--ds-drop); }
+.battle .list { gap: 12px; padding: 3px 3px 6px; }
+.battle .li { border: 0; padding: 9px 12px; border-radius: var(--r-sm); background: var(--surface); box-shadow: 0 0 0 2px var(--ds-line), 0 4px 0 2px var(--ds-drop); }
+.battle .li:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 0 0 2px var(--ds-line); }
+.battle .back { height: 38px; padding: 0 18px; border: 0; border-radius: var(--r-sm); font-size: 16px; background: var(--surface); color: var(--text);
+  box-shadow: inset 0 calc(var(--px) * -1) 0 var(--ds-bevel), 0 0 0 2px var(--ds-line), 0 4px 0 2px var(--ds-drop); }
+.battle .back:active { transform: translateY(3px); box-shadow: 0 0 0 2px var(--ds-line); }
+.battle .hint { font-size: 13px; color: var(--text-2); }
+.battle .msg p { font-family: var(--font-ds); font-size: 18px; font-weight: 500; letter-spacing: .03em; }
+
+/* ---------------- the title screen ---------------- */
+.gate-title { font-weight: 700; letter-spacing: .02em; color: var(--pk-yellow);
+  text-shadow: 3px 0 0 #2a4ea8, -3px 0 0 #2a4ea8, 0 3px 0 #2a4ea8, 0 -3px 0 #2a4ea8, 3px 3px 0 #2a4ea8, -3px -3px 0 #2a4ea8,
+    3px -3px 0 #2a4ea8, -3px 3px 0 #2a4ea8, 0 7px 0 #18306e; }
+.gate-btn { border: 0; border-radius: var(--r); box-shadow: inset 0 -3px 0 var(--ds-bevel), var(--frame), 0 6px 0 rgba(0, 0, 0, .35); }
+.gate-btn:active { transform: translateY(3px); box-shadow: inset 0 -3px 0 var(--ds-bevel), var(--frame); }
+.gate-faces img { border-radius: var(--r); }
+
+/* ---------------- daily login calendar ---------------- */
+/* drawn reward pictures (Eggs by tier, coins, gems) */
+.px-art { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, .18)); }
+/* the banner: a red trainer-card header with stripes, a black outline and a yellow day number */
+.lg-hero { border-radius: var(--r-lg); color: #fff; margin: 3px 3px 18px;
+  background: var(--ds-stripe), linear-gradient(180deg, var(--pk-red-light) 0, var(--pk-red) 14px, var(--pk-red) 60%, var(--pk-red-dark) 100%);
+  box-shadow: inset 0 var(--px) 0 rgba(255, 255, 255, .25), var(--frame), var(--drop); }
+.lg-hero::after { opacity: .5; }
+.lg-hero-top { font-family: var(--font-ds); font-weight: 500; letter-spacing: .03em; font-size: 13.5px; }
+.lg-flame { background: var(--ds-line); border-radius: var(--r-sm); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .18); }
+.lg-big span, .lg-big small { font-family: var(--font-ds); }
+.lg-big b { font-family: var(--font-ds); font-weight: 700; font-size: 56px; color: var(--pk-yellow);
+  text-shadow: 3px 0 0 var(--ds-line), -3px 0 0 var(--ds-line), 0 3px 0 var(--ds-line), 0 -3px 0 var(--ds-line),
+    3px 3px 0 var(--ds-line), -3px -3px 0 var(--ds-line), 3px -3px 0 var(--ds-line), -3px 3px 0 var(--ds-line), 0 7px 0 rgba(0, 0, 0, .3); }
+/* the progress bar: an HP bar, filling green; the reward marks sit on it in white outlined circles */
+.lg-track { height: 12px; border-radius: var(--r-xs); background: var(--ds-line); box-shadow: inset 0 0 0 2px var(--ds-line), 0 0 0 2px #fff; }
+.lg-track > i { border-radius: 2px; margin: 2px 0; top: 0; bottom: 0; background: linear-gradient(180deg, #8df07a 0 40%, #3fc24a 40%); box-shadow: none; }
+.lg-mark { width: 34px; height: 34px; margin: -17px 0 0 -17px; padding: 5px; background: #fff; animation: none !important;
+  box-shadow: 0 0 0 var(--px) var(--ds-line), 0 4px 0 var(--px) rgba(0, 0, 0, .25); }
+.lg-mark:not(.done) { animation: none; }
+.lg-mark.done { background: color-mix(in srgb, var(--c) 30%, #fff); }
+.lg-teaser { font-family: var(--font-ds); font-size: 15px; text-shadow: 1px 1px 0 var(--pk-red-dark); }
+.lg-teaser-ic { width: 26px; height: 30px; flex: none; animation: rv-wobble 1.4s ease-in-out infinite; }
+
+/* the days: white outlined boxes; reward days tinted in their colour; today in red, the next reward in yellow */
+.lg-grid { gap: 9px; row-gap: 14px; padding: 3px; }
+.lg-day { border-radius: var(--r-sm); background: var(--surface); box-shadow: 0 0 0 2px var(--ds-line), 0 4px 0 2px var(--ds-drop); animation: none; }
+.lg-day small { font-family: var(--font-ds); font-size: 11px; font-weight: 700; color: var(--text-2); }
+.lg-day .lg-dot { width: 6px; height: 6px; border-radius: 1px; background: var(--border-strong); opacity: 1; }
+.lg-day.gift { background: color-mix(in srgb, var(--gold) 16%, var(--surface)); }
+.lg-day.egg { background: color-mix(in srgb, var(--c) 18%, var(--surface)); animation: none;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--c) 55%, transparent), 0 0 0 2px var(--ds-line), 0 4px 0 2px var(--ds-drop); }
+.lg-ic { width: 30px; height: 32px; }
+.lg-ic img { width: 30px; height: 30px; }
+.lg-day.got { opacity: 1; background: var(--surface-2); }
+.lg-day.got > :not(.lg-check):not(small):not(.lg-tag) { opacity: .4; filter: grayscale(.6); }
+.lg-check { width: 18px; height: 18px; right: 2px; bottom: 2px; border-radius: var(--r-xs); background: #3fc24a; box-shadow: 0 0 0 2px var(--ds-line); }
+.lg-check .ic { stroke-width: 3; }
+.lg-day.today { box-shadow: inset 0 0 0 2px var(--pk-red), 0 0 0 3px var(--ds-line), 0 0 0 6px var(--pk-yellow), 0 4px 0 6px var(--ds-drop); }
+.lg-day.next { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--c, var(--gold)) 55%, transparent), 0 0 0 2px var(--ds-line), 0 0 0 5px var(--pk-yellow), 0 4px 0 5px var(--ds-drop); }
+.lg-tag { font-family: var(--font-ds); font-size: 9.5px; font-weight: 700; letter-spacing: .08em; bottom: -10px; padding: 1px 6px;
+  border-radius: var(--r-xs); background: var(--pk-red); color: #fff; box-shadow: 0 0 0 2px var(--ds-line); }
+.lg-tag.nx { background: var(--pk-yellow); color: var(--ds-line); }
+/* how much the day gives: a small dark tag at the bottom left, like the count on an item in the bag */
+.lg-qty { position: absolute; left: 3px; bottom: 3px; padding: 0 4px; border-radius: var(--r-xs); background: var(--ds-line); color: #fff;
+  font: 700 10.5px/1.45 var(--font-ds); letter-spacing: .02em; white-space: nowrap; pointer-events: none; }
+.lg-day.gift .lg-ic { margin-bottom: 6px; }
+.lg-day.got .lg-qty { opacity: .45; }
+.lg-more { font-family: var(--font-ds); color: var(--pk-red); font-size: 13px; }
+/* the rewards list: the picture in a white box */
+.lg-row .row-ic { background: #fff; padding: 5px; box-shadow: 0 0 0 2px var(--ds-line); }
+.lg-row.lg-nextrow { box-shadow: 0 0 0 var(--px) var(--ds-line), 0 0 0 6px var(--pk-yellow), var(--drop); }
+.lg-row.lg-done { opacity: .6; }
+
+@keyframes ds-blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .btn:active:not(:disabled), .row-link:active, .battle .move:active:not(:disabled) { transform: none; }
+  .dlg-next, .battle .msg-next, .row-link:hover::before, .battle .hud-tier { animation: none; }
+}
