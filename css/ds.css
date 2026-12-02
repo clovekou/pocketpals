@@ -240,6 +240,40 @@ h1, h2, h3, .sheet-head h2, .gate-title, .dlg-who, .row-title, .battle .hud-name
 .chat-send .ic { width: 22px; height: 22px; stroke-width: 2.2; margin-left: -2px; }
 .chat-send:active { transform: translateY(3px); box-shadow: inset 0 -3px 0 var(--pk-red-dark), 0 0 0 2px var(--ds-line); }
 
+/* ---------------- Old Data (temporary): the small button under the quest button, and its screen ---------------- */
+.quest-card.mini { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.old-fab { display: grid; justify-items: center; gap: 4px; }
+.old-fab-ic { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--pk-blue);
+  box-shadow: inset 0 -3px 0 var(--pk-blue-dark), 0 0 0 2px var(--ds-line), 0 3px 0 2px var(--ds-drop); }
+.old-fab-ic .ic { width: 20px; height: 20px; stroke-width: 2.4; }
+.old-fab-lb { padding: 1px 6px; border-radius: var(--r-xs); font: 700 11px/1.4 var(--font-ds); letter-spacing: .04em; white-space: nowrap;
+  color: #fff; background: rgba(20, 18, 16, .78); }
+.old-fab:active .old-fab-ic { transform: translateY(2px); box-shadow: inset 0 -3px 0 var(--pk-blue-dark), 0 0 0 2px var(--ds-line); }
+
+.od-hero { display: flex; gap: 12px; align-items: center; padding: 12px; margin: 3px 3px 14px; border-radius: var(--r); background: var(--surface);
+  box-shadow: var(--frame), var(--drop); }
+.od-hero-ic { width: 44px; height: 44px; flex: none; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--pk-blue);
+  box-shadow: inset 0 -3px 0 var(--pk-blue-dark), 0 0 0 2px var(--ds-line); }
+.od-hero-ic .ic { width: 22px; height: 22px; stroke-width: 2.4; }
+.od-hero b { display: block; font: 700 16px var(--font-ds); letter-spacing: .03em; margin-bottom: 2px; }
+.od-hero span { font-size: 13px; color: var(--text-2); line-height: 1.4; }
+.od-hero span b { display: inline; font: inherit; font-weight: 800; color: var(--text); }
+.od-acct { margin: 10px 0 0; text-align: left; font-size: 12.5px; }
+.od-wait { text-align: center; padding: 24px 0; }
+.od-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 12px; padding: 3px; }
+.od-mon { position: relative; display: grid; justify-items: center; gap: 2px; padding: 8px 4px 6px; border-radius: var(--r-sm); background: var(--surface);
+  box-shadow: 0 0 0 2px var(--border-strong); opacity: .55; transition: opacity var(--dur); }
+.od-mon img { width: 48px; height: 48px; image-rendering: pixelated; }
+.od-mon b { font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.od-mon small { font-size: 11px; color: var(--text-3); }
+.od-mon.on { opacity: 1; box-shadow: 0 0 0 2px var(--ds-line), 0 0 0 5px var(--pk-blue), 0 4px 0 5px var(--ds-drop); }
+.od-tick { position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; border-radius: 50%; display: none; place-items: center; color: #fff; background: var(--pk-blue);
+  box-shadow: 0 0 0 1.5px var(--ds-line); }
+.od-tick .ic { width: 12px; height: 12px; stroke-width: 3; }
+.od-mon.on .od-tick { display: grid; }
+.od-go { position: sticky; bottom: 0; padding: 14px 3px 4px; background: linear-gradient(transparent, var(--surface) 40%); }
+.od-go .btn { width: 100%; }
+
 /* ---------------- bars: square, outlined, like an HP bar ---------------- */
 .bar { border-radius: var(--r-xs); border: 2px solid var(--ds-line); box-shadow: none; }
 .bar > i { border-radius: 2px; }

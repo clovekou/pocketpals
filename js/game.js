@@ -2053,7 +2053,9 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     // quest card
     const q = s.showQuest ? currentQuest() : null;
     const st = q && questState(q);
-    const qSig = q ? [q.id, q.kind, q.title, q.description, st.progress, q.target, st.done, questOpen].join('|') : 'none';
+    // Old Data (temporary): a small button under the quest button until the player has brought their old Pokémon over
+    const oldOn = !!(PP.Cloud.on && PP.OldSave && save.named && petSpecies() && !save.oldImport);
+    const qSig = q ? [q.id, q.kind, q.title, q.description, st.progress, q.target, st.done, questOpen, oldOn].join('|') : 'none';
     if (sig.quest !== qSig) {
       sig.quest = qSig;
       const card = $('questCard');
@@ -2061,7 +2063,8 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       card.classList.toggle('done', !!(st && st.done));
       card.classList.toggle('mini', !!q && !questOpen);
       if (q && !questOpen) card.innerHTML = `<button class="q-fab" data-do="quest-toggle" aria-label="Show your quest: ${esc(q.title)}">${I('flag')}
-          <span class="q-fab-badge${st.done ? ' ready' : ''}">${st.done ? '!' : `${Math.round(st.progress / q.target * 100)}%`}</span></button>`;
+          <span class="q-fab-badge${st.done ? ' ready' : ''}">${st.done ? '!' : `${Math.round(st.progress / q.target * 100)}%`}</span></button>`
+          + (oldOn ? `<button class="old-fab" data-do="sheet" data-kind="olddata" aria-label="Old Data: bring Pokémon over from the first Pocket Pals"><span class="old-fab-ic">${I('download')}</span><span class="old-fab-lb">Old Data</span></button>` : '');
       else if (q) card.innerHTML = `<button class="q-close" data-do="quest-toggle" aria-label="Fold the quest card">${I('close')}</button><div class="q-open" data-do="sheet" data-kind="quests">
         <div class="q-head"><span class="q-ic">${I('flag')}</span>${esc(kindLabel(q.kind))} quest</div>
         <div class="q-title">${esc(q.title)}</div>
@@ -2407,6 +2410,31 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
             <b>${esc(p.name)}</b><small class="starter-lv">Lv ${s.starterLevel}</small>
           </button>`).join('')}</div>
         <button class="btn btn-primary starter-go" data-do="choose-starter" ${pick ? '' : 'disabled'}>${pick ? `Choose ${esc(pick.name)}` : 'Pick a Pokémon'}</button>` };
+    },
+    olddata() {
+      const title = 'Old Data', O = oldXfer, OS = PP.OldSave;
+      if (!PP.Cloud.on || !OS) return { title, body: empty('download', 'Needs Google sign-in', 'Sign in with Google to bring Pokémon over from the first Pocket Pals.') };
+      if (save.oldImport) return { title, body: empty('check', 'All done!', `You brought ${save.oldImport.n} Pokémon over from the first Pocket Pals. They’re in your PC box.`) };
+      const intro = `<div class="od-hero"><span class="od-hero-ic">${I('download')}</span><div><b>Bring your old Pokémon</b>
+        <span>Played the first Pocket Pals? Pick Pokémon from your old game and bring them here. They start again at <b>Lv 1</b>. You can do this once.</span></div></div>`;
+      if (O.step === 'busy') return { title, body: intro + `<p class="muted od-wait">${esc(O.msg || 'Loading your old game…')}</p>` };
+      if (O.step !== 'pick') {
+        const u = OS.user();
+        return { title, body: intro + (O.err ? `<p class="field-err">${esc(O.err)}</p>` : '') + (u
+          ? `<button class="btn btn-primary f-big" data-do="old-load">${I('download')}Load my old Pokémon</button>
+             <p class="muted od-acct">Old game account: <b>${esc(u.email || '')}</b> · <button class="link" data-do="old-switch">Use another</button></p>`
+          : `<button class="btn btn-primary f-big" data-do="old-signin"><span class="g-logo" aria-hidden="true"></span>Sign in to the old game</button>
+             <p class="muted od-acct">Use the Google account you played the first Pocket Pals with.</p>`) };
+      }
+      const n = O.sel.size, all = O.mons.length;
+      return { title, body: intro + `
+        <div class="sec-label sec-split"><span>Your old Pokémon · ${all}</span><button class="link" data-do="old-all">${n === all ? 'Select none' : 'Select all'}</button></div>
+        <div class="od-grid">${O.mons.map((m, i) => { const sp = m.sp, pic = PP.Sprite.portrait(sp.folder), on = O.sel.has(i);
+          return `<button class="od-mon${on ? ' on' : ''}" data-do="old-pick" data-id="${i}" aria-pressed="${on}">
+            ${pic ? `<img src="${pic}" alt="">` : I('pokeball')}<b>${esc(m.name || sp.name)}</b><small>Lv 1${m.shiny ? ' · ✦' : ''}</small>
+            <span class="od-tick">${I('check')}</span></button>`; }).join('')}</div>
+        ${O.missing ? `<p class="muted od-acct">${O.missing} old Pokémon aren’t in this version yet, so they can’t come over.</p>` : ''}
+        <div class="od-go"><button class="btn btn-primary f-big" data-do="old-go" ${n ? '' : 'disabled'}>${I('download')}${n ? `Bring ${n} Pokémon over` : 'Pick Pokémon to bring'}</button></div>` };
     },
     party() {
       const title = data.settings.tabParty;
@@ -3792,6 +3820,56 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     commit(); PP.Audio.sfx('levelup');
   }
 
+  // ---- Old Data: Pokémon from the first Pocket Pals (js/online/oldsave.js), brought over at Lv 1, once per account ----
+  const oldXfer = { step: 'start', mons: [], sel: new Set(), err: '', msg: '', missing: 0 };
+  const oldShow = () => { if (sheetKind === 'olddata') renderSheet(); };
+  async function oldSignIn() {
+    oldXfer.err = '';
+    try { await PP.OldSave.signIn(); }
+    catch (e) {
+      if (e && (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request')) return;
+      oldXfer.err = e && e.code === 'auth/popup-blocked' ? 'Your browser blocked the sign-in window. Allow pop-ups for this site and try again.' : 'Couldn’t sign in to the old game. Try again.';
+      return oldShow();
+    }
+    oldLoad();
+  }
+  async function oldLoad() {
+    Object.assign(oldXfer, { step: 'busy', msg: 'Loading your old game…', err: '' }); oldShow();
+    try {
+      const r = await PP.OldSave.load(), me = PP.Cloud.user.uid;
+      if (r.taken && r.taken !== me) throw new Error('These Pokémon were already brought over to another account.');
+      const mons = r.mons.map(m => Object.assign({}, m, { sp: data.pokemon.find(p => p.dex === m.dex) })).filter(m => m.sp);
+      if (!r.mons.length) throw new Error('No Pokémon found in the old game for this Google account. Try the account you played with.');
+      Object.assign(oldXfer, { step: 'pick', mons, sel: new Set(mons.map((_, i) => i)), missing: r.mons.length - mons.length });
+    } catch (e) {
+      Object.assign(oldXfer, { step: 'start', err: e && e.message && !e.code ? e.message : 'Couldn’t load your old game. Check your connection and try again.' });
+    }
+    oldShow();
+  }
+  async function oldTransfer() {
+    const O = oldXfer, picks = [...O.sel].sort((a, b) => a - b).map(i => O.mons[i]).filter(Boolean);
+    if (!picks.length || save.oldImport) return;
+    Object.assign(O, { step: 'busy', msg: 'Bringing your Pokémon over…' }); oldShow();
+    // first note it on the old save, so the same Pokémon can't be brought to a second account
+    try { await PP.OldSave.markTaken(PP.Cloud.user.uid); }
+    catch (e) { Object.assign(O, { step: 'pick', err: '' }); oldShow(); return toast('Couldn’t reach the old game. Try again.', 'warn'); }
+    const now = Date.now();
+    picks.forEach((m, k) => {
+      const sp = m.sp, e = { uid: newUid() + k, species: sp.id, nickname: m.name && m.name !== sp.name ? m.name : '', since: now, level: 1, exp: S.expForLevel(sp.growth, 1),
+        caughtAt: 'From the first Pocket Pals', friendship: 70, ivs: S.randomIvs(), nature: S.randomNature(), ...(m.shiny ? { shiny: true } : {}) };
+      save.box.push(e);
+      save.dex.seen[sp.id] = save.dex.seen[sp.id] || now; save.dex.caught[sp.id] = save.dex.caught[sp.id] || now;
+    });
+    save.oldImport = { at: now, n: picks.length };
+    S.log('pokemon', `Brought ${picks.length} Pokémon over from the first Pocket Pals (Lv 1, in the PC box)`);
+    commit(); PP.Audio.sfx('catch');
+    PP.OldSave.signOut();
+    Object.assign(O, { step: 'start', mons: [], sel: new Set() });
+    reveal({ kicker: 'Old Data', color: '#2a75bb', sound: 'victory', hero: `<div class="rv-gift">${I('download')}</div>`,
+      title: `${picks.length} Pokémon came over!`, sub: 'They’re in your PC box at Lv 1. Train them up again!', rewards: [], actions: [], button: 'Great!' });
+    renderSheet();
+  }
+
   /** the badges of a chapter's region (each region has its own badge case) */
   const regionBadges = ch => data.badges.filter(b => (b.region || 'lumera') === ((ch && ch.region) || 'lumera'));
   /** Explore → Story: the current chapter's checklist, what's next, and the badge case */
@@ -3993,6 +4071,12 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'gift-claim': claimWelcome(); break;
       case 'gift-open': openGift(id === 'v2' ? 'v2' : 'welcome'); break;
       case 'gift-type': giftType = id; document.querySelectorAll('.wg-type').forEach(x => x.classList.toggle('on', x.dataset.id === id)); filterGift(); break;
+      case 'old-signin': oldSignIn(); break;
+      case 'old-load': oldLoad(); break;
+      case 'old-switch': PP.OldSave.signOut().then(() => { oldXfer.err = ''; oldShow(); }); break;
+      case 'old-pick': { const i = +id; if (oldXfer.sel.has(i)) oldXfer.sel.delete(i); else oldXfer.sel.add(i); renderSheet(); break; }
+      case 'old-all': oldXfer.sel = oldXfer.sel.size === oldXfer.mons.length ? new Set() : new Set(oldXfer.mons.map((_, i) => i)); renderSheet(); break;
+      case 'old-go': oldTransfer(); break;
       case 'iv-up': raiseIv(id, b.dataset.stat, +b.dataset.n || 1); boxDetail = id; renderSheet(); break;
       case 'moves-edit': { const e = save.box.find(x => x.uid === id); if (e) { moveEdit = { uid: id, sel: PP.Battle.build(data, Object.assign({}, e)).moves.map(x => x.id) }; boxDetail = id; renderSheet(); } break; }
       case 'move-toggle': toggleMove(id, b.dataset.move); boxDetail = id; renderSheet(); break;
