@@ -15,8 +15,8 @@ window.PP = window.PP || {};
   const Social = PP.Social = { on: !!C.on, state: null };
   if (!C.on) return;
 
-  const ONLINE_MS = 3 * 60 * 1000;      // "online" = seen in the last 3 minutes and not signed off
-  const BEAT_MS = 60 * 1000;            // presence heartbeat
+  const ONLINE_MS = 5 * 60 * 1000;      // "online" = seen in the last 5 minutes and not signed off
+  const BEAT_MS = 2 * 60 * 1000;        // presence heartbeat (each one is a database write)
   const TURN_TIMEOUT_MS = 120 * 1000;   // a live-battle turn the other player never answers
   const ms = v => v && typeof v.toMillis === 'function' ? v.toMillis() : typeof v === 'number' ? v : 0;
   const pairId = (a, b) => [a, b].sort().join('_');

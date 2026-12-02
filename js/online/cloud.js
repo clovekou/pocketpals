@@ -84,9 +84,11 @@ window.PP = window.PP || {};
   const OWNER_KEY = 'pp2.uid';
   const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
   const DEVICE = Math.random().toString(36).slice(2, 10);   // tells this tab's writes from other devices'
-  const SAVE_EVERY = 20000;                                   // at most one cloud save write per 20 s
+  const SAVE_EVERY = 60000;                                   // at most one cloud save upload per minute
+  const REFRESH_EVERY = 10 * 60000;                           // an unchanged save is still uploaded this often (fresh time & needs)
   const nameKey = n => encodeURIComponent(String(n).trim().toLowerCase());
   let db, auth, uid, saveTimer = null, lastPushed = '', wiping = false;   // wiping: an admin removed this player
+  let lastKey = '', lastAt = 0, lastProfile = '';   // what was last uploaded, ignoring the clock (see meaning)
   let synced = false, seenRemote = '';   // synced: this device's save was compared with the cloud copy, so it may upload
 
   // ---- which copy of a save to keep ----
@@ -128,7 +130,9 @@ window.PP = window.PP || {};
     auth.onAuthStateChanged(u => { heard = true; if (ready) return; if (u) start(u).catch(fail); else gate('signin'); });
     setTimeout(() => { if (!heard && !auth.currentUser) gate('signin'); }, 9000);   // only if restoring the sign-in takes very long
   }).catch(() => gate('error', 'Couldn’t reach the online service. Check your internet connection.'));
-  function fail(e) { console.error(e); gate('error', e && e.code === 'unavailable' ? 'You seem to be offline. Check your internet connection.' : 'Couldn’t load your game. Try again.'); }
+  const QUOTA_MSG = 'The online database has reached its free daily limit. It resets at midnight US Pacific time: try again then.';
+  function fail(e) { console.error(e); gate('error', e && e.code === 'unavailable' ? 'You seem to be offline. Check your internet connection.'
+    : e && e.code === 'resource-exhausted' ? QUOTA_MSG : 'Couldn’t load your game. Try again.'); }
 
   const VER_KEY = 'pp2.dataVersion';
   async function start(u) {
@@ -150,6 +154,11 @@ window.PP = window.PP || {};
     }
 
     gate('busy', 'Loading your game…');
+    // the database keeps retrying instead of failing when it's over its daily limit: don't spin forever
+    const stuck = setTimeout(() => { if (!ready) gate('error', 'The online database isn’t answering. It may have reached its free daily limit (it resets at midnight US Pacific time), or the connection is poor. Try again later.'); }, 30000);
+    try { await loadAccount(local, localOwner, localTick, accessP, gameP, saveP); } finally { clearTimeout(stuck); }
+  }
+  async function loadAccount(local, localOwner, localTick, accessP, gameP, saveP) {
     Cloud.admin = await accessP;
     let game;
     try { game = await gameP; }
@@ -162,7 +171,7 @@ window.PP = window.PP || {};
     let upload = false;
     if (snap.exists) {
       if (local && localOwner === uid && keepLocal(local, localTick, parse(snap.data().json))) upload = true;
-      else { localStorage.setItem(KEYS.save, snap.data().json); lastPushed = seenRemote = snap.data().json; }
+      else { localStorage.setItem(KEYS.save, snap.data().json); took(snap.data().json); }
     } else if (local && (!localOwner || localOwner === uid)) upload = true;    // first sign-in: bring this browser's progress along
     else localStorage.removeItem(KEYS.save);                                    // someone else's progress on a shared browser
     localStorage.setItem(OWNER_KEY, uid);
@@ -181,7 +190,7 @@ window.PP = window.PP || {};
     const snap = await saveP, local = S.rawSave();
     synced = true;
     if (snap.exists && !keepLocal(local, localTick, parse(snap.data().json))) {
-      localStorage.setItem(KEYS.save, snap.data().json); lastPushed = seenRemote = snap.data().json; S.emit('save');
+      localStorage.setItem(KEYS.save, snap.data().json); took(snap.data().json); S.emit('save');
     } else pushSave(true);
     listen();
     const before = S.rawSave(); await checkName();
@@ -205,7 +214,7 @@ window.PP = window.PP || {};
   }
   /** game data from the cloud: only downloaded when it changed; an admin upgrades data saved by an older version */
   async function applyGame(snap, announce) {
-    if (!snap || !snap.exists) { if (Cloud.admin) await pushData(S.loadData()); return; }
+    if (!snap || !snap.exists) { if (Cloud.admin) upgradeData(); return; }
     const info = snap.data(), ver = info.version ? String(info.version) : '';
     let j = null;
     if (ver && ver === localStorage.getItem(VER_KEY) && localStorage.getItem(KEYS.data)) j = localStorage.getItem(KEYS.data);
@@ -214,7 +223,13 @@ window.PP = window.PP || {};
       if (j !== localStorage.getItem(KEYS.data)) { localStorage.setItem(KEYS.data, j); if (announce) S.emit('data'); }
       if (ver) localStorage.setItem(VER_KEY, ver);
     }
-    if (Cloud.admin && j && j.indexOf('"layout":"' + S.LAYOUT + '"') < 0) await pushData(S.loadData());   // saves loading time for everyone
+    if (Cloud.admin && j && j.indexOf('"layout":"' + S.LAYOUT + '"') < 0) upgradeData();   // saves loading time for everyone
+  }
+  /** an admin uploads data upgraded to this version. In the background: the admin page doesn't wait for it (a database
+   *  that can't take writes, e.g. over its daily limit, would otherwise keep it loading forever) */
+  function upgradeData() {
+    pushData(S.loadData()).then(() => Cloud.onDataSync && Cloud.onDataSync(true),
+      e => { console.warn('Game data not uploaded', e); if (Cloud.onDataSync) Cloud.onDataSync(false, e); });
   }
 
   /** a name taken by someone else (e.g. picked offline) has to be chosen again */
@@ -245,20 +260,38 @@ window.PP = window.PP || {};
     clearTimeout(saveTimer); saveTimer = null;
     const json = localStorage.getItem(KEYS.save);
     if (wiping || !synced || !json || json === lastPushed || !uid) return Promise.resolve();
-    lastPushed = json;
     const s = JSON.parse(json), box = Array.isArray(s.box) ? s.box : [];
+    // the game rewrites the save every few seconds just because time passes (the clock, needs going down, HP coming
+    // back). That alone isn't worth a database write: only upload real progress, or now and then to keep it fresh.
+    const key = meaning(s);
+    if (key === lastKey && Date.now() - lastAt < REFRESH_EVERY) return Promise.resolve();
+    lastPushed = json; lastKey = key; lastAt = Date.now();
     const partner = box.find(e => e.uid === s.partner) || box[0];
     const batch = db.batch(), at = firebase.firestore.FieldValue.serverTimestamp();
     batch.set(db.doc('saves/' + uid), { json, device: DEVICE, at });
-    batch.set(db.doc('players/' + uid), {
+    const pub = {
       name: s.named ? s.name : '', nameKey: s.named ? nameKey(s.name) : '', level: s.level || 1, avatar: s.avatar || (partner ? partner.species : ''),
       pic: typeof s.avatarPic === 'string' && s.avatarPic.length < 60000 ? s.avatarPic : '',   // a custom profile picture (small JPEG), or none
       badges: Object.keys(s.badges || {}).length, caught: Object.keys((s.dex || {}).caught || {}).length, at,
       ver: (PP.Update && PP.Update.version) || 0,                   // which version of the game they run (Admin → Players)
       home: homeOf(s, partner),                                     // what friends see when they visit
       ...arenaOf(s, box),                                           // the Arena team others battle against (Explore → Arena)
-    }, { merge: true });
-    return batch.commit().catch(e => { lastPushed = ''; console.warn('Save not uploaded', e); });
+    };
+    // the public profile only when something on it changed (friends' games are told about every write to it)
+    const prof = JSON.stringify(pub), profChanged = prof !== lastProfile;
+    if (profChanged) batch.set(db.doc('players/' + uid), Object.assign(pub, { at }), { merge: true });
+    lastProfile = prof;
+    return batch.commit().catch(e => { lastPushed = lastKey = ''; if (profChanged) lastProfile = ''; console.warn('Save not uploaded', e); });
+  }
+  /** this device now holds the cloud copy: nothing to upload until it changes */
+  function took(j) { lastPushed = seenRemote = j; const p = parse(j); lastKey = p ? meaning(p) : ''; lastAt = Date.now(); }
+  /** a save without what only changes because time passes (rounded needs and HP, no clock) */
+  function meaning(s) {
+    return JSON.stringify(s, function (k, v) {
+      if (k === 'lastTick') return undefined;
+      if (typeof v === 'number' && (k === 'hp' || this === s.needs)) return Math.round(v);
+      return v;
+    });
   }
   /** the Arena: the Singles / Doubles teams (what a battle needs of each Pokémon) and the ratings, for other players */
   function arenaOf(s, box) {
@@ -269,8 +302,14 @@ window.PP = window.PP || {};
     return { arenaOn: !!(sT.length || dT.length), arena: { s: sT, d: dT, rs: Math.round((A.s && A.s.r) || 1000), rd: Math.round((A.d && A.d.r) || 1000) } };
   }
   /** players with an Arena team (not this one): [{ uid, name, avatar, pic, arena }] */
+  // kept for a few minutes: every look for opponents would otherwise read up to 300 players from the database
+  let arenaCache = null;
   Cloud.arenaPlayers = async () => {
-    const snap = await db.collection('players').where('arenaOn', '==', true).limit(300).get();
+    if (!arenaCache || Date.now() - arenaCache.at > 5 * 60000) {
+      const snap = await db.collection('players').where('arenaOn', '==', true).limit(300).get();
+      arenaCache = { at: Date.now(), snap };
+    }
+    const snap = arenaCache.snap;
     return snap.docs.filter(d => d.id !== uid).map(d => Object.assign({ uid: d.id }, d.data())).filter(p => p.name && p.arena);
   };
   /** the player's home for visiting friends: the background and the team (main Pokémon first) */
@@ -315,7 +354,7 @@ window.PP = window.PP || {};
       // more Pokémon caught). Otherwise this one is kept and uploaded next. A tie keeps this one, so two devices open at
       // once don't keep swapping copies.
       const theirs = parse(j); if (!theirs) return;
-      if (j !== localStorage.getItem(KEYS.save) && compareSaves(S.rawSave(), theirs) < 0) { localStorage.setItem(KEYS.save, j); lastPushed = j; S.emit('save'); }
+      if (j !== localStorage.getItem(KEYS.save) && compareSaves(S.rawSave(), theirs) < 0) { localStorage.setItem(KEYS.save, j); took(j); S.emit('save'); }
     }, () => {});
     if (PAGE === 'game') db.doc('edits/' + uid).onSnapshot(s => {
       if (s.exists && !s.metadata.hasPendingWrites) applyEdit(s.data());

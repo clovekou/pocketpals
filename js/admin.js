@@ -563,7 +563,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   // ---------------- players list ----------------
   let pfilter = '';
   const ms = v => v && typeof v.toMillis === 'function' ? v.toMillis() : v && v.seconds ? v.seconds * 1000 : Number(v) || 0;
-  const onlineNow = p => !!(p && p.online && Date.now() - ms(p.lastActive) < 3 * 60 * 1000);
+  const onlineNow = p => !!(p && p.online && Date.now() - ms(p.lastActive) < 5 * 60 * 1000);
   const when = v => ms(v) ? esc(ago(ms(v))) : '—';
   const backBtn = () => '<a class="btn" href="#players">← All players</a>';
   function playerRows(all, me) {
