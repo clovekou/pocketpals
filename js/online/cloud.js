@@ -256,9 +256,23 @@ window.PP = window.PP || {};
       badges: Object.keys(s.badges || {}).length, caught: Object.keys((s.dex || {}).caught || {}).length, at,
       ver: (PP.Update && PP.Update.version) || 0,                   // which version of the game they run (Admin → Players)
       home: homeOf(s, partner),                                     // what friends see when they visit
+      ...arenaOf(s, box),                                           // the Arena team others battle against (Explore → Arena)
     }, { merge: true });
     return batch.commit().catch(e => { lastPushed = ''; console.warn('Save not uploaded', e); });
   }
+  /** the Arena: the Singles / Doubles teams (what a battle needs of each Pokémon) and the ratings, for other players */
+  function arenaOf(s, box) {
+    const A = s.arena || {}, pick = m => (Array.isArray(A[m] && A[m].team) ? A[m].team : []).map(u => box.find(e => e.uid === u)).filter(Boolean)
+      .map(e => ({ species: e.species, nickname: e.nickname || '', shiny: !!e.shiny, ivs: e.ivs || null, nature: e.nature || '', mint: e.mint || '', held: e.held || '',
+        moves: Array.isArray(e.moves) ? e.moves.slice(0, 4) : null, level: e.level || 1 }));
+    const sT = pick('s'), dT = pick('d');
+    return { arenaOn: !!(sT.length || dT.length), arena: { s: sT, d: dT, rs: Math.round((A.s && A.s.r) || 1000), rd: Math.round((A.d && A.d.r) || 1000) } };
+  }
+  /** players with an Arena team (not this one): [{ uid, name, avatar, pic, arena }] */
+  Cloud.arenaPlayers = async () => {
+    const snap = await db.collection('players').where('arenaOn', '==', true).limit(300).get();
+    return snap.docs.filter(d => d.id !== uid).map(d => Object.assign({ uid: d.id }, d.data())).filter(p => p.name && p.arena);
+  };
   /** the player's home for visiting friends: the background and the team (main Pokémon first) */
   function homeOf(s, partner) {
     const box = Array.isArray(s.box) ? s.box : [], ids = [partner && partner.uid].concat(Array.isArray(s.team) ? s.team : []);

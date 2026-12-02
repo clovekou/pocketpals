@@ -123,12 +123,12 @@
     <div class="battle">
       <section class="arena">
         <div class="arena-fill"></div><div class="arena-bg"></div><canvas class="field" aria-label="Battle"></canvas>
-        <div class="hud foe gone"><div class="hud-top"><b class="hud-name" data-b="foeName"></b><span class="hud-lv" data-b="foeLv"></span></div>
-          <div class="hud-tier" data-b="foeTier" hidden></div>
-          <div class="hud-hp"><span class="hp-tag">HP</span><div class="hp"><b class="hp-ghost" data-b="foeGhost"></b><i data-b="foeHp"></i></div></div><div class="hud-party" data-b="foeParty"></div></div>
-        <div class="hud me gone"><div class="hud-top"><b class="hud-name" data-b="meName"></b><span class="hud-lv" data-b="meLv"></span></div>
-          <div class="hud-hp"><span class="hp-tag">HP</span><div class="hp"><b class="hp-ghost" data-b="meGhost"></b><i data-b="meHp"></i></div></div>
-          <div class="hud-num tnum" data-b="meHpNum"></div><div class="exp"><i data-b="meExp"></i></div></div>
+        ${['foe', 'foe2'].map(s => `<div class="hud foe ${s} gone" data-s="${s}"><div class="hud-top"><b class="hud-name" data-b="${s}Name"></b><span class="hud-lv" data-b="${s}Lv"></span></div>
+          <div class="hud-tier" data-b="${s}Tier" hidden></div>
+          <div class="hud-hp"><span class="hp-tag">HP</span><div class="hp"><b class="hp-ghost" data-b="${s}Ghost"></b><i data-b="${s}Hp"></i></div></div><div class="hud-party" data-b="${s}Party"></div></div>`).join('')}
+        ${['me', 'me2'].map(s => `<div class="hud me ${s} gone" data-s="${s}"><div class="hud-top"><b class="hud-name" data-b="${s}Name"></b><span class="hud-lv" data-b="${s}Lv"></span></div>
+          <div class="hud-hp"><span class="hp-tag">HP</span><div class="hp"><b class="hp-ghost" data-b="${s}Ghost"></b><i data-b="${s}Hp"></i></div></div>
+          <div class="hud-num tnum" data-b="${s}HpNum"></div><div class="exp"><i data-b="${s}Exp"></i></div></div>`).join('')}
         <div class="trainer-chip" data-b="trainerChip" hidden></div>
         <div class="turn-chip" data-b="turnChip" hidden aria-live="polite"></div>
         <button class="auto-btn" data-b="auto" type="button" aria-pressed="false"></button>
@@ -166,17 +166,32 @@
         im.onerror = () => tryBg(i + 1);
         im.src = encodeURI(bgs[i]);
       })(0);
-      o.root.querySelectorAll('.hud.foe, .hud.me').forEach(h => { h.dataset.b = h.classList.contains('foe') ? 'foeHud' : 'meHud'; });
+      o.root.querySelectorAll('.hud[data-s]').forEach(h => { h.dataset.b = h.dataset.s + 'Hud'; });
 
       const party = o.team.filter(e => d.pokemon.some(p => p.id === e.species)).map(e => build(d, e));
-      const foes = o.foes.map(f => build(d, { species: f.species, level: f.level, shiny: !!f.shiny, elite: !!f.elite, tier: f.tier || '', ivs: f.ivs, held: f.held || '', nature: f.nature, mint: f.mint }));
-      const B = { kind: o.kind, me: Math.max(0, party.findIndex(m => m.hp > 0)), fi: 0, runs: 0, over: false, used: {}, log: [], turn: 0 };
+      const foes = o.foes.map(f => build(d, { species: f.species, level: f.level, shiny: !!f.shiny, elite: !!f.elite, tier: f.tier || '', ivs: f.ivs, held: f.held || '', nature: f.nature, mint: f.mint,
+        ...(Array.isArray(f.moves) && f.moves.length ? { moves: f.moves } : {}), ...(f.nickname ? { nickname: String(f.nickname).slice(0, 20) } : {}) }));
+      const B = { kind: o.kind, me: Math.max(0, party.findIndex(m => m.hp > 0)), fi: 0, runs: 0, over: false, used: {}, log: [], turn: 0, me2: -1, fi2: -1 };
       const PVP = o.kind === 'pvp', vsTrainer = o.kind !== 'wild';    // a friend battle works like a trainer battle
       const CAP = Math.max(1, Math.min(100, o.levelCap || 100));      // Pokémon can't train past this level (set by the trainer level)
       let rand = Math.random;
       const R = () => rand();
       const reseed = n => { if (PVP) rand = prng((o.pvp.seed + n * 7919) >>> 0); };
       const cur = () => party[B.me], foe = () => foes[B.fi];
+      // a double battle (two wild Pokémon appeared together): 2 vs 2. Your first two healthy Pokémon and both wild ones are
+      // out at once; each of yours picks a move and which wild Pokémon to aim at; all four act in Speed order.
+      // The four places are 'me', 'me2' (your side) and 'foe', 'foe2'; one-on-one battles only use 'me' and 'foe'.
+      const DOUBLE = (o.kind === 'wild' || !!o.double) && foes.length > 1;
+      // the Arena (o.arena): Lv 50 battles against another player's team, played by a strong computer opponent (o.smart);
+      // nothing is written back to your Pokémon and no EXP is given
+      // o.skill 0–4 (the Arena, by the player's rank): how well the opponent plays. 0–1 still pick random moves sometimes
+      // (40% / 25%) and aim at random in doubles; 2 plays smart but slips up 10% of the time; 3–4 always play the best move
+      const ARENA = !!o.arena, SKILL = o.skill != null ? Math.max(0, Math.min(4, o.skill)) : o.smart ? 4 : -1, SMART = SKILL >= 2;
+      const SLIP = SKILL >= 0 ? [40, 25, 10, 0, 0][SKILL] : null;
+      B.caughtAll = []; B.beaten = [];
+      if (DOUBLE) { B.fi2 = 1; B.me2 = party.findIndex((m, i) => i !== B.me && m.hp > 0); box.classList.add('dbl'); }
+      const SLOTS = ['me', 'me2', 'foe', 'foe2'];
+      const TEAM = s => (s === 'me' || s === 'me2' ? 'me' : 'foe');
       // ---- held items (js/held.js): the effect when it works for this Pokémon, stat multipliers, used-up items
       const hx = m => (m && m.held && PP.Held ? PP.Held.active(m.held, m.id) : null);
       const itemName = id => (d.items.find(i => i.id === id) || { name: id }).name;
@@ -194,9 +209,12 @@
       const WEATHER = { rain: ['It started to rain!', 'The rain stopped.'], sun: ['The sunlight turned harsh!', 'The harsh sunlight faded.'],
         sandstorm: ['A sandstorm kicked up!', 'The sandstorm subsided.'], snow: ['It started to snow!', 'The snow stopped.'] };
       B.weather = null; B.screens = { me: {}, foe: {} };
-      const mon = s => (s === 'me' ? cur() : foe());
-      const otherSide = s => (s === 'me' ? 'foe' : 'me');
-      const sideOf = m => (m === cur() ? 'me' : 'foe');
+      const mon = s => (s === 'me' ? cur() : s === 'foe' ? foe() : s === 'me2' ? (B.me2 >= 0 ? party[B.me2] : null) : (B.fi2 >= 0 ? foes[B.fi2] : null));
+      const otherSide = s => (TEAM(s) === 'me' ? 'foe' : 'me');
+      const slotOf = m => SLOTS.find(s => mon(s) === m);
+      const sideOf = m => TEAM(slotOf(m) || 'foe');
+      /** a place with a Pokémon still in the fight (not fainted, not caught) */
+      const live = s => { const m = mon(s); return !!(m && m.hp > 0 && !m.gone); };
       /** what leaves with a Pokémon when it switches out: stat stages and the short-lived conditions */
       const resetVolatile = m => Object.assign(m, { lock: null, mods: {}, streak: 0, lastMove: '', stages: {}, conf: 0, trap: 0, seeded: false, yawn: 0,
         recharge: false, focus: 0, protectChain: 0, protect: false, endure: false, flinch: false, toxN: m.status === 'tox' ? 1 : 0 });
@@ -254,11 +272,12 @@
         if (!PVP) return Math.random() < .5;
         const aFirst = R() < .5; return meA ? aFirst : !aFirst;
       }
-      const V = { me: { m: null, alpha: 0, dx: 0, dy: 0, scale: 1, anim: null, flash: 0 }, foe: { m: null, alpha: 0, dx: 0, dy: 0, scale: 1, anim: null, flash: 0 }, ball: null };
+      const V = { ball: null };
+      SLOTS.forEach(s => { V[s] = { m: null, alpha: 0, dx: 0, dy: 0, scale: 1, anim: null, flash: 0 }; });
       const tName = o.trainer ? o.trainer.name : '';
       const label = (side, cap) => {
-        if (side === 'me') return cur().name;
-        const t = (B.kind === 'wild' ? 'the wild ' : 'the foe’s ') + foe().name;
+        if (TEAM(side) === 'me') return mon(side).name;
+        const t = (B.kind === 'wild' ? 'the wild ' : 'the foe’s ') + mon(side).name;
         return cap ? t[0].toUpperCase() + t.slice(1) : t;
       };
       let busy = true;
@@ -290,24 +309,24 @@
       const TIER = { common: ['Common', '#7d838d'], uncommon: ['Uncommon', '#2f9e4f'], rare: ['Rare', '#2a75bb'], vrare: ['Very rare', '#7b4fd6'],
         'very-rare': ['Extremely rare', '#d9480f'], extreme: ['Extremely rare', '#d9480f'], boss: ['Boss', '#e3350d'], legendary: ['Legendary', '#e0a800'] };
       function hud(side) {
-        const m = side === 'me' ? cur() : foe();
-        if (side === 'foe') { const t = TIER[m.tier], el = $('foeTier'); el.hidden = !t; if (t) { el.textContent = t[0]; el.style.setProperty('--c', t[1]); el.className = 'hud-tier t-' + m.tier; } }
+        const m = mon(side); if (!m) return;
+        if (TEAM(side) === 'foe') { const t = TIER[m.tier], el = $(side + 'Tier'); el.hidden = !t; if (t) { el.textContent = t[0]; el.style.setProperty('--c', t[1]); el.className = 'hud-tier t-' + m.tier; } }
         $(side + 'Name').innerHTML = PP.esc(m.name) + (m.shiny ? ' <span class="hud-star" title="Shiny">✦</span>' : '');
         $(side + 'Lv').innerHTML = (m.status ? `<span class="hud-st st-${m.status}">${STATUS_TAG[m.status]}</span>` : '') + 'Lv ' + m.lv;
         $(side + 'Hud').classList.toggle('legend', !!m.sp.legendary);
         const bar = $(side + 'Hp'); bar.style.width = (m.hp / m.maxhp * 100) + '%'; hpClass(bar, m);
         const gh = $(side + 'Ghost'); if (gh) gh.style.width = bar.style.width;
         $(side + 'Hud').classList.toggle('danger', m.hp > 0 && m.hp / m.maxhp <= .2);
-        if (side === 'me') { $('meHpNum').textContent = `${m.hp} / ${m.maxhp}`; $('meExp').style.width = expPct(m) + '%'; }
-        else $('foeParty').innerHTML = vsTrainer ? foes.map(f => `<span class="${f.hp <= 0 ? 'out' : ''}"></span>`).join('') : '';
+        if (TEAM(side) === 'me') { $(side + 'HpNum').textContent = `${m.hp} / ${m.maxhp}`; $(side + 'Exp').style.width = expPct(m) + '%'; }
+        else if (side === 'foe') $('foeParty').innerHTML = vsTrainer ? foes.map(f => `<span class="${f.hp <= 0 ? 'out' : ''}"></span>`).join('') : '';
       }
       const showHud = (side, on) => $(side + 'Hud').classList.toggle('gone', !on);
       async function hpTo(side, from) {
-        const m = side === 'me' ? cur() : foe(), bar = $(side + 'Hp'), ghost = $(side + 'Ghost');
+        const m = mon(side), bar = $(side + 'Hp'), ghost = $(side + 'Ghost');
         if (ghost) { ghost.style.transition = 'none'; ghost.style.width = (Math.max(from, m.hp) / m.maxhp * 100) + '%'; void ghost.offsetWidth; ghost.style.transition = ''; setTimeout(() => { ghost.style.width = (m.hp / m.maxhp * 100) + '%'; }, 380); }
         bar.style.width = (m.hp / m.maxhp * 100) + '%'; hpClass(bar, m);
         $(side + 'Hud').classList.toggle('danger', m.hp > 0 && m.hp / m.maxhp <= .2);
-        if (side === 'me') await tween(550, k => { $('meHpNum').textContent = `${Math.round(from + (m.hp - from) * k)} / ${m.maxhp}`; });
+        if (TEAM(side) === 'me') await tween(550, k => { $(side + 'HpNum').textContent = `${Math.round(from + (m.hp - from) * k)} / ${m.maxhp}`; });
         else await sleep(550);
       }
 
@@ -316,7 +335,7 @@
         const box = $('floats'); if (!box) return;
         const p = pos(side), el = document.createElement('span');
         el.className = 'float ' + (kind || ''); el.textContent = text;
-        el.style.left = p.x + 'px'; el.style.top = (p.y - (side === 'me' ? 150 : 110)) + 'px';
+        el.style.left = p.x + 'px'; el.style.top = (p.y - (TEAM(side) === 'me' ? 150 : 110)) + 'px';
         box.appendChild(el); setTimeout(() => el.remove(), 1300);
       }
       // ---- epic entrances
@@ -325,7 +344,7 @@
       /** stars bursting out of a shiny Pokémon, and (for a wild one) a SHINY banner */
       function shinyBurst(side, banner) {
         const fl = $('floats'); if (!fl) return;
-        const m = side === 'me' ? cur() : foe(), p = pos(side), bx = PP.Sprite.idleBox(m.folder), h = bx.h * p.scale * (m.sp.size || 100) / 100;
+        const m = mon(side), p = pos(side), bx = PP.Sprite.idleBox(m.folder), h = bx.h * p.scale * (m.sp.size || 100) / 100;
         const el = document.createElement('div'); el.className = 'shiny-burst';
         const ar = fl.getBoundingClientRect();                     // as a share of the arena, so a resize can't move it off the Pokémon
         el.style.left = (p.x / Math.max(1, ar.width) * 100) + '%'; el.style.top = ((p.y - h * .55) / Math.max(1, ar.height) * 100) + '%';
@@ -357,37 +376,47 @@
       }
       // whose turn it is: a chip in the arena and a glow on the acting Pokémon's box
       function turnChip(text) { const c = $('turnChip'); if (!c) return; c.hidden = !text; c.textContent = text || ''; }
-      function acting(side) { ['me', 'foe'].forEach(x => $(x + 'Hud').classList.toggle('acting', x === side)); }
+      function acting(side) { SLOTS.forEach(x => $(x + 'Hud').classList.toggle('acting', x === side)); }
 
       // ---- menus
       function menu(html, sub) {
         $('console').classList.remove('full'); $('console').classList.toggle('sub', !!sub);
         $('menu').hidden = false; $('menu').innerHTML = html; $('menu').dataset.forced = '';
       }
+      /** the Pokémon choosing what to do now (a double battle asks each of yours in turn) */
+      const actor = () => (DOUBLE && B.act ? mon(B.act) : cur());
+      B.plan = {};
       function commands() {
-        busy = false;
-        turnChip(`Turn ${B.turnNo || 1} · your move`); acting('me');
-        $('msgText').textContent = `What will ${cur().name} do?`; $('msgNext').hidden = true;
+        busy = false; B.pend = null;
+        if (DOUBLE) {                                  // the next of yours that still has to choose; when both have, the turn runs
+          const s = ['me', 'me2'].find(x => live(x) && !B.plan[x]);
+          if (!s) { dblResolve(); return; }
+          B.act = s; turnChip(`Turn ${B.turnNo || 1} · ${mon(s).name}`); acting(s);
+        } else { turnChip(`Turn ${B.turnNo || 1} · your move`); acting('me'); }
+        $('msgText').textContent = `What will ${actor().name} do?`; $('msgNext').hidden = true;
         const trainer = vsTrainer;
         if (PVP) startClock(randomTurn);
         if (PVP) return menu(`<div class="cmds">
-          <button class="cmd" data-c="fight" style="--c:#e03b3b"><span class="cmd-ic">${I('swords')}</span><span><b class="cmd-label">Fight</b><small>${cur().moves.length} move${cur().moves.length === 1 ? '' : 's'}</small></span></button>
+          <button class="cmd" data-c="fight" style="--c:#e03b3b"><span class="cmd-ic">${I('swords')}</span><span><b class="cmd-label">Fight</b><small>${actor().moves.length} move${actor().moves.length === 1 ? '' : 's'}</small></span></button>
           <button class="cmd" data-c="bag" style="--c:#e9a100" disabled><span class="cmd-ic">${I('bag')}</span><span><b class="cmd-label">Bag</b><small>Not in friend battles</small></span></button>
           <button class="cmd" data-c="party" style="--c:#2f9e6b"><span class="cmd-ic">${I('pokeball')}</span><span><b class="cmd-label">Pokémon</b><small>Switch</small></span></button>
           <button class="cmd" data-c="forfeit" style="--c:#3b6ef5"><span class="cmd-ic">${I('flee')}</span><span><b class="cmd-label">Forfeit</b><small>Give up</small></span></button>
         </div>`);
         menu(`<div class="cmds">
-          <button class="cmd" data-c="fight" style="--c:#e03b3b"><span class="cmd-ic">${I('swords')}</span><span><b class="cmd-label">Fight</b><small>${cur().moves.length} move${cur().moves.length === 1 ? '' : 's'}</small></span></button>
+          <button class="cmd" data-c="fight" style="--c:#e03b3b"><span class="cmd-ic">${I('swords')}</span><span><b class="cmd-label">Fight</b><small>${actor().moves.length} move${actor().moves.length === 1 ? '' : 's'}</small></span></button>
           <button class="cmd" data-c="bag" style="--c:#e9a100"><span class="cmd-ic">${I('bag')}</span><span><b class="cmd-label">Bag</b><small>Balls &amp; medicine</small></span></button>
           <button class="cmd" data-c="party" style="--c:#2f9e6b"><span class="cmd-ic">${I('pokeball')}</span><span><b class="cmd-label">Pokémon</b><small>Switch</small></span></button>
           <button class="cmd" data-c="run" style="--c:#3b6ef5" ${trainer ? 'disabled' : ''}><span class="cmd-ic">${I('flee')}</span><span><b class="cmd-label">Run</b><small>${trainer ? 'Not from trainers' : 'Escape'}</small></span></button>
         </div>`);
-        if (auto) { $('msgText').textContent = `Auto battle: ${cur().name} is choosing a move…`; autoSoon(); }
+        if (auto) { $('msgText').textContent = `Auto battle: ${actor().name} is choosing a move…`; autoSoon(); }
       }
       function fightMenu() {
-        const m = cur(), f = foe();
+        const m = actor(), f = DOUBLE ? mon(['foe', 'foe2'].find(live) || 'foe') : foe();
         const ok = mv => mv.left > 0 && (!m.lock || m.lock === mv.id);       // a Choice item locks it into one move
-        const tag = mv => { if (mv.category === 'status') return '<span class="hint">Status move</span>'; const e = effect(mv.type, f); return e > 1 ? `<span class="hint eff up">▲ Super effective${e >= 4 ? ' ×4' : ''}</span>` : e === 0 ? '<span class="hint eff none">✕ No effect</span>' : e < 1 ? '<span class="hint eff down">▼ Not very effective</span>' : ''; };
+        const tag = mv => { if (mv.category === 'status') return '<span class="hint">Status move</span>';
+          if (DOUBLE) return (mv.target === 'foes' ? '<span class="hint wide">Hits both</span> ' : mv.target === 'all' ? '<span class="hint wide warn">Hits all, partner too</span> ' : mv.target === 'random' ? '<span class="hint wide">Random target</span> ' : '')
+            + ['foe', 'foe2'].filter(live).map(mon).map(x => { const e = effect(mv.type, x); return e > 1 ? `<span class="hint eff up">▲ ${PP.esc(x.name)}</span>` : e === 0 ? `<span class="hint eff none">✕ ${PP.esc(x.name)}</span>` : e < 1 ? `<span class="hint eff down">▼ ${PP.esc(x.name)}</span>` : ''; }).join(' ');
+          const e = effect(mv.type, f); return e > 1 ? `<span class="hint eff up">▲ Super effective${e >= 4 ? ' ×4' : ''}</span>` : e === 0 ? '<span class="hint eff none">✕ No effect</span>' : e < 1 ? '<span class="hint eff down">▼ Not very effective</span>' : ''; };
         if (!m.moves.some(ok)) return menu(`<div class="moves"><button class="move" data-move="struggle" style="--c:#888"><b>Struggle</b><span class="move-meta"><span class="type">normal</span><span class="pp tnum">No PP left</span></span></button></div>
           <div class="menu-foot"><button class="back" data-c="back">Back</button><span class="hint">${m.lock ? 'Its locked move is out of PP' : 'Every move is out of PP'}</span></div>`, true);
         menu(`<div class="moves">${m.moves.map((mv, i) => `
@@ -399,21 +428,23 @@
       let bagTab = 'balls';
       const bagItems = kind => d.items.filter(it => (kind === 'balls' ? it.ball > 0 : it.heal > 0) && (o.bag[it.id] || 0) > 0);
       function bagMenu() {
-        const f = foe(), m = cur(), trainer = vsTrainer, list = bagItems(bagTab);
+        const f = DOUBLE ? mon(['foe', 'foe2'].find(live) || 'foe') : foe(), m = actor(), trainer = vsTrainer, list = bagItems(bagTab);
         menu(`<div class="tabs"><button class="tab${bagTab === 'balls' ? ' on' : ''}" data-tab="balls">Poké Balls</button><button class="tab${bagTab === 'meds' ? ' on' : ''}" data-tab="meds">Medicine</button></div>
           <div class="list">${list.length ? list.map(it => {
             const n = o.bag[it.id], pic = it.image ? `<img src="${PP.esc(encodeURI(it.image))}" alt="">` : `<span class="li-ic">${I(it.icon)}</span>`;
             const off = (it.ball && trainer) || (it.heal && m.hp >= m.maxhp);
-            const sub = it.ball ? (trainer ? 'You can’t catch a trainer’s Pokémon' : `Catch chance about ${Math.round(catchChance(it, f) * 100)}%`)
+            const sub = it.ball ? (trainer ? 'You can’t catch a trainer’s Pokémon' : DOUBLE && ['foe', 'foe2'].filter(live).length > 1 ? 'Pick which one to throw it at' : `Catch chance about ${Math.round(catchChance(it, f) * 100)}%`)
               : (m.hp >= m.maxhp ? `${m.name} is at full HP` : `Restores ${it.heal >= 9999 ? 'all' : it.heal} HP`);
             return `<button class="li" data-item="${PP.esc(it.id)}" ${off ? 'disabled' : ''}>${pic}<span class="li-main"><b>${PP.esc(it.name)}</b><small>${sub}</small></span><span class="qty tnum">×${n}</span></button>`;
           }).join('') : `<div class="hint" style="padding:16px 4px">No ${bagTab === 'balls' ? 'Poké Balls' : 'medicine'} in your bag. Buy some in the shop.</div>`}</div>
           <div class="menu-foot"><button class="back" data-c="back">Back</button><span class="hint">${bagTab === 'balls' && !trainer ? 'Lower its HP first for a better chance' : ''}</span></div>`, true);
       }
       function partyMenu(forced) {
+        const active = i => i === B.me || (DOUBLE && i === B.me2);
+        const taken = i => DOUBLE && Object.values(B.plan).some(p => p && p.type === 'switch' && p.i === i);   // the other one is already switching to it
         menu(`<div class="list">${party.map((m, i) => {
-            const out = m.hp <= 0, now = i === B.me && !forced;
-            return `<button class="li${i === B.me ? ' on' : ''}" data-switch="${i}" ${out || i === B.me ? 'disabled' : ''}>${PP.Sprite.portraitImg(m.folder, m.shiny)}
+            const out = m.hp <= 0, now = active(i) && !out;
+            return `<button class="li${active(i) ? ' on' : ''}" data-switch="${i}" ${out || active(i) || taken(i) ? 'disabled' : ''}>${PP.Sprite.portraitImg(m.folder, m.shiny)}
               <span class="li-main"><b>${PP.esc(m.name)}</b> <small style="display:inline">Lv ${m.lv}${now ? ' · in battle' : out ? ' · fainted' : ''}</small>
                 <div class="hp"><i class="${m.hp / m.maxhp <= .2 ? 'low' : m.hp / m.maxhp <= .5 ? 'mid' : ''}" style="width:${m.hp / m.maxhp * 100}%"></i></div></span>
               <span class="qty tnum">${m.hp}/${m.maxhp}</span></button>`;
@@ -429,13 +460,17 @@
         if (t.dataset.c === 'bag') return bagMenu();
         if (t.dataset.c === 'party') return partyMenu(false);
         if (t.dataset.c === 'back') return commands();
-        if (t.dataset.c === 'run') return turn({ type: 'run' });
+        if (t.dataset.c === 'run') return DOUBLE ? dblRun() : turn({ type: 'run' });
+        if (t.dataset.target && B.pend) { const a = B.pend; B.pend = null; a.target = t.dataset.target; return dblPlan(a); }
         if (t.dataset.c === 'forfeit') { if (confirm('Give up this battle?')) return turn({ type: 'forfeit' }); return; }
         if (t.dataset.tab) { bagTab = t.dataset.tab; return bagMenu(); }
-        if (t.dataset.move != null) return turn({ type: 'move', move: t.dataset.move === 'struggle' ? STRUGGLE : cur().moves[+t.dataset.move] });
-        if (t.dataset.item) return turn({ type: 'item', item: d.items.find(x => x.id === t.dataset.item) });
+        if (t.dataset.move != null) { const a = { type: 'move', move: t.dataset.move === 'struggle' ? STRUGGLE : actor().moves[+t.dataset.move] }; return DOUBLE ? dblChoose(a) : turn(a); }
+        if (t.dataset.item) { const a = { type: 'item', item: d.items.find(x => x.id === t.dataset.item) }; return DOUBLE ? dblChoose(a) : turn(a); }
         if (t.dataset.switch != null) {
-          if ($('menu').dataset.forced) { busy = true; if (PVP && forcedPick) { const f = forcedPick; forcedPick = null; return f(+t.dataset.switch); } return switchIn(+t.dataset.switch, true).then(commands); }
+          if ($('menu').dataset.forced) { busy = true; if (PVP && forcedPick) { const f = forcedPick; forcedPick = null; return f(+t.dataset.switch); }
+            if (DOUBLE) return switchIn(+t.dataset.switch, true, B.act).then(dblAfter);
+            return switchIn(+t.dataset.switch, true).then(commands); }
+          if (DOUBLE) return dblPlan({ type: 'switch', i: +t.dataset.switch });
           return turn({ type: 'switch', i: +t.dataset.switch });
         }
       });
@@ -460,8 +495,8 @@
         });
       }
       /** the strongest move it can use now: power × type effect × same-type bonus × accuracy */
-      function bestMove() {
-        const m = cur(), f = foe();
+      function bestMove(tslot) {
+        const m = actor(), f = tslot ? mon(tslot) : foe();
         const list = m.moves.filter(mv => mv.left > 0 && (!m.lock || m.lock === mv.id));
         if (!list.length) return STRUGGLE;
         const score = mv => moveScore(m, mv, f);
@@ -473,9 +508,14 @@
         if (!auto || busy || B.over || $('menu').hidden) return;
         if ($('menu').dataset.forced) {                   // one fainted: send out the healthiest one left
           let pick = -1;
-          party.forEach((m, i) => { if (m.hp > 0 && (pick < 0 || m.hp / m.maxhp > party[pick].hp / party[pick].maxhp)) pick = i; });
+          party.forEach((m, i) => { if (m.hp > 0 && i !== B.me && i !== B.me2 && (pick < 0 || m.hp / m.maxhp > party[pick].hp / party[pick].maxhp)) pick = i; });
           if (pick < 0) return;
-          busy = true; return switchIn(pick, true).then(commands);
+          busy = true; return DOUBLE ? switchIn(pick, true, B.act).then(dblAfter) : switchIn(pick, true).then(commands);
+        }
+        if (DOUBLE) {
+          const fl = ['foe', 'foe2'].filter(live).sort((a, b) => mon(a).hp / mon(a).maxhp - mon(b).hp / mon(b).maxhp);
+          if (!fl.length) return;
+          return dblPlan({ type: 'move', move: bestMove(fl[0]), target: fl[0] });
         }
         turn({ type: 'move', move: bestMove() });
       }
@@ -492,6 +532,9 @@
       const pos = side => {
         const r = arenaSize();
         const pw = wideMq.matches && !box.closest('.pv-frame') ? Math.min(r.width, r.height * 788 / 1400) : r.width, x0 = (r.width - pw) / 2;
+        if (DOUBLE) return ({                             // 2 vs 2: two of yours at the front left, two wild ones at the back right (the left one further back)
+          me: { x: x0 + pw * .17, y: r.height * .84, scale: 2.9, dir: 'upright' }, me2: { x: x0 + pw * .42, y: r.height * .9, scale: 2.9, dir: 'upright' },
+          foe: { x: x0 + pw * .58, y: r.height * .43, scale: 2.2, dir: 'downleft' }, foe2: { x: x0 + pw * .83, y: r.height * .49, scale: 2.3, dir: 'downleft' } })[side];
         return side === 'me' ? { x: x0 + pw * .28, y: r.height * .86, scale: 3.4, dir: 'upright' } : { x: x0 + pw * .70, y: r.height * .47, scale: 2.6, dir: 'downleft' };
       };
       function frame(ms) {
@@ -501,7 +544,7 @@
         const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
         if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
         g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ['foe', 'me'].forEach(side => {
+        (DOUBLE ? ['foe', 'foe2', 'me', 'me2'] : ['foe', 'me']).forEach(side => {       // back to front (the higher one is further back)
           const p = pos(side), s = V[side];
           g.save(); g.globalAlpha = .9; g.fillStyle = 'rgba(20,30,10,.22)';
           g.beginPath(); g.ellipse(p.x, p.y + 2, 30 * p.scale, 7 * p.scale, 0, 0, Math.PI * 2); g.fill();
@@ -509,7 +552,7 @@
           if (!s.m || s.alpha <= 0) return;
           if (s.flash > t && Math.floor(t * 14) % 2) return;
           g.save(); g.globalAlpha = s.alpha;
-          let name = 'Idle', at = t + (side === 'me' ? 0 : .7), once = false;
+          let name = 'Idle', at = t + ({ me: 0, me2: .4, foe: .7, foe2: 1.2 })[side], once = false;
           if (s.anim) { name = s.anim.name; at = t - s.anim.t0; once = true; }
           const done = PP.Sprite.draw(g, s.m.folder, { x: p.x + s.dx, y: p.y + s.dy, scale: p.scale * s.scale * (s.m.sp.size || 100) / 100, t: at, anim: name, dir: p.dir, once, filter: s.m.shiny ? PP.Sprite.SHINY : '' });
           if (s.anim && done) s.anim = null;
@@ -535,27 +578,42 @@
         const a = (3 * f.maxhp - 2 * f.hp) * f.sp.catchRate * it.ball / (3 * f.maxhp);
         return Math.max(0, Math.min(1, a / 255 * set.catchMult));
       }
+      /** how good a move is for a strong opponent: damage moves by expected damage with the real stats, a big bonus for
+       *  a knockout, priority moves to finish off; status moves only early and only when they change something */
+      function smartScore(m, mv, t) {
+        let sc = moveScore(m, mv, t); if (!sc) return 0;
+        if (mv.category !== 'status') {
+          const spc = mv.category === 'special';
+          const A = (spc ? m.spa : m.atk) * statMult(m, spc ? 'spa' : 'atk'), D = (spc ? t.spd : t.def) * statMult(t, spc ? 'spd' : 'def');
+          const est = (Math.floor(2 * m.lv / 5 + 2) * (mv.power || 0) * A / Math.max(1, D) / 50 + 2) * (effect(mv.type, t) || 0) * (m.types.includes(mv.type) ? set.stabMult : 1) * .92;
+          sc *= A / Math.max(1, D);
+          if (est >= t.hp) sc *= 3 + (mv.priority > 0 ? 2 : 0);             // it can knock it out (sooner with priority)
+          if (mv.priority > 0 && t.hp / t.maxhp < .3) sc *= 1.5;
+        } else if (m.hp / m.maxhp < .5 && !mv.heal) sc *= .3;
+        return sc;
+      }
       function foeMove(f, target) {
         // usually picks its strongest option against you, sometimes a random one
         // a gentle trainer never uses super-effective moves (falls back to Tackle if that leaves nothing)
         if (f.lock) { const l = f.moves.find(m => m.id === f.lock && m.left > 0); if (l) return l; }
         const list = o.noSuperEffective ? f.moves.filter(m => m.category === 'status' || effect(m.type, target) <= 1) : f.moves;
         if (!list.length) return TACKLE;
-        if (Math.random() * 100 < set.foeRandomMovePct) return list[Math.floor(Math.random() * list.length)];
+        if (Math.random() * 100 < (SLIP != null ? SLIP : set.foeRandomMovePct)) return list[Math.floor(Math.random() * list.length)];
+        if (SMART) return list.slice().sort((a, b) => smartScore(f, b, target) - smartScore(f, a, target))[0];
         return list.slice().sort((a, b) => moveScore(f, b, target) - moveScore(f, a, target))[0];
       }
       /** a Pokémon faints: a slower cry, then it fades away */
       async function faint(side) {
-        await cry(side === 'me' ? cur() : foe(), true);
+        await cry(mon(side), true);
         await tween(420, k => { V[side].dy = 50 * k; V[side].alpha = 1 - k; });
         showHud(side, false); sfx('faint');
         await say(`${label(side, true)} fainted!`);
-        if (side === 'foe') hud('foe');
+        if (TEAM(side) === 'foe') hud(side);
       }
       /** HP lost or gained outside an attack (items); the player's Pokémon can't faint in a battle it can't lose */
       async function hpChange(side, n, text) {
-        const m = side === 'me' ? cur() : foe();
-        if (n < 0 && side === 'me' && o.protect) n = Math.max(n, 1 - m.hp);
+        const m = mon(side);
+        if (n < 0 && TEAM(side) === 'me' && o.protect) n = Math.max(n, 1 - m.hp);
         const before = m.hp; m.hp = Math.max(0, Math.min(m.maxhp, m.hp + n));
         if (m.hp === before) return;
         if (n < 0) { play(side, 'Hurt'); V[side].flash = performance.now() / 1000 + .3; } else sfx('heal');
@@ -630,7 +688,7 @@
       /** Explosion, Memento…: the user faints (not in a battle the player can't lose) */
       async function selfKO(side) {
         const m = mon(side); if (m.hp <= 0) return;
-        const before = m.hp; m.hp = side === 'me' && o.protect ? 1 : 0; await hpTo(side, before);
+        const before = m.hp; m.hp = TEAM(side) === 'me' && o.protect ? 1 : 0; await hpTo(side, before);
       }
       /** how many times a multi-hit move hits: 2–5 hits are 2 or 3 most of the time */
       function rollHits(mv) {
@@ -640,13 +698,14 @@
         if (lo === 2 && hi === 5) return r < .35 ? 2 : r < .7 ? 3 : r < .85 ? 4 : 5;
         return lo + Math.floor(r * (hi - lo + 1));
       }
-      async function useMove(side, mv) {
-        const att = mon(side), def = mon(otherSide(side));
-        acting(side); turnChip(side === 'me' ? `Turn ${B.turnNo || 1} · ${att.name}` : `Turn ${B.turnNo || 1} · ${foe().name}`);
+      async function useMove(side, mv, target) {
+        const many = Array.isArray(target);              // a double battle's spread move: hits each of these
+        const tgt = many ? target[0] : target || otherSide(side), att = mon(side), def = mon(tgt);
+        acting(side); turnChip(`Turn ${B.turnNo || 1} · ${att.name}`);
         const movedFirst = B.moved && B.moved.has(def); if (B.moved) B.moved.add(att);
         if (!(await canAct(side))) return;
         const ha = hx(att);
-        if (side === 'me') mv.left--;
+        if (TEAM(side) === 'me') mv.left--;
         if (att.quickNow) { att.quickNow = false; await say(`${label(side, true)}’s ${itemName(att.held)} let it move first!`, 300); }
         await say(`${label(side, true)} used ${mv.name}!`, 200);
         if (ha && ha.choice && mv !== STRUGGLE) att.lock = mv.id;
@@ -656,18 +715,34 @@
           const pool = d.moves.filter(x => usable(x) && !['metronome', 'protect', 'endure'].includes(x.special));
           if (pool.length) { mv = Object.assign({}, pool[Math.floor(R() * pool.length)]); await say(`Waggling a finger let it use ${mv.name}!`, 300); }
         }
-        await perform(side, mv, movedFirst);
-        if (def.hp <= 0 && V[otherSide(side)].alpha > 0) await faint(otherSide(side));
+        if (many) {
+          if (target.length > 1) await say(mv.target === 'all' ? 'It hit everyone around it!' : 'It hit both opponents!', 250);
+          for (let i = 0; i < target.length; i++) {
+            const t = target[i], m = mon(t); if (!m || m.hp <= 0 || m.gone) continue;
+            await perform(side, mv, B.moved.has(m), t, { spread: target.length > 1, first: i === 0, holdKO: true });
+            if (m.hp <= 0 && V[t].alpha > 0) await faint(t);
+            if (att.hp <= 0) break;                      // recoil or a Rocky Helmet knocked it out
+          }
+          if ((mv.special || 'none') === 'self-ko') await selfKO(side);    // Explosion: once, after hitting everyone
+        } else {
+          await perform(side, mv, movedFirst, tgt);
+          if (def.hp <= 0 && V[tgt].alpha > 0) await faint(tgt);
+        }
         if (att.hp <= 0 && V[side].alpha > 0) await faint(side);
       }
-      async function perform(side, mv, movedFirst) {
-        const att = mon(side), other = otherSide(side), def = mon(other), ha = hx(att);
+      async function perform(side, mv, movedFirst, target, opt = {}) {
+        const att = mon(side), other = target || otherSide(side), def = mon(other), ha = hx(att);
+        // a spread move (opt.spread): ¾ damage to each target, the user lunges once (opt.first), and a move that makes
+        // the user faint waits until every target has been hit (opt.holdKO)
+        const ko = async () => { if (!opt.holdKO) await selfKO(side); };
         const cat = mv.category || 'physical', sp = mv.special || 'none', ail = mv.ailment || 'none', L = label(side, true);
         const atFoe = cat !== 'status' || ail !== 'none' || (!!mv.stats && mv.statTarget !== 'self');
-        play(side, 'Attack'); try { if (PP.Audio && PP.Audio.move) PP.Audio.move(mv.type); } catch (e) {}
-        const lx = side === 'me' ? 22 : -22, ly = side === 'me' ? -10 : 8;
-        await tween(150, k => { V[side].dx = lx * k; V[side].dy = ly * k; });
-        await tween(150, k => { V[side].dx = lx * (1 - k); V[side].dy = ly * (1 - k); });
+        if (!opt.spread || opt.first) {
+          play(side, 'Attack'); try { if (PP.Audio && PP.Audio.move) PP.Audio.move(mv.type); } catch (e) {}
+          const lx = TEAM(side) === 'me' ? 22 : -22, ly = TEAM(side) === 'me' ? -10 : 8;
+          await tween(150, k => { V[side].dx = lx * k; V[side].dy = ly * k; });
+          await tween(150, k => { V[side].dx = lx * (1 - k); V[side].dy = ly * (1 - k); });
+        }
         // moves on the user itself
         if (sp === 'protect' || sp === 'endure') {
           if (R() >= 1 / Math.pow(3, att.protectChain || 0)) { att.protectChain = 0; return say('But it failed!'); }   // harder each time in a row
@@ -675,7 +750,7 @@
           if (sp === 'protect') { att.protect = true; return say(`${L} protected itself!`); }
           att.endure = true; return say(`${L} braced itself!`);
         }
-        if (atFoe && def.protect) { await say(`${label(other, true)} protected itself!`); if (sp === 'self-ko') await selfKO(side); return; }
+        if (atFoe && def.protect) { await say(`${label(other, true)} protected itself!`); if (sp === 'self-ko') await ko(); return; }
         let hd = hx(def);
         // accuracy (0 = never misses); accuracy and evasion stages count
         if (atFoe && def.hp > 0) {
@@ -686,7 +761,7 @@
             if (R() * 100 >= acc) {
               sfx('miss'); floatText(other, 'Miss', 'miss'); await say(`${L}’s attack missed!`);
               if (ha && ha.blunder && att.hp > 0) { att.mods.spe = (att.mods.spe || 1) * ha.blunder; const n = itemName(att.held); consume(att); await say(`The ${n} sharply raised ${label(side)}’s Speed!`); }
-              if (sp === 'self-ko') await selfKO(side);
+              if (sp === 'self-ko') await ko();
               return;
             }
           }
@@ -702,9 +777,9 @@
           if (sp === 'haze') { party.concat(foes).forEach(m => { m.stages = {}; }); return say('All stat changes were eliminated!'); }
           if (sp === 'focus-energy') { if (att.focus) return say('But it failed!'); att.focus = 2; return say(`${L} is getting pumped!`); }
           if (SCREEN[sp]) {
-            const [k, name] = SCREEN[sp], s = B.screens[side];
+            const [k, name] = SCREEN[sp], s = B.screens[TEAM(side)];
             if (s[k]) return say('But it failed!');
-            s[k] = 5; return say(`${name} made ${side === 'me' ? 'your team' : 'the foe’s team'} stronger!`);
+            s[k] = 5; return say(`${name} made ${TEAM(side) === 'me' ? 'your team' : 'the foe’s team'} stronger!`);
           }
           if (WEATHER[sp]) {
             if (B.weather && B.weather.kind === sp) return say('But it failed!');
@@ -721,14 +796,14 @@
             else await inflict(other, ail, true);
           }
           if (mv.stats) { did = true; await changeStats(mv.statTarget === 'self' ? side : other, mv.stats); }
-          if (sp === 'self-ko') { did = true; await selfKO(side); }
+          if (sp === 'self-ko') { did = true; await ko(); }
           if (!did) await say('But nothing happened!');
           return;
         }
         // ---- damaging moves. Ring Target: type immunities don't apply; Air Balloon: Ground moves can't hit
         let eff = hd && hd.ring ? def.types.reduce((x, t) => { const v = (CHART[mv.type] || {})[t]; return x * (v == null || v === 0 ? 1 : v); }, 1) : effect(mv.type, def);
         if (hd && hd.balloon && mv.type === 'ground') eff = 0;
-        if (eff === 0) { floatText(other, 'No effect', 'none'); await say(hd && hd.balloon && mv.type === 'ground' ? `${label(other, true)} is floating on its Air Balloon!` : `It doesn’t affect ${label(other)}…`); if (sp === 'self-ko') await selfKO(side); return; }
+        if (eff === 0) { floatText(other, 'No effect', 'none'); await say(hd && hd.balloon && mv.type === 'ground' ? `${label(other, true)} is floating on its Air Balloon!` : `It doesn’t affect ${label(other)}…`); if (sp === 'self-ko') await ko(); return; }
         const fixed = sp === 'ohko' ? def.hp : sp === 'level-damage' ? att.lv : sp === 'fixed-20' ? 20 : sp === 'fixed-40' ? 40 : sp === 'half-hp' ? Math.max(1, Math.floor(def.hp / 2)) : 0;
         const cs = (mv.crit || 0) + (att.focus || 0) + ((ha && ha.crit) || 0);
         const critPct = cs >= 3 ? 100 : cs === 2 ? 50 : cs === 1 ? Math.max(12.5, set.critChancePct) : set.critChancePct;
@@ -750,7 +825,7 @@
         }
         if (gem) { await say(`The ${itemName(att.held)} strengthened ${label(side)}’s power!`, 300); consume(att); }
         const W = B.weather && B.weather.kind, wx = W === 'rain' ? ({ water: 1.5, fire: .5 })[mv.type] || 1 : W === 'sun' ? ({ fire: 1.5, water: .5 })[mv.type] || 1 : 1;
-        const scr = B.screens[other] || {}, hits = fixed ? 1 : rollHits(mv);
+        const scr = B.screens[TEAM(other)] || {}, hits = fixed ? 1 : rollHits(mv);
         let total = 0, landed = 0, crits = 0, saved = '', endured = false;
         for (let h = 0; h < hits && def.hp > 0 && att.hp > 0; h++) {
           const crit = !fixed && R() * 100 < critPct;
@@ -761,11 +836,11 @@
             dmg = Math.floor(Math.floor(Math.floor(2 * att.lv / 5 + 2) * mv.power * A / D) / 50) + 2;
             const lo = set.damageRandomMin / 100;
             const burnK = att.status === 'brn' && !spc ? .5 : 1, screenK = !crit && (scr.veil || (spc ? scr.light : scr.reflect)) ? .5 : 1;
-            dmg = Math.max(1, Math.floor(dmg * stab * eff * pm * wx * burnK * screenK * (lo + R() * (1 - lo)) * (crit ? set.critMult : 1)));
+            dmg = Math.max(1, Math.floor(dmg * stab * eff * pm * wx * burnK * screenK * (lo + R() * (1 - lo)) * (crit ? set.critMult : 1) * (opt.spread ? .75 : 1)));
           }
           dmg = Math.min(def.hp, dmg);
-          if (side === 'foe' && o.foeDamageMult && o.foeDamageMult !== 1) dmg = Math.max(1, Math.floor(dmg * o.foeDamageMult));   // beginner protection
-          if (side === 'foe' && o.protect) dmg = Math.min(dmg, Math.max(0, def.hp - 1));   // a battle the player can't lose
+          if (TEAM(side) === 'foe' && o.foeDamageMult && o.foeDamageMult !== 1) dmg = Math.max(1, Math.floor(dmg * o.foeDamageMult));   // beginner protection
+          if (TEAM(side) === 'foe' && o.protect) dmg = Math.min(dmg, Math.max(0, def.hp - 1));   // a battle the player can't lose
           if (dmg >= def.hp && def.hp > 1) {              // Endure / Focus Sash / Focus Band: hang on with 1 HP
             if (def.endure) endured = true;
             else if (hd && hd.sash && def.hp === def.maxhp) saved = def.held;
@@ -782,7 +857,7 @@
           const b2 = att.hp; att.hp = Math.min(att.maxhp, att.hp + Math.max(1, Math.floor(total * mv.drain / 100 * ((ha && ha.bigRoot) || 1))));
           await hpTo(side, b2); await say(`${label(other, true)} had its energy drained!`);
         }
-        if (side === 'foe' && o.protect && def.hp === 1 && !def.hung && !saved && !endured) { def.hung = true; await say(`${label(other, true)} is hanging on!`); }
+        if (TEAM(side) === 'foe' && o.protect && def.hp === 1 && !def.hung && !saved && !endured) { def.hung = true; await say(`${label(other, true)} is hanging on!`); }
         if (crits) await say(crits > 1 ? `${crits} critical hits!` : 'A critical hit!');
         if (eff > 1 && !fixed) await say('It’s super effective!'); else if (eff < 1 && !fixed) await say('It’s not very effective…');
         if (hits > 1 || landed > 1) await say(`It hit ${landed} time${landed === 1 ? '' : 's'}!`, 500);
@@ -814,12 +889,12 @@
           if (mon(tgt).hp > 0 && R() * 100 < (mv.statChance || 100)) await changeStats(tgt, mv.stats);
         }
         if (sp === 'recharge' && total > 0) att.recharge = true;
-        if (sp === 'self-ko') await selfKO(side);
+        if (sp === 'self-ko') await ko();
       }
       /** end of a turn: weather, Leftovers / Black Sludge / Sticky Barb, burn and poison, Leech Seed, traps, drowsiness,
        *  screens wearing off (player a's Pokémon first, so both screens of a friend battle agree) */
       async function endOfTurn() {
-        const order = meA ? ['me', 'foe'] : ['foe', 'me'];
+        const order = (meA ? ['me', 'me2', 'foe', 'foe2'] : ['foe', 'foe2', 'me', 'me2']).filter(s => mon(s) && !mon(s).gone && V[s].m);
         if (B.weather) {
           if (B.weather.kind === 'sandstorm') for (const side of order) {
             const m = mon(side); if (m.hp <= 0 || B.over || m.types.some(t => t === 'rock' || t === 'ground' || t === 'steel')) continue;
@@ -846,9 +921,9 @@
             if (m.hp <= 0) { await faint(side); continue; }
           }
           if (m.seeded) {
-            const os = otherSide(side), om = mon(os), n = Math.min(m.hp, Math.max(1, Math.floor(m.maxhp / 8)));
+            const os = [otherSide(side), otherSide(side) + '2'].find(live) || otherSide(side), om = mon(os), n = Math.min(m.hp, Math.max(1, Math.floor(m.maxhp / 8)));
             await hpChange(side, -n, `${label(side, true)}’s health is sapped by Leech Seed!`);
-            if (om.hp > 0 && om.hp < om.maxhp) { const b = om.hp; om.hp = Math.min(om.maxhp, om.hp + n); await hpTo(os, b); }
+            if (om && om.hp > 0 && om.hp < om.maxhp) { const b = om.hp; om.hp = Math.min(om.maxhp, om.hp + n); await hpTo(os, b); }
             if (m.hp <= 0) { await faint(side); continue; }
           }
           if (m.trap) {
@@ -859,23 +934,27 @@
           }
           if (m.yawn && --m.yawn === 0 && !m.status) { m.status = 'slp'; m.sleepTurns = 1 + Math.floor(R() * 3); hud(side); await say(`${label(side, true)} fell asleep!`); }
         }
-        for (const side of order) {
+        for (const side of meA ? ['me', 'foe'] : ['foe', 'me']) {
           const s = B.screens[side];
           for (const k of Object.keys(s)) if (--s[k] <= 0) { delete s[k]; await say(`${side === 'me' ? 'Your team’s' : 'The foe’s'} ${({ reflect: 'Reflect', light: 'Light Screen', veil: 'Aurora Veil' })[k]} wore off!`); }
         }
         party.concat(foes).forEach(m => { m.protect = false; m.endure = false; m.flinch = false; });
       }
-      async function sendOut() {
-        V.me.m = cur(); V.me.dx = V.me.dy = 0;
-        await say(`Go, ${cur().name}!`, 300);
-        await tween(320, k => { V.me.alpha = k; V.me.scale = .3 + .7 * ease(k); });
-        if (cur().shiny) shinyBurst('me');
-        hud('me'); showHud('me', true); await cry(cur());
+      async function sendOut(slot = 'me') {
+        const m = mon(slot); if (!m) return;
+        V[slot].m = m; V[slot].dx = V[slot].dy = 0;
+        await say(`Go, ${m.name}!`, 300);
+        await tween(320, k => { V[slot].alpha = k; V[slot].scale = .3 + .7 * ease(k); });
+        if (m.shiny) shinyBurst(slot);
+        hud(slot); showHud(slot, true); await cry(m);
       }
-      async function switchIn(i, forced) {
-        resetVolatile(cur());      // switching out ends a Choice lock, stat changes and short-lived conditions
-        if (!forced) { await say(`Come back, ${cur().name}!`, 300); await tween(260, k => { V.me.alpha = 1 - k; V.me.scale = 1 - .7 * k; }); }
-        showHud('me', false); B.me = i; await sendOut();
+      async function switchIn(i, forced, slot = 'me') {
+        const was = mon(slot);
+        if (was) resetVolatile(was);      // switching out ends a Choice lock, stat changes and short-lived conditions
+        if (!forced && was) { await say(`Come back, ${was.name}!`, 300); await tween(260, k => { V[slot].alpha = 1 - k; V[slot].scale = 1 - .7 * k; }); }
+        showHud(slot, false);
+        if (slot === 'me2') B.me2 = i; else B.me = i;
+        await sendOut(slot);
       }
       const gained = new Map();                          // Pokémon → EXP gained this battle (for the result screen)
       party.forEach(m => { m.lv0 = m.lv; });
@@ -904,30 +983,31 @@
         }
       }
       async function gainExp(m, n) {
+        const sl = slotOf(m) || 'me';
         if (m.lv < CAP) gained.set(m, (gained.get(m) || 0) + Math.min(n, PP.store.expForLevel(m.sp.growth, CAP) - m.exp));
         if (m.lv >= CAP) { await say(`${m.name} is at your training cap (Lv ${CAP}). A higher trainer level lets it grow more.`, 400); return; }
         await say(`${m.name} gained ${n} EXP. Points!`, 400);
         m.exp = Math.min(m.exp + n, PP.store.expForLevel(m.sp.growth, CAP));        // never past the training cap
         const lv = Math.min(CAP, PP.store.levelForExp(m.sp.growth, m.exp));
         while (m.lv < lv) {
-          $('meExp').style.width = '100%'; await sleep(600);
+          $(sl + 'Exp').style.width = '100%'; await sleep(600);
           m.lv++; stats(m);
-          $('meExp').style.transition = 'none'; $('meExp').style.width = '0%'; void $('meExp').offsetWidth; $('meExp').style.transition = '';
-          hud('me'); play('me', 'Hop');
+          $(sl + 'Exp').style.transition = 'none'; $(sl + 'Exp').style.width = '0%'; void $(sl + 'Exp').offsetWidth; $(sl + 'Exp').style.transition = '';
+          hud(sl); play(sl, 'Hop');
           sfx('levelup'); await say(`${m.name} grew to Lv ${m.lv}!`);
           B.log.push(`${m.name} grew to Lv ${m.lv}`);
           await learnNew(m, m.lv);
         }
-        $('meExp').style.width = expPct(m) + '%'; await sleep(450);
+        $(sl + 'Exp').style.width = expPct(m) + '%'; await sleep(450);
       }
-      async function throwBall(it) {
-        const f = foe(), fp = pos('foe'), mp = pos('me');
+      async function throwBall(it, slot = 'foe') {
+        const f = mon(slot), fp = pos(slot), mp = pos('me');
         await say(`You threw a ${it.name}!`, 150); sfx('throw');
         const from = { x: mp.x + 30, y: mp.y - 90 }, to = { x: fp.x, y: fp.y - 46 };
         V.ball = { src: it.image || 'assets/Pokemon Items/Pokeball/Pokeball.png', x: from.x, y: from.y, rot: 0 };
         await tween(650, k => { V.ball.x = from.x + (to.x - from.x) * k; V.ball.y = from.y + (to.y - from.y) * k - Math.sin(k * Math.PI) * 110; V.ball.rot = k * 14; });
         V.ball.rot = 0;
-        await tween(260, k => { V.foe.alpha = 1 - k; V.foe.scale = 1 - .8 * k; });
+        await tween(260, k => { V[slot].alpha = 1 - k; V[slot].scale = 1 - .8 * k; });
         const ground = fp.y - 14;
         await tween(260, k => { V.ball.y = to.y + (ground - to.y) * ease(k); });
         const chance = catchChance(it, f), caught = Math.random() < chance;
@@ -938,13 +1018,162 @@
           sfx('catch'); V.ball.dim = true; V.ball.stars = [[-18, -14], [16, -18], [22, 4], [-22, 6]];
           await say(`Caught it! ${f.name} was caught!`);
           B.caught = { species: f.id, level: f.lv, hp: f.hp, exp: f.exp, shiny: f.shiny, ivs: f.ivs, nature: PP.store.natureOf(f.ref) };
+          B.caughtAll.push(B.caught); f.gone = true;
           return true;
         }
         V.ball = null; sfx('breakout');
-        await tween(240, k => { V.foe.alpha = k; V.foe.scale = .2 + .8 * k; });
+        await tween(240, k => { V[slot].alpha = k; V[slot].scale = .2 + .8 * k; });
         cry(f);
         await say(['It broke free!', 'So close… it broke free!', 'Argh! It was almost caught!'][shakes]);
         return false;
+      }
+
+      // ---- 2 vs 2 (wild double battles)
+      /** a choice for the Pokémon choosing now: moves and balls aimed at the other side ask which one */
+      function dblChoose(a) {
+        const fl = ['foe', 'foe2'].filter(live);
+        const wide = a.type === 'move' && ['foes', 'all', 'random'].includes(a.move.target);   // hits both / everyone / one at random
+        const aims = !wide && (a.type === 'move' ? (a.move.category !== 'status' || (a.move.ailment && a.move.ailment !== 'none') || (a.move.stats && a.move.statTarget !== 'self'))
+          : a.type === 'item' && a.item.ball);
+        if (aims && fl.length > 1) return targetMenu(a);
+        a.target = fl[0] || 'foe';
+        dblPlan(a);
+      }
+      function targetMenu(a) {
+        B.pend = a;
+        const who = actor(), mv = a.type === 'move' ? a.move : null;
+        $('msgText').textContent = mv ? `Which Pokémon should ${who.name} use ${mv.name} on?` : `Throw the ${a.item.name} at which Pokémon?`;
+        menu(`<div class="list targets">${['foe', 'foe2'].filter(live).map(sl => { const f = mon(sl), r = f.hp / f.maxhp;
+            const e = mv && mv.category !== 'status' ? effect(mv.type, f) : 1;
+            const side = a.type === 'item' ? `${Math.round(catchChance(a.item, f) * 100)}%` : e > 1 ? '▲ Super effective' : e === 0 ? '✕ No effect' : e < 1 ? '▼ Not very' : '';
+            return `<button class="li target${e > 1 ? ' up' : e < 1 ? ' down' : ''}" data-target="${sl}">${PP.Sprite.portraitImg(f.folder, f.shiny)}
+              <span class="li-main"><b>${PP.esc(f.name)}</b> <small style="display:inline">Lv ${f.lv}${f.status ? ' · ' + STATUS_TAG[f.status] : ''}</small>
+                <div class="hp"><i class="${r <= .2 ? 'low' : r <= .5 ? 'mid' : ''}" style="width:${r * 100}%"></i></div></span>
+              <span class="qty tnum">${side}</span></button>`; }).join('')}</div>
+          <div class="menu-foot"><button class="back" data-c="back">Back</button><span class="hint">${mv ? 'Pick the Pokémon to attack' : 'Pick the Pokémon to catch'}</span></div>`, true);
+      }
+      /** keep the choice, then ask the next one (or run the turn) */
+      function dblPlan(a) {
+        if (a.type === 'item') {                          // the item is set aside now, so two can't use the last one
+          const id = a.item.id; o.bag[id] = Math.max(0, (o.bag[id] || 0) - 1); if (!o.bag[id]) delete o.bag[id];
+          B.used[id] = (B.used[id] || 0) + 1;
+        }
+        B.plan[B.act] = a;
+        commands();
+      }
+      /** both of yours have chosen: switches, then items and balls, then moves (priority first, then the faster one) */
+      async function dblResolve(skipMine) {
+        if (busy && !skipMine) return; busy = true;
+        B.moved = new Set();
+        const acts = [];
+        if (!skipMine) ['me', 'me2'].forEach(sl => { const a = B.plan[sl]; if (a && live(sl)) acts.push(Object.assign({ side: sl }, a)); });
+        ['foe', 'foe2'].forEach(sl => {                   // each foe picks one of yours to attack (a strong one: the best pair)
+          if (!live(sl)) return;
+          const tg = ['me', 'me2'].filter(live); if (!tg.length) return;
+          let t = tg[Math.floor(Math.random() * tg.length)], mv = foeMove(mon(sl), mon(t));
+          if (SMART) tg.forEach(x => { const m2 = foeMove(mon(sl), mon(x)); if (smartScore(mon(sl), m2, mon(x)) > smartScore(mon(sl), mv, mon(t))) { t = x; mv = m2; } });
+          acts.push({ side: sl, type: 'move', move: mv, target: t });
+        });
+        const rank = a => (a.type === 'switch' ? 3 : a.type === 'item' ? 2 : 1);
+        acts.forEach(a => { a.r = Math.random(); });
+        acts.sort((a, b) => rank(b) - rank(a) || ((b.move && b.move.priority) || 0) - ((a.move && a.move.priority) || 0) || speed(mon(b.side)) - speed(mon(a.side)) || a.r - b.r);
+        for (const a of acts) {
+          if (B.over) return;
+          if (!['foe', 'foe2'].some(live) || !['me', 'me2'].some(live)) break;
+          if (!live(a.side)) {                             // it fainted before its turn: an item it was going to use goes back
+            if (a.type === 'item') { o.bag[a.item.id] = (o.bag[a.item.id] || 0) + 1; B.used[a.item.id]--; }
+            continue;
+          }
+          if (a.type === 'switch') { await switchIn(a.i, false, a.side); continue; }
+          if (a.type === 'item') {
+            const it = a.item;
+            if (it.ball) {
+              const t = live(a.target) ? a.target : ['foe', 'foe2'].find(live); if (!t) continue;
+              if (await throwBall(it, t)) { V.ball = null; V[t].alpha = 0; showHud(t, false); }
+            } else {
+              const m = mon(a.side), before = m.hp; m.hp = Math.min(m.maxhp, m.hp + it.heal); sfx('heal');
+              await say(`You used a ${it.name} on ${m.name}.`, 300); await hpTo(a.side, before); await say(`${m.name} got back ${m.hp - before} HP.`);
+            }
+            continue;
+          }
+          // who the move hits: both opponents, everyone else (its partner too), one opponent at random, or the one it aimed
+          // at (if that one is gone, the other one on that side)
+          const opp = TEAM(a.side) === 'me' ? ['foe', 'foe2'] : ['me', 'me2'], ally = TEAM(a.side) === 'me' ? ['me', 'me2'] : ['foe', 'foe2'];
+          const wide = a.move.target;
+          if (wide === 'foes' || wide === 'all') {
+            const hit = opp.filter(live).concat(wide === 'all' ? ally.filter(x => x !== a.side && live(x)) : []);
+            if (hit.length) await useMove(a.side, a.move, hit);
+            continue;
+          }
+          if (wide === 'random') { const l = opp.filter(live); if (l.length) await useMove(a.side, a.move, l[Math.floor(Math.random() * l.length)]); continue; }
+          const team = TEAM(a.target), t = live(a.target) ? a.target : [team, team + '2'].find(live);
+          if (!t) continue;
+          await useMove(a.side, a.move, t);
+        }
+        B.plan = {};
+        if (!B.over && ['foe', 'foe2'].some(live) && ['me', 'me2'].some(live)) await endOfTurn();
+        B.turnNo = (B.turnNo || 1) + 1;
+        await dblAfter();
+      }
+      /** after a double turn: EXP for wild Pokémon that fainted, the end, or new Pokémon in for fainted ones */
+      async function dblAfter() {
+        if (B.over) return;
+        for (const sl of ['foe', 'foe2']) {
+          const f = mon(sl); if (!f || f.hp > 0 || f.counted) continue;
+          f.counted = true; B.beaten.push({ species: f.id, level: f.lv });
+          const winners = ['me', 'me2'].filter(live).map(mon);
+          if (winners.length) await awardExp(f, winners);
+        }
+        for (const sl of ['foe', 'foe2']) {               // a trainer / Arena team sends in its next Pokémon
+          if (!vsTrainer || live(sl)) continue;
+          const i = foes.findIndex((f, k) => f.hp > 0 && k !== B.fi && k !== B.fi2); if (i < 0) continue;
+          if (sl === 'foe') B.fi = i; else B.fi2 = i;
+          await say(`${tName} sent out ${foes[i].name}!`);
+          Object.assign(V[sl], { m: foes[i], alpha: 0, dx: 0, dy: 0, scale: .3 });
+          await tween(320, k => { V[sl].alpha = k; V[sl].scale = .3 + .7 * ease(k); });
+          hud(sl); showHud(sl, true); await cry(foes[i]);
+        }
+        if (!['foe', 'foe2'].some(live)) return finish(vsTrainer ? 'won' : B.caughtAll.length ? 'caught' : 'beat');
+        for (const sl of ['me', 'me2']) {
+          const m = mon(sl); if (!m || m.hp > 0) continue;
+          if (party.some((x, i) => x.hp > 0 && i !== B.me && i !== B.me2)) {
+            B.act = sl; await say('Who will you send out next?', 300); busy = false; partyMenu(true); return autoSoon();
+          }
+        }
+        if (!['me', 'me2'].some(live)) { await say('You have no Pokémon left that can fight!'); return finish('lost'); }
+        commands();
+      }
+      /** running from a double battle: your fastest against their fastest */
+      async function dblRun() {
+        busy = true; B.runs++;
+        const mine = ['me', 'me2'].filter(live).map(mon), theirs = ['foe', 'foe2'].filter(live).map(mon);
+        if (mine.some(m => hx(m) && hx(m).smoke) || Math.max(...mine.map(speed)) >= Math.max(...theirs.map(speed))
+          || Math.random() * 100 < set.runChance + (B.runs - 1) * set.runChanceStep) { sfx('run'); await say('Got away safely!'); return finish('ran'); }
+        await say('Couldn’t get away!');
+        Object.values(B.plan).forEach(a => { if (a && a.type === 'item') { o.bag[a.item.id] = (o.bag[a.item.id] || 0) + 1; B.used[a.item.id]--; } });
+        B.plan = {};
+        return dblResolve(true);
+      }
+      /** the start of a double battle: both wild Pokémon slide in, then two of yours come out */
+      async function dblOpening() {
+        const f1 = mon('foe'), f2 = mon('foe2');
+        Object.assign(V.foe, { m: f1, alpha: 1, dx: 260 }); Object.assign(V.foe2, { m: f2, alpha: 1, dx: 260 });
+        await tween(600, k => { V.foe.dx = V.foe2.dx = 260 * (1 - ease(k)); });
+        cry(f1);
+        if (f1.shiny) shinyBurst('foe', true);
+        if (f2.shiny) shinyBurst('foe2', !f1.shiny);
+        if (f1.shiny || f2.shiny) await sleep(700);
+        if (vsTrainer) { await say(`${tName} wants to battle! It’s a double battle!`); await say(`${tName} sent out ${f1.name} and ${f2.name}!`); }
+        else await say(`A wild ${f1.name} and a wild ${f2.name} appeared! It’s a double battle!`);
+        hud('foe'); showHud('foe', true); hud('foe2'); showHud('foe2', true);
+        await sendOut('me');
+        if (B.me2 >= 0) await sendOut('me2');
+        if (auto && [f1, f2].some(f => f.shiny || f.sp.legendary)) {
+          auto = false; clearTimeout(autoTimer); paintAuto();
+          try { localStorage.setItem(AUTO_KEY, '0'); } catch (e) {}
+          await say('Auto battle turned off: a shiny is worth catching!', 600);
+        }
+        commands();
       }
 
       async function turn(a) {
@@ -1068,31 +1297,35 @@
         commands();
       }
 
+      /** a foe fainted: EXP for the Pokémon that fought it (winners), and the EXP Share for the rest of the team */
+      async function awardExp(f, winners) {
+        if (ARENA) return;
+          const n = Math.max(1, Math.floor(f.sp.baseExp * f.lv / set.expDivisor * set.battleExpMult * (o.expMult || 1) * (B.kind === 'trainer' ? set.trainerExpMult : 1)));
+          const egg = m => (hx(m) && hx(m).exp) || 1;                       // Lucky Egg
+          for (const me of winners) await gainExp(me, Math.floor(n * egg(me)));
+          // EXP Share: the rest of the team (not fainted) gets a part of it, quietly; a held Exp. Share gets at least half
+          const shareOf = m => Math.floor(Math.max(n * (o.expShare || 0), hx(m) && hx(m).shareExp ? n * hx(m).shareExp : 0) * egg(m));
+          const others = party.filter(m => !winners.includes(m) && m.hp > 0 && m.lv < CAP && shareOf(m) > 0);
+          const share = others.length ? shareOf(others[0]) : 0, same = others.every(m => shareOf(m) === share);
+          if (others.length) {
+            others.forEach(m => {
+              const share = shareOf(m);
+              gained.set(m, (gained.get(m) || 0) + Math.max(0, Math.min(share, PP.store.expForLevel(m.sp.growth, CAP) - m.exp)));
+              m.exp = Math.min(m.exp + share, PP.store.expForLevel(m.sp.growth, CAP));
+              const lv = Math.min(CAP, PP.store.levelForExp(m.sp.growth, m.exp));
+              if (lv > m.lv) { m.shareFrom = m.lv; m.lv = lv; stats(m); B.log.push(`${m.name} grew to Lv ${m.lv} (EXP Share)`); }
+            });
+            await say(same ? `The rest of your team gained ${share} EXP thanks to the EXP Share!` : 'The rest of your team gained EXP thanks to the EXP Share!', 400);
+            const grew = others.filter(m => B.log.some(l => l === `${m.name} grew to Lv ${m.lv} (EXP Share)`));
+            if (grew.length) { sfx('levelup'); await say(grew.map(m => `${m.name} grew to Lv ${m.lv}!`).join(' ')); }
+            for (const m of others) if (m.shareFrom != null) { for (let l = m.shareFrom + 1; l <= m.lv; l++) await learnNew(m, l); delete m.shareFrom; }
+          }
+      }
       async function afterTurn() {
         const me = cur(), f = foe();
         if (f.hp <= 0) {
-          if (me.hp > 0) {
-            const n = Math.max(1, Math.floor(f.sp.baseExp * f.lv / set.expDivisor * set.battleExpMult * (o.expMult || 1) * (B.kind === 'trainer' ? set.trainerExpMult : 1)));
-            const egg = m => (hx(m) && hx(m).exp) || 1;                       // Lucky Egg
-            await gainExp(me, Math.floor(n * egg(me)));
-            // EXP Share: the rest of the team (not fainted) gets a part of it, quietly; a held Exp. Share gets at least half
-            const shareOf = m => Math.floor(Math.max(n * (o.expShare || 0), hx(m) && hx(m).shareExp ? n * hx(m).shareExp : 0) * egg(m));
-            const others = party.filter(m => m !== me && m.hp > 0 && m.lv < CAP && shareOf(m) > 0);
-            const share = others.length ? shareOf(others[0]) : 0, same = others.every(m => shareOf(m) === share);
-            if (others.length) {
-              others.forEach(m => {
-                const share = shareOf(m);
-                gained.set(m, (gained.get(m) || 0) + Math.max(0, Math.min(share, PP.store.expForLevel(m.sp.growth, CAP) - m.exp)));
-                m.exp = Math.min(m.exp + share, PP.store.expForLevel(m.sp.growth, CAP));
-                const lv = Math.min(CAP, PP.store.levelForExp(m.sp.growth, m.exp));
-                if (lv > m.lv) { m.shareFrom = m.lv; m.lv = lv; stats(m); B.log.push(`${m.name} grew to Lv ${m.lv} (EXP Share)`); }
-              });
-              await say(same ? `The rest of your team gained ${share} EXP thanks to the EXP Share!` : 'The rest of your team gained EXP thanks to the EXP Share!', 400);
-              const grew = others.filter(m => B.log.some(l => l === `${m.name} grew to Lv ${m.lv} (EXP Share)`));
-              if (grew.length) { sfx('levelup'); await say(grew.map(m => `${m.name} grew to Lv ${m.lv}!`).join(' ')); }
-              for (const m of others) if (m.shareFrom != null) { for (let l = m.shareFrom + 1; l <= m.lv; l++) await learnNew(m, l); delete m.shareFrom; }
-            }
-          }
+          if (B.kind === 'wild' && !f.counted) { f.counted = true; B.beaten.push({ species: f.id, level: f.lv }); }
+          if (me.hp > 0) await awardExp(f, [me]);
           if (B.kind === 'trainer' && B.fi < foes.length - 1) {
             B.fi++;
             await say(`${tName} sent out ${foe().name}!`);
@@ -1114,7 +1347,7 @@
         if (typeof stopClock === 'function') stopClock();
         if (PP.Audio) { if (outcome === 'won' || outcome === 'beat' || outcome === 'caught') { PP.Audio.stop(); sfx('victory'); } else if (outcome === 'lost' || outcome === 'draw') { PP.Audio.stop(); sfx('lose'); } }
         // write the battle back onto the player's Pokémon (friend battles never change your Pokémon)
-        if (!PVP) party.forEach(m => {
+        if (!PVP && !ARENA) party.forEach(m => {
           m.ref.hp = m.hp >= m.maxhp ? null : Math.max(0, m.hp); m.ref.exp = m.exp; m.ref.level = m.lv;
           if (m.movesChanged || Array.isArray(m.ref.moves)) m.ref.moves = m.moves.map(x => x.id);   // the moves it learned or kept
           if (m.lost && m.lost.length) { m.ref.held = m.held || ''; m.lost.forEach(id => B.log.push(`${m.name} used up its ${itemName(id)}`)); }   // Gems, Focus Sash…
@@ -1131,10 +1364,18 @@
           draw: [I('swords'), 'It’s a draw!', `You and ${tName} were evenly matched.`],
         }[outcome];
         if (PVP && outcome === 'won') R[2] = `You beat ${tName}!`;
+        if (DOUBLE) {                                     // what happened to both wild Pokémon
+          const nC = B.caughtAll.length, nB = B.beaten.length;
+          const sum = [nB ? `${nB} beaten` : '', nC ? `${nC} caught` : ''].filter(Boolean).join(' · ');
+          if (outcome === 'beat') { R[1] = 'Double victory!'; R[2] = `You beat both wild Pokémon.`; }
+          if (outcome === 'caught') { const first = foes.find(x => x.id === B.caughtAll[0].species); R[1] = nC > 1 ? `${nC} Pokémon caught!` : `${first ? first.name : 'Pokémon'} caught!`; R[2] = sum + '.'; }
+          if ((outcome === 'ran' || outcome === 'lost') && nC) R[2] += ` You keep the Pokémon you caught (${nC}).`;
+        }
         if (PVP && outcome === 'lost') { R[1] = 'You lost'; R[2] = `${tName} won this time. Train up and try again!`; }
         $('resultIcon').innerHTML = R[0]; $('resultTitle').textContent = R[1]; $('resultText').textContent = R[2];
         turnChip(''); acting(null);
-        const result = { outcome, caught: B.caught || null, prize, used: B.used, log: B.log, foe: { species: f.id, level: f.lv } };
+        const result = { outcome, caught: B.caught || null, caughtAll: B.caughtAll.slice(), beaten: B.beaten.slice(), double: DOUBLE,
+          prize, used: B.used, log: B.log, foe: { species: f.id, level: f.lv } };
         // the summary: what each Pokémon gained, then what the game gives (worked out once, by the game)
         let more = '';
         const grew = !PVP ? party.filter(m => gained.get(m) > 0 || m.lv > m.lv0) : [];
@@ -1163,6 +1404,7 @@
       // ---- opening
       (async () => {
         foes.concat(party).forEach(m => PP.Sprite.preload(m.folder, ['Idle', 'Attack', 'Hurt', 'Hop']));
+        if (DOUBLE) return dblOpening();
         const legendWild = B.kind === 'wild' && foe().sp.legendary;
         Object.assign(V.foe, { m: foe(), alpha: legendWild ? 0 : 1, dx: legendWild ? 0 : 260 });
         $('trainerChip').hidden = !vsTrainer;

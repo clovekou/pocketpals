@@ -369,3 +369,21 @@ html, body { height: 100%; }
 .battle .hud-st.st-frz { background: #3aa7c9; }
 .battle .hud-st.st-brn { background: #d9541e; }
 .battle .hud-st.st-psn, .battle .hud-st.st-tox { background: #9a3fa0; }
+
+/* ---------- 2 vs 2 (wild double battles): four slim HP boxes, two stacked in each corner ----------
+   just the name, level and a thin HP bar (your Pokémon also show their HP numbers) */
+.battle:not(.dbl) .hud.foe2, .battle:not(.dbl) .hud.me2 { display: none; }
+.battle.dbl .hud { width: 148px; padding: 6px 10px 7px; }
+.battle.dbl .hud-top { margin-bottom: 4px; }
+.battle.dbl .hud-name { font-size: 13px; }
+.battle.dbl .hud-lv { font-size: 11px; }
+.battle.dbl .hp-tag, .battle.dbl .hud .exp, .battle.dbl .hud-party { display: none; }
+.battle.dbl .hud-hp .hp { height: 6px; }
+.battle.dbl .hud-num { font-size: 10.5px; margin-top: 2px; line-height: 1.2; }
+.battle.dbl .hud-tier { position: absolute; left: 100%; top: 4px; margin-left: 6px; white-space: nowrap; }
+.battle.dbl .hud.foe { top: calc(12px + env(safe-area-inset-top)); left: calc(12px + var(--sal)); }
+.battle.dbl .hud.foe2 { top: calc(12px + 56px + env(safe-area-inset-top)); left: calc(12px + var(--sal)); }
+.battle.dbl .hud.me { bottom: 12px; right: 12px; }
+.battle.dbl .hud.me2 { bottom: calc(12px + 68px); right: 12px; }
+.battle.dbl .hud.gone { transform: none; }
+

@@ -52,9 +52,11 @@ PP.SCHEMA = {
   version: 1,
   // Bump this when new default rows are added (e.g. a rebuilt item catalogue). Saved game data from
   // an older version gets the new rows merged in; rows the admin already has are left alone.
-  contentVersion: 55,
+  contentVersion: 56,
   // One-time changes to rows of older saved data (e.g. retiring areas that were replaced).
   rowUpdates: [
+    // v56: who each move hits in a double battle (from the Pokédex move tables)
+    { v: 56, collection: 'moves', ids: '*', reset: ['target'] },
     // v54: every day of the login calendar gives something (coins, gems or an item), not only the Egg days
     ...Object.keys(PP.LOGIN_PLAN).filter(d => !/-egg$/.test(PP.LOGIN_PLAN[d][2] || '')).map(d => {
       const r = PP.loginRow(+d); return { v: 54, collection: 'loginRewards', ids: [r.id], set: { coins: r.coins, gems: r.gems, item: r.item, qty: r.qty } }; }),
@@ -265,6 +267,7 @@ PP.SCHEMA = {
     { id: 'explore', label: 'Exploring', icon: 'compass', desc: 'Rules shared by every area. Each area has its own rewards under Content → Areas.', fields: [
       { key: 'exploreNeed', label: 'Need that exploring uses up', type: 'select', optionsFrom: 'needs', def: 'energy' },
       { key: 'exploreCooldownSec', label: 'Wait between explores', type: 'int', min: 0, max: 86400, def: 5, suffix: 'sec' },
+      { key: 'doubleChance', label: 'Double encounters', type: 'int', min: 0, max: 100, def: 12, suffix: '%', help: 'How often TWO wild Pokémon appear together (in the wild and in dungeons). They’re battled one after the other, and either can be caught. 0 = never.' },
       { key: 'walkOn', label: 'Walk along a path when exploring', type: 'bool', def: true, help: 'Your partner walks across the area’s path picture; wild Pokémon jump out on the way, and reaching the end finishes the explore.' },
       { key: 'walkGround', label: 'Where your Pokémon walks on the path picture', type: 'int', min: 40, max: 95, def: 67, suffix: '% down', help: 'Height of its feet on the explore path picture.' },
       { key: 'dungeonsOpen', label: 'Dungeons open', type: 'bool', def: true, help: 'The Dungeons tab in Explore. Each dungeon is under Content → Dungeons.' },
@@ -573,6 +576,8 @@ PP.SCHEMA = {
         { key: 'statTarget', label: 'Stat changes go to', type: 'select', def: 'foe', options: [['foe', 'The target'], ['self', 'The user']] },
         { key: 'statChance', label: 'Stat change chance', type: 'int', min: 0, max: 100, def: 0, suffix: '%' },
         { key: 'heal', label: 'Heals the user', type: 'int', min: 0, max: 100, def: 0, suffix: '% of max HP' },
+        { key: 'target', label: 'Hits in double battles', type: 'select', def: 'one', options: [['one', 'One Pokémon (the player picks)'], ['foes', 'Both opponents'],
+          ['all', 'Everyone else (also its own partner)'], ['random', 'A random opponent']], help: 'Moves that hit two or three Pokémon do ¾ damage to each, as in the main games.' },
         { key: 'special', label: 'Special effect', type: 'select', def: 'none', options: [['none', 'None'], ['protect', 'Protect (blocks this turn)'], ['endure', 'Endure (keeps 1 HP)'], ['ohko', 'One-hit KO'],
           ['level-damage', 'Damage = user’s level'], ['fixed-20', '20 damage'], ['fixed-40', '40 damage'], ['half-hp', 'Halves the target’s HP'], ['recharge', 'Must recharge next turn'],
           ['self-ko', 'User faints'], ['rest', 'Rest (full heal, sleeps)'], ['haze', 'Resets all stat changes'], ['focus-energy', 'Raises critical-hit chance'],

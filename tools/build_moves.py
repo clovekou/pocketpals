@@ -46,6 +46,10 @@ VG_ORDER = ['scarlet-violet', 'the-indigo-disk', 'the-teal-mask', 'brilliant-dia
 STATS = {2: 'atk', 3: 'def', 4: 'spa', 5: 'spd', 6: 'spe', 7: 'acc', 8: 'eva'}
 AILMENTS = {1: 'paralysis', 2: 'sleep', 3: 'freeze', 4: 'burn', 5: 'poison', 6: 'confusion', 8: 'trap', 14: 'yawn', 18: 'leech-seed'}
 SELF_TARGETS = {3, 4, 5, 7, 13, 15}           # move_targets: ally, user's field, user-or-ally, user, user-and-allies, all-allies
+# who a move hits in a double battle (move_targets): 11 all-opponents → both opponents; 9 all-other-pokemon → everyone
+# else, the user's partner too (Earthquake, Surf, Explosion); 8 random-opponent → one at random (Outrage, Thrash);
+# the rest hit the one Pokémon chosen (or the user / its own side, for status moves)
+TARGETS = {11: 'foes', 9: 'all', 8: 'random'}
 
 SPECIAL = {}
 for s, ids in {
@@ -127,7 +131,8 @@ def moves():
         row = {'id': ident, 'name': names.get(r['id'], ident.replace('-', ' ').title()), 'type': types.get(r['type_id'], 'normal'),
                'category': cls, 'power': power if cls != 'status' else 0, 'accuracy': num(r['accuracy']), 'pp': max(1, num(r['pp'], 5)),
                'priority': num(r['priority']), 'drain': 0, 'recoil': 0, 'minHits': 1, 'maxHits': 1, 'crit': 0,
-               'ailment': 'none', 'ailmentChance': 0, 'flinch': 0, 'stats': '', 'statTarget': 'foe', 'statChance': 0, 'heal': 0, 'special': sp}
+               'ailment': 'none', 'ailmentChance': 0, 'flinch': 0, 'stats': '', 'statTarget': 'foe', 'statChance': 0, 'heal': 0, 'special': sp,
+               'target': TARGETS.get(num(r['target_id']), 'one')}
         if m:
             cat = int(m['meta_category_id'])
             dr = num(m['drain'])

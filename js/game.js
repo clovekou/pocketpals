@@ -312,7 +312,10 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       // walk along the area's path: wild Pokémon jump out on the way, the end of the path finishes the trip
       if (s.walkOn && l.environment !== 'town' && petSpecies()) { commit(); startWalk(l, planWalk(l, force)); return; }
       const enc = PP.Encounters.roll(data, force ? Object.assign({}, l, { encounterChance: 100 }) : l);
-      if (enc && meet(l, enc)) { commit(); startBattle(l, [Object.assign(wildFoe(enc.species, enc.level, l), { tier: enc.rarity })]); return; }
+      if (enc && meet(l, enc)) {
+        const enc2 = maybeDouble(() => PP.Encounters.roll(data, Object.assign({}, l, { encounterChance: 100 })));
+        commit(); startBattle(l, [wildOf2(enc, l)].concat(enc2 && meet(l, enc2) ? [wildOf2(enc2, l)] : [])); return;
+      }
       const parts = exploreLoot(l);
       lastExplore = { kind: 'loot', area: l.name, parts };
       bump('explore:any'); bump('explore:' + l.id);
@@ -321,6 +324,9 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       react(s.emoExplore);
     } finally { exploring = false; }
   }
+  /** sometimes a second wild Pokémon comes along (Game settings → Double encounters): roll() gives it, or null */
+  const maybeDouble = roll => (data.settings.doubleChance > 0 && Math.random() * 100 < data.settings.doubleChance ? roll() : null);
+  const wildOf2 = (enc, l) => Object.assign(wildFoe(enc.species, enc.level, l), { tier: enc.rarity });
   /** a wild Pokémon appears: Pokédex, area records and quests */
   function meet(l, enc) {
     const sp = data.pokemon.find(p => p.id === enc.species); if (!sp) return false;
@@ -366,7 +372,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (!PP.Encounters.tableFor(data, l)) return stops;
     for (let k = 0; k < s.walkStops && stops.length < s.walkMaxBattles; k++) {
       const enc = PP.Encounters.roll(data, l);
-      if (enc) stops.push({ at: (k + 1) / (s.walkStops + 1), enc });
+      if (enc) stops.push({ at: (k + 1) / (s.walkStops + 1), enc, enc2: maybeDouble(() => PP.Encounters.roll(data, Object.assign({}, l, { encounterChance: 100 }))) });
     }
     if (force && !stops.length) {
       const enc = PP.Encounters.roll(data, Object.assign({}, l, { encounterChance: 100 }));
@@ -443,7 +449,8 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     PP.Audio.sfx('alert');
     setTimeout(() => {
       const f = $('walkFlash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
-      setTimeout(() => { b.hidden = true; w.battles++; startBattle(w.l, [Object.assign(wildFoe(stop.enc.species, stop.enc.level, w.l), { tier: stop.enc.rarity })], { walk: true }); }, 650);
+      const two = stop.enc2 && meet(w.l, stop.enc2);
+      setTimeout(() => { b.hidden = true; w.battles++; startBattle(w.l, [wildOf2(stop.enc, w.l)].concat(two ? [wildOf2(stop.enc2, w.l)] : []), { walk: true }); }, 650);
     }, 900);
   }
   /** after a battle on the path: keep walking from where it stopped */
@@ -842,7 +849,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       if (d.stops.length && d.p >= d.stops[0]) {        // a wild Pokémon jumps out
         d.p = d.stops.shift(); d.walking = false;
         const w = dunWild(d.g, d.floor);
-        if (w) dunBattle(w, false); else d.walking = true;
+        if (w) dunBattle(w, false, maybeDouble(() => dunWild(d.g, d.floor))); else d.walking = true;
       } else if (d.p >= 1) { d.walking = false; dunArrive(); }
     }
     // each floor walks the whole picture, left to right
@@ -899,13 +906,15 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const got = [coins ? `${I('coin')} ${fmt(coins)} ${esc(coinName())}` : '', it ? `${I(it.icon || 'box')} ${esc(it.name)}` : ''].filter(Boolean).join(' · ');
     return `${I('box')} A treasure chest! ${got ? `Inside: <b>${got}</b>` : 'It was empty…'}`;
   }
-  function dunBattle(foe, boss) {
+  function dunBattle(foe, boss, foe2) {
     const d = dun; if (!d || d.over) return;
     if (!canBattle()) return dunEnd('tired');
     const sp = speciesOf(foe.species); if (!sp) { d.walking = true; return; }
     save.dex.seen[sp.id] = save.dex.seen[sp.id] || Date.now();
     save.stats.encounters++; bump('see:any');
     S.log('explore', `${d.g.name} B${d.floor}F: ${boss ? (foe.legend ? 'the legendary' : 'the boss') : 'a wild'} ${sp.name} (Lv ${foe.level})`);
+    const sp2 = !boss && foe2 && speciesOf(foe2.species);
+    if (sp2) { save.dex.seen[sp2.id] = save.dex.seen[sp2.id] || Date.now(); save.stats.encounters++; bump('see:any'); S.log('explore', `${d.g.name} B${d.floor}F: and a wild ${sp2.name} (Lv ${foe2.level})`); }
     commit();
     d.fight = { boss, species: sp.id };
     const m = $('dunMsg'); if (m) m.hidden = true;
@@ -913,16 +922,17 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     PP.Audio.sfx('alert');
     setTimeout(() => {
       const f = $('walkFlash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
-      setTimeout(() => { b.hidden = true; d.battles++; startBattle(dunArea(d.g), [Object.assign(wildFoe(foe.species, foe.level, null), { tier: boss ? (foe.legend ? 'legendary' : 'boss') : foe.rarity })], { dungeon: true, backgrounds: [bgImage(d.g.battleBackground), bgImage(d.g.background)] }); }, 650);
+      setTimeout(() => { b.hidden = true; d.battles++; startBattle(dunArea(d.g), [Object.assign(wildFoe(foe.species, foe.level, null), { tier: boss ? (foe.legend ? 'legendary' : 'boss') : foe.rarity })].concat(sp2 ? [Object.assign(wildFoe(foe2.species, foe2.level, null), { tier: foe2.rarity })] : []), { dungeon: true, backgrounds: [bgImage(d.g.battleBackground), bgImage(d.g.background)] }); }, 650);
     }, 900);
   }
   /** back from a battle in the dungeon */
-  function dunAfterBattle(outcome) {
+  function dunAfterBattle(outcome, r) {
     const d = dun; if (!d) return;
     $('walkLayer').hidden = false;
     const f = $('walkFlash'); if (f) f.classList.remove('go');
     const fight = d.fight || {}; d.fight = null;
-    if (outcome === 'caught') d.caught.push(fight.species);
+    const got = r && r.caughtAll && r.caughtAll.length ? r.caughtAll.map(c => c.species) : outcome === 'caught' ? [fight.species] : [];
+    got.forEach(id => d.caught.push(id));
     if (outcome === 'lost') return dunEnd('lost');
     if (fight.boss) return dunEnd(outcome === 'ran' ? 'ran' : 'clear');
     // coins for every wild battle won (e.g. the Golden Vault)
@@ -1696,18 +1706,26 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   function battleRewards(r, ctx) {
     const s = data.settings, area = ctx.area || locOf(save.location) || {}, won = r.outcome === 'beat' || r.outcome === 'caught';
     const rw = { exp: 0, lines: [], tips: [] };
-    if (r.outcome === 'caught' && r.caught) rw.exp += Math.round(r.caught.level * s.trainerExpCatch * earlyBoost());
+    if (r.double) {                                   // a double encounter: EXP for each wild Pokémon beaten or caught
+      (r.caughtAll || []).forEach(c => { rw.exp += Math.round(c.level * s.trainerExpCatch * earlyBoost()); });
+      (r.beaten || []).forEach(x => { rw.exp += Math.round(x.level * s.trainerExpWin * earlyBoost() * featuredMult(area)); });
+    } else {
+      if (r.outcome === 'caught' && r.caught) rw.exp += Math.round(r.caught.level * s.trainerExpCatch * earlyBoost());
+      if (r.outcome === 'beat') rw.exp += Math.round(r.foe.level * s.trainerExpWin * earlyBoost() * featuredMult(area));
+    }
     if (r.outcome === 'won' && ctx.trainer) rw.exp += Math.round(r.foe.level * s.trainerExpWin);
-    if (r.outcome === 'beat') rw.exp += Math.round(r.foe.level * s.trainerExpWin * earlyBoost() * featuredMult(area));
     if (ctx.elite && won && area.coinsMax) rw.elite = Math.round(area.coinsMax * s.eliteRewardMult * rewardShare());
     if (ctx.areaBoss && won && area.id) rw.boss = { coins: area.bossCoins, gems: area.bossGems, exp: area.bossExp };
     const L = (icon, text, tone) => rw.lines.push({ icon, text, tone });
-    if (r.outcome === 'caught' && r.caught) {
-      const sp = speciesOf(r.caught.species) || { name: r.caught.species, id: '' };
-      L('pokeball', `${sp.name} ${save.team.length < s.teamMax ? 'joins your team' : 'goes to your PC box'}`, 'good');
-      if (r.caught.shiny) L('sparkle', 'It’s shiny! ✦', 'gold');
-      if (!save.dex.caught[sp.id]) L('search', 'New Pokédex entry', 'good');
-    }
+    const caughtList = r.caughtAll && r.caughtAll.length ? r.caughtAll : r.outcome === 'caught' && r.caught ? [r.caught] : [];
+    let room = s.teamMax - save.team.length;
+    caughtList.forEach(c => {
+      const sp = speciesOf(c.species) || { name: c.species, id: '' };
+      L('pokeball', `${sp.name} ${room-- > 0 ? 'joins your team' : 'goes to your PC box'}`, 'good');
+      if (c.shiny) L('sparkle', `${sp.name} is shiny! ✦`, 'gold');
+      if (!save.dex.caught[sp.id]) L('search', `New Pokédex entry: ${sp.name}`, 'good');
+    });
+    if (r.double && (r.outcome === 'beat' || r.outcome === 'caught')) L('swords', 'Double encounter cleared!', 'gold');
     if (rw.exp) L('up', `+${fmt(rw.exp)} trainer EXP` + (earlyBoost() > 1 && r.outcome !== 'won' ? ' · beginner boost' : '') + (r.outcome === 'beat' && featuredMult(area) > 1 ? ' · today’s challenge' : ''));
     if (r.outcome === 'won' && r.prize) L('coin', `+${fmt(r.prize)} ${coinName()}`);
     if (rw.elite) L('coin', `+${fmt(rw.elite)} ${coinName()} · elite bonus`, 'gold');
@@ -1741,8 +1759,9 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     r.log.forEach(x => S.log('pokemon', x));
     const who = t ? PP.Story.trainerName(t) : `a wild ${foe.name}`;
     let after = [];                                    // what the Professor / trainer says afterwards
-    if (r.outcome === 'caught' && r.caught) {
-      const sp = speciesOf(r.caught.species), now = Date.now();
+    const caughtList = r.caughtAll && r.caughtAll.length ? r.caughtAll : r.outcome === 'caught' && r.caught ? [r.caught] : [];
+    caughtList.forEach(c => { r.caught = c;
+      const sp = speciesOf(r.caught.species), now = Date.now(); if (!sp) return;
       const e = { uid: newUid(), species: sp.id, nickname: '', since: now, level: r.caught.level, exp: r.caught.exp, hp: r.caught.hp, caughtAt: area.name || '', ivs: S.normIvs(r.caught.ivs || S.randomIvs()), nature: S.natureById(r.caught.nature) ? r.caught.nature : S.randomNature(), ...(r.caught.shiny ? { shiny: true } : {}) };
       if (e.shiny) { save.counters.shiniesCaught = (save.counters.shiniesCaught || 0) + 1; bump('shiny:any'); }
       save.box.push(e);
@@ -1752,6 +1771,10 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       S.log('battle', `Caught a wild ${sp.name} (Lv ${e.level}) at ${area.name}` + (toTeam ? ', added to the team' : ', sent to the PC box'));
       bump('catch:any');
       toast(`${sp.name} ${toTeam ? 'joined your team' : 'was sent to your PC box'}!`);
+    });
+    if (r.double && r.beaten) r.beaten.forEach(x => { const bs = speciesOf(x.species); S.log('battle', `Beat a wild ${bs ? bs.name : x.species} (Lv ${x.level}) at ${area.name}`); bump('battle:win'); bump('battle:wild'); });
+    if (r.outcome === 'caught') {
+      /* handled above */
     } else if (r.outcome === 'won' && t) {
       addCoins(r.prize); save.beaten[t.id] = save.beaten[t.id] || Date.now();
       S.log('battle', `Beat ${who}` + (r.prize ? ` and got ${fmt(r.prize)} ${coinName()}` : ''));
@@ -1765,7 +1788,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
         if (!save.expShare && Object.keys(save.badges).length >= data.settings.expShareBadges) { giveExpShare(); after = after.concat(linesOf('expShareLines')); }
       }
     } else if (r.outcome === 'beat') {
-      S.log('battle', `Beat a wild ${foe.name} (Lv ${r.foe.level}) at ${area.name}`); bump('battle:win'); bump('battle:wild');
+      if (!r.double) { S.log('battle', `Beat a wild ${foe.name} (Lv ${r.foe.level}) at ${area.name}`); bump('battle:win'); bump('battle:wild'); }
     } else if (r.outcome === 'ran') {
       S.log('battle', `Ran from a wild ${foe.name} at ${area.name}`);
     } else if (r.outcome === 'lost') {
@@ -1814,7 +1837,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (r.outcome === 'won' || r.outcome === 'beat' || r.outcome === 'caught') { teamEntries().forEach(x => friendUp(x, 1)); friendUp(partnerEntry(), 1); }
     const onPath = ctx.walk && walk;
     if (onPath && r.outcome === 'lost') endWalk(false);           // sent back to town: the trip ends
-    const finish = () => { setTimeout(checkEvolutions, 400); if (stepDone) completeStep(step); else if (ctx.dungeon && dun) dunAfterBattle(r.outcome); else if (onPath && r.outcome !== 'lost') resumeWalk(); else { exploreTab = step ? 'story' : exploreTab; openSheet('explore'); } };
+    const finish = () => { setTimeout(checkEvolutions, 400); if (stepDone) completeStep(step); else if (ctx.dungeon && dun) dunAfterBattle(r.outcome, r); else if (onPath && r.outcome !== 'lost') resumeWalk(); else { exploreTab = step ? 'story' : exploreTab; openSheet('explore'); } };
     if (after.length) say(after, finish); else finish();
   }
   const linesOf2 = txt => String(txt || '').split('\n').map(x => x.trim()).filter(Boolean);
@@ -2260,11 +2283,12 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       const regions = data.regions.filter(r => r.enabled && data.locations.some(l => l.enabled && l.environment !== 'town' && l.region === r.id));
       const dunOn = s.dungeonsOpen && data.dungeons.some(g => g.enabled);
       if ((exploreTab === 'story' && !s.storyMode) || (exploreTab === 'dungeons' && !dunOn)) exploreTab = 'wild';   // switched off in the admin
-      const TABS = [s.storyMode && ['story', 'flag', 'Story'], ['wild', 'paw', 'Wild battles'], dunOn && ['dungeons', 'compass', 'Dungeons'], ['events', 'sparkle', 'Events']].filter(Boolean);
+      const TABS = [s.storyMode && ['story', 'flag', 'Story'], ['wild', 'paw', 'Wild battles'], dunOn && ['dungeons', 'compass', 'Dungeons'], ['events', 'sparkle', 'Events'], ['arena', 'trophy', 'Arena']].filter(Boolean);
       const tabs = TABS.length < 2 ? '' : `<div class="seg">${TABS.map(([id, ic, label]) => `<button class="seg-btn${exploreTab === id ? ' on' : ''}" data-do="explore-tab" data-id="${id}">${I(ic)}${label}</button>`).join('')}</div>`;
       if (exploreTab === 'dungeons') { const dv = dunView && dunOf(dunView); return { title: s.tabExplore, body: tabs + centerHTML() + autoRowHTML() + (dv && dv.enabled ? dungeonDetailHTML(dv) : dungeonsHTML()) }; }
       if (exploreTab === 'story') return { title: s.tabExplore, body: tabs + centerHTML() + storyHTML() };
       if (exploreTab === 'events') return { title: s.tabExplore, body: tabs + centerHTML() + eventsHTML() };
+      if (exploreTab === 'arena') return { title: s.tabExplore, body: tabs + arenaHTML() };
       // story mode off: the Gen 1 wild battle areas, plus any older area the player has already played (still replayable).
       // Story mode on: every wild area, regions in their admin order. Villages and towns aren't battle spots.
       const wildOf = g => data.locations.filter(l => l.enabled && l.environment !== 'town' && l.region === g);
@@ -3938,6 +3962,147 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     renderSheet();
   }
 
+  // ---------------- Arena: ranked Lv 50 battles against other players' teams ----------------
+  // Each player sets an Arena team for Singles (3 Pokémon) and Doubles (4). It battles for them when they challenge
+  // someone, and defends when others challenge them: then a strong computer opponent plays it (js/battle.js, o.smart).
+  // Every Pokémon in the Arena is Lv 50 at full HP; nothing carries over and no EXP is given. Ratings go up and down
+  // like chess ratings; the first 10 wins each day also pay coins. When there aren't enough real players, Arena bots fill in.
+  const ARENA_N = { s: 3, d: 4 }, ARENA_LV = 50, ARENA_PAID = 10;
+  const ARENA_TIERS = [[0, 'Poké Ball', '#e3350d'], [1100, 'Great Ball', '#2a75bb'], [1250, 'Ultra Ball', '#e0a800'], [1400, 'Master Ball', '#7b4fd6'], [1600, 'Champion', '#c99a06']];
+  // the higher the player's rank, the harder it gets: how well the computer plays (battle.js o.skill) and how strong the bots are
+  const ARENA_LEVELS = ['Easy', 'Normal', 'Hard', 'Expert', 'Master'];
+  const ARENA_BOTSET = [                 // base stat total range, IV range, fully evolved only
+    { lo: 300, hi: 470, iv: [0, 31], final: false }, { lo: 400, hi: 510, iv: [10, 31], final: true }, { lo: 450, hi: 540, iv: [20, 31], final: true },
+    { lo: 490, hi: 600, iv: [31, 31], final: true }, { lo: 520, hi: 720, iv: [31, 31], final: true }];
+  const ARENA_BOTS = ['Ace Trainer Rin', 'Veteran Tobi', 'Ace Trainer Mei', 'Battle Girl Sora', 'Cool Trainer Jin', 'Expert Hana', 'Ace Trainer Leo', 'Veteran Aki', 'Ace Trainer Noa', 'Battle Girl Yui'];
+  let arenaMode = 's', arenaEdit = null, arenaOpps = null, arenaBusy = false, arenaCtx = null;
+  const arenaRec = m => { const A = save.arena || (save.arena = {}); return A[m] || (A[m] = { team: [], r: 1000, w: 0, l: 0 }); };
+  const arenaTier = r => { let t = 0; ARENA_TIERS.forEach((x, i) => { if (r >= x[0]) t = i; }); return t; };
+  const arenaTeam = m => arenaRec(m).team.map(u => save.box.find(e => e.uid === u)).filter(e => e && speciesOf(e.species));
+  const arenaMin = m => (m === 'd' ? 2 : 1);
+  const arenaBall = (t, big) => `<span class="ar-ball${big ? ' big' : ''}" style="--c:${ARENA_TIERS[t][2]}"></span>`;
+  /** the Elo change for a result against a rating */
+  const arenaDelta = (me, opp, won) => Math.round(32 * ((won ? 1 : 0) - 1 / (1 + Math.pow(10, (opp - me) / 400))));
+  // a battle that was left unfinished (page closed or refreshed) counts as a loss
+  if (save.arenaPending) {
+    const P = save.arenaPending, R = arenaRec(P.m), d = Math.max(-R.r, arenaDelta(R.r, P.r, false));
+    R.r += d; R.l++; save.arenaPending = null;
+    S.log('battle', `Arena: left a battle unfinished, counted as a loss (${d} rating)`);
+    setTimeout(() => toast(`You left an Arena battle, so it counted as a loss (${d} rating).`, 'warn'), 1500);
+  }
+
+  function arenaHTML() {
+    const m = arenaMode, R = arenaRec(m), t = arenaTier(R.r), next = ARENA_TIERS[t + 1], team = arenaTeam(m), N = ARENA_N[m];
+    const A = save.arena, paid = A.day === dayKey() ? A.paid || 0 : 0;
+    const seg = `<div class="seg ar-seg">${[['s', 'Singles'], ['d', 'Doubles']].map(([k, l]) => `<button class="seg-btn${m === k ? ' on' : ''}" data-do="arena-mode" data-id="${k}">${l}</button>`).join('')}</div>`;
+    const rank = `<div class="ar-rank">${arenaBall(t, true)}<div class="ar-rank-main"><small>${m === 's' ? 'Singles' : 'Doubles'} rank</small><b>${ARENA_TIERS[t][1]}</b>
+        <span class="tnum">Rating ${R.r} · ${R.w}W ${R.l}L</span>
+        <span class="ar-diff d${t}">Difficulty: ${ARENA_LEVELS[t]}</span>
+        ${next ? `<div class="bar"><i style="width:${Math.max(4, Math.min(100, (R.r - ARENA_TIERS[t][0]) / (next[0] - ARENA_TIERS[t][0]) * 100))}%"></i></div><small>${next[0] - R.r} to ${next[1]}</small>` : '<small>The top rank!</small>'}</div></div>`;
+    const pic = e => { const sp = speciesOf(e.species); return sp ? PP.Sprite.portraitImg(sp.folder, e.shiny, 'pix', 'loading="lazy"') : I('pokeball'); };
+    if (arenaEdit) {
+      const list = save.box.slice().sort((a, b) => b.level - a.level);
+      return seg + `<div class="sec-label sec-split"><span>Pick ${N} for ${m === 's' ? 'Singles' : 'Doubles'} · ${arenaEdit.length}/${N}</span></div>
+        <p class="muted ar-note">They battle at Lv ${ARENA_LV}, with their own moves and held items. The order is the order they go out.</p>
+        <div class="ar-pick">${list.map(e => { const k = arenaEdit.indexOf(e.uid), sp = speciesOf(e.species); if (!sp) return '';
+          return `<button class="ar-mon${k >= 0 ? ' on' : ''}" data-do="arena-pick" data-id="${esc(e.uid)}" aria-pressed="${k >= 0}">${pic(e)}<b>${esc(labelOf(e))}</b><small>Lv ${e.level}</small>${k >= 0 ? `<span class="ar-no">${k + 1}</span>` : ''}</button>`; }).join('')}</div>
+        <div class="ar-actions"><button class="btn" data-do="arena-cancel">Cancel</button><button class="btn btn-primary" data-do="arena-save" ${arenaEdit.length >= arenaMin(m) ? '' : 'disabled'}>${I('check')}Save team</button></div>`;
+    }
+    const slots = Array.from({ length: N }, (_, k) => team[k]).map(e => e ? `<span class="ar-slot">${pic(e)}<small>${esc(labelOf(e))}</small></span>` : '<span class="ar-slot empty">+</span>').join('');
+    const ready = team.length >= arenaMin(m);
+    const opps = arenaOpps && arenaOpps.mode === m ? arenaOpps.list.map((o, i) => { const ot = arenaTier(o.rating);
+        return `<div class="ar-opp">${avatarImg(o.avatar, o.pic)}<div class="ar-opp-main"><b>${esc(o.name)}${o.bot ? ' <span class="ar-bot">BOT</span>' : ' <span class="ar-bot ar-real">PLAYER</span>'}</b>
+          <span>${arenaBall(ot)}${ARENA_TIERS[ot][1]} · ${o.rating}</span>
+          <div class="ar-opp-team">${o.team.map(e => { const sp = speciesOf(e.species); return sp ? PP.Sprite.portraitImg(sp.folder, e.shiny, 'pix', 'loading="lazy"') : ''; }).join('')}</div></div>
+          <button class="btn btn-primary btn-sm" data-do="arena-go" data-id="${i}" ${ready ? '' : 'disabled'}>${I('swords')}Battle</button></div>`; }).join('') : '';
+    return seg + rank + `
+      <div class="sec-label sec-split"><span>Your ${m === 's' ? 'Singles' : 'Doubles'} team</span><button class="link" data-do="arena-edit">${team.length ? 'Change' : 'Set up'}</button></div>
+      <div class="ar-team">${slots}</div>
+      <p class="muted ar-note">This team battles for you, and defends when other players challenge you (the computer plays it). Everyone is Lv ${ARENA_LV} in the Arena. The higher your rank, the stronger and smarter your opponents.</p>
+      <div class="sec-label sec-split"><span>Opponents</span>${arenaOpps && arenaOpps.mode === m ? '<button class="link" data-do="arena-find">New opponents</button>' : ''}</div>
+      ${opps || `<button class="btn btn-primary f-big" data-do="arena-find" ${arenaBusy ? 'disabled' : ''}>${I('search')}${arenaBusy ? 'Looking for opponents…' : 'Find opponents'}</button>`}
+      ${ready ? '' : `<p class="field-err">Set up your ${m === 's' ? 'Singles' : 'Doubles'} team first (at least ${arenaMin(m)}).</p>`}
+      <p class="muted ar-note">Wins: +${fmt(arenaPay(t))} ${esc(coinName())} each, for the first ${ARENA_PAID} wins a day (${Math.max(0, ARENA_PAID - paid)} left today).</p>`;
+  }
+  const arenaPay = t => 200 + t * 75;
+  /** Arena bots, rated close to the player; how strong they are depends on the player's rank (ARENA_BOTSET) */
+  function arenaBots(m, n, around) {
+    const B = ARENA_BOTSET[arenaTier(arenaRec(m).r)], iv = () => B.iv[0] + Math.floor(Math.random() * (B.iv[1] - B.iv[0] + 1));
+    let pool = data.pokemon.filter(p => !p.legendary && !p.mythical && PP.Sprite.has(p.folder) && (!B.final || !data.pokemon.some(q => q.evolvesFrom === p.dex))
+      && baseTotal(p) >= B.lo && baseTotal(p) <= B.hi);
+    if (pool.length < 8) pool = data.pokemon.filter(p => !p.legendary && PP.Sprite.has(p.folder) && baseTotal(p) >= 400);
+    const out = [], names = ARENA_BOTS.slice().sort(() => Math.random() - .5);
+    for (let k = 0; k < n && pool.length; k++) {
+      const team = Array.from({ length: ARENA_N[m] }, () => { const p = pool[Math.floor(Math.random() * pool.length)];
+        return { species: p.id, level: ARENA_LV, ivs: { hp: iv(), atk: iv(), def: iv(), spa: iv(), spd: iv(), spe: iv() }, nature: S.randomNature(), shiny: Math.random() < .02 }; });
+      out.push({ bot: true, name: names[k % names.length], avatar: team[0].species, rating: Math.max(0, Math.round(around + (Math.random() * 160 - 80))), team });
+    }
+    return out;
+  }
+  async function arenaFind() {
+    const m = arenaMode, me = arenaRec(m).r;
+    arenaBusy = true; renderSheet();
+    let list = [];
+    if (PP.Cloud.on && PP.Cloud.arenaPlayers) {
+      try {
+        list = (await PP.Cloud.arenaPlayers()).map(p => ({ uid: p.uid, name: p.name, avatar: p.avatar, pic: p.pic, rating: m === 's' ? p.arena.rs : p.arena.rd,
+          team: (p.arena[m] || []).filter(e => speciesOf(e.species)) })).filter(p => p.team.length >= arenaMin(m));
+      } catch (e) { console.warn('Arena', e); }
+    }
+    list.sort((a, b) => Math.abs(a.rating - me) - Math.abs(b.rating - me));
+    let opps = list.slice(0, 8).sort(() => Math.random() - .5).slice(0, 3);
+    if (opps.length < 3) opps = opps.concat(arenaBots(m, 3 - opps.length, me));
+    arenaOpps = { mode: m, list: opps }; arenaBusy = false; renderSheet();
+  }
+  function arenaBattle(i) {
+    const O = arenaOpps && arenaOpps.list[i], m = arenaOpps && arenaOpps.mode; if (!O) return;
+    const mine = arenaTeam(m); if (mine.length < arenaMin(m)) return toast('Set up your Arena team first.');
+    const at50 = e => { const sp = speciesOf(e.species); return Object.assign({}, e, { level: ARENA_LV, exp: S.expForLevel(sp.growth, ARENA_LV), hp: null }); };
+    const foes = O.team.map(e => ({ species: e.species, level: ARENA_LV, shiny: !!e.shiny, ivs: e.ivs || S.randomIvs(), nature: e.nature || S.randomNature(),
+      held: e.held || '', mint: e.mint || '', moves: e.moves || null, nickname: e.nickname || '' }));
+    save.arenaPending = { m, r: O.rating, at: Date.now() }; persist();
+    arenaCtx = { m, opp: O };
+    closeSheet(true); setCare(false);
+    const layer = $('battleLayer'); layer.hidden = false;
+    PP.Audio.play(data.settings.musicGym || data.settings.musicTrainer);
+    PP.Battle.start({
+      root: layer, data, kind: 'trainer', foes, team: mine.map(at50), bag: {}, protect: false, levelCap: 100, expMult: 1, foeDamageMult: 1, expShare: 0,
+      trainer: { name: O.name, prize: 0 }, arena: true, skill: arenaTier(arenaRec(m).r), double: m === 'd',
+      backgrounds: [bgImage(data.settings.battleBgGym)].filter(Boolean),
+      summary: arenaSummary, onEnd: arenaEnd,
+    });
+  }
+  /** the result screen's lines; the numbers are worked out once here and given in arenaEnd */
+  function arenaSummary(res) {
+    const C = arenaCtx; if (!C) return null;
+    const R = arenaRec(C.m), won = res.outcome === 'won', A = save.arena;
+    const paid = A.day === dayKey() ? A.paid || 0 : 0, t0 = arenaTier(R.r);
+    C.won = won; C.delta = Math.max(-R.r, arenaDelta(R.r, C.opp.rating, won)); C.coins = won && paid < ARENA_PAID ? arenaPay(t0) : 0;
+    const t1 = arenaTier(R.r + C.delta), lines = [{ icon: 'trophy', text: `Rating ${R.r} → ${R.r + C.delta} (${C.delta >= 0 ? '+' : ''}${C.delta})`, tone: won ? 'good' : '' }];
+    if (C.coins) lines.push({ icon: 'coin', text: `+${fmt(C.coins)} ${coinName()}`, tone: 'gold' });
+    if (t1 > t0) lines.push({ icon: 'star', text: `Rank up: ${ARENA_TIERS[t1][1]}!`, tone: 'gold' });
+    if (t1 < t0) lines.push({ icon: 'down', text: `Rank down: ${ARENA_TIERS[t1][1]}` });
+    return { lines, tips: won ? [] : ['Every Pokémon is Lv 50 here: type matchups and good moves matter most. Try a team that covers more types.'] };
+  }
+  function arenaEnd(res) {
+    const C = arenaCtx;
+    if (C && C.delta == null) arenaSummary(res);         // (normally worked out already for the result screen)
+    arenaCtx = null; save.arenaPending = null;
+    $('battleLayer').hidden = true; $('battleLayer').innerHTML = ''; $('app').scrollTop = 0;
+    PP.Audio.play(data.settings.musicHome);
+    if (C) {
+      const R = arenaRec(C.m), A = save.arena, before = arenaTier(R.r);
+      R.r = Math.max(0, R.r + (C.delta || 0)); if (C.won) R.w++; else R.l++;
+      if (C.coins) { if (A.day !== dayKey()) { A.day = dayKey(); A.paid = 0; } A.paid = (A.paid || 0) + 1; addCoins(C.coins); }
+      S.log('battle', `Arena ${C.m === 's' ? 'Singles' : 'Doubles'}: ${C.won ? 'beat' : 'lost to'} ${C.opp.name} (${C.delta >= 0 ? '+' : ''}${C.delta} rating)` + (C.coins ? `, +${fmt(C.coins)} ${coinName()}` : ''));
+      if (C.won) bump('battle:win');
+      const after = arenaTier(R.r);
+      toast(after > before ? `Rank up! You’re now ${ARENA_TIERS[after][1]} rank!` : C.won ? `Arena win! Rating ${R.r}` : `Arena loss. Rating ${R.r}`);
+    }
+    arenaOpps = null; commit(); if (PP.Cloud.flush) PP.Cloud.flush();
+    exploreTab = 'arena'; openSheet('explore');
+  }
+
   /** the badges of a chapter's region (each region has its own badge case) */
   const regionBadges = ch => data.badges.filter(b => (b.region || 'lumera') === ((ch && ch.region) || 'lumera'));
   /** Explore → Story: the current chapter's checklist, what's next, and the badge case */
@@ -4094,6 +4259,13 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'team': toggleTeam(id); break;
       case 'heal': { const l = locOf(id); healTeam(l ? `at ${l.name}` : ''); bump('heal'); commit(); toast('Your team is fully healed!'); PP.Audio.sfx('heal'); break; }
       case 'explore-tab': exploreTab = id; dunView = null; renderSheet(); break;
+      case 'arena-mode': arenaMode = id === 'd' ? 'd' : 's'; arenaEdit = null; renderSheet(); break;
+      case 'arena-edit': arenaEdit = arenaRec(arenaMode).team.filter(u => save.box.some(e => e.uid === u)); renderSheet(); break;
+      case 'arena-cancel': arenaEdit = null; renderSheet(); break;
+      case 'arena-pick': if (arenaEdit) { const k = arenaEdit.indexOf(id); if (k >= 0) arenaEdit.splice(k, 1); else if (arenaEdit.length < ARENA_N[arenaMode]) arenaEdit.push(id); else toast(`Up to ${ARENA_N[arenaMode]} Pokémon`); renderSheet(); } break;
+      case 'arena-save': if (arenaEdit && arenaEdit.length >= arenaMin(arenaMode)) { arenaRec(arenaMode).team = arenaEdit.slice(); arenaEdit = null; commit(); if (PP.Cloud.flush) PP.Cloud.flush(); toast('Arena team saved'); } break;
+      case 'arena-find': arenaFind(); break;
+      case 'arena-go': arenaBattle(+id); break;
       case 'ev-battle': evBattle(id); break;
       case 'ev-legend': evBattle(id, b.dataset.legend); break;
       case 'ev-dungeon': evDungeon(id); break;
