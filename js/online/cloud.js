@@ -252,6 +252,7 @@ window.PP = window.PP || {};
     batch.set(db.doc('saves/' + uid), { json, device: DEVICE, at });
     batch.set(db.doc('players/' + uid), {
       name: s.named ? s.name : '', nameKey: s.named ? nameKey(s.name) : '', level: s.level || 1, avatar: s.avatar || (partner ? partner.species : ''),
+      pic: typeof s.avatarPic === 'string' && s.avatarPic.length < 60000 ? s.avatarPic : '',   // a custom profile picture (small JPEG), or none
       badges: Object.keys(s.badges || {}).length, caught: Object.keys((s.dex || {}).caught || {}).length, at,
       ver: (PP.Update && PP.Update.version) || 0,                   // which version of the game they run (Admin → Players)
       home: homeOf(s, partner),                                     // what friends see when they visit

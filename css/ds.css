@@ -274,6 +274,32 @@ h1, h2, h3, .sheet-head h2, .gate-title, .dlg-who, .row-title, .battle .hud-name
 .od-go { position: sticky; bottom: 0; padding: 14px 3px 4px; background: linear-gradient(transparent, var(--surface) 40%); }
 .od-go .btn { width: 100%; }
 
+/* ---------------- profile picture ---------------- */
+/* uploaded pictures are photos/drawings: smooth scaling, not the blocky one used for sprites */
+img.av-custom, .f-ava.own img { image-rendering: auto; object-fit: cover; width: 100%; height: 100%; }
+.f-ava.own { overflow: hidden; }
+/* the trainer card's picture is a button, with a small picture badge in the corner */
+.tc-avatar-btn { position: relative; cursor: pointer; padding: 0; transition: transform var(--dur-fast) steps(2); }
+.tc-avatar-btn:active { transform: translateY(2px); }
+.tc-edit { position: absolute; right: 2px; bottom: 2px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--pk-yellow); color: var(--ds-line); box-shadow: 0 0 0 2px var(--ds-line); }
+.tc-edit .ic { width: 13px; height: 13px; stroke-width: 2.4; }
+/* the Profile picture screen */
+.av-now { display: flex; align-items: center; gap: 14px; padding: 12px; margin: 3px 3px 6px; border-radius: var(--r); background: var(--surface); box-shadow: var(--frame), var(--drop); }
+.av-big { width: 76px; height: 76px; flex: none; border-radius: var(--r); overflow: hidden; display: grid; place-items: center; background: var(--surface-2);
+  box-shadow: 0 0 0 2px var(--ds-line); }
+.av-big img { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
+.av-big img.av-custom { image-rendering: auto; }
+.av-big .ic { width: 36px; height: 36px; color: var(--text-3); }
+.av-now b { display: block; font: 700 18px var(--font-ds); letter-spacing: .03em; }
+.av-now span { font-size: 13px; color: var(--text-2); }
+.av-actions { display: flex; gap: 12px; padding: 3px; }
+.av-upload { flex: 1; cursor: pointer; }
+.av-note { text-align: left; margin: 8px 0 0; font-size: 12.5px; }
+.icon-grid { gap: 12px; padding: 3px; }
+.icon-pick { border: 0; border-radius: var(--r-sm); background: var(--surface); box-shadow: 0 0 0 2px var(--border-strong); }
+.icon-pick.on { box-shadow: 0 0 0 2px var(--ds-line), 0 0 0 5px var(--pk-red); background: var(--accent-soft); color: var(--text); }
+
 /* ---------------- bars: square, outlined, like an HP bar ---------------- */
 .bar { border-radius: var(--r-xs); border: 2px solid var(--ds-line); box-shadow: none; }
 .bar > i { border-radius: 2px; }

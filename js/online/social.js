@@ -85,7 +85,7 @@ window.PP = window.PP || {};
     return snap.docs.map(d => Object.assign({ uid: d.id }, d.data()))
       .filter(p => p.uid !== me && !friends.has(p.uid) && typeof p.name === 'string' && p.name.trim())
       .slice(0, max)
-      .map(p => ({ uid: p.uid, name: p.name, avatar: p.avatar || '', level: p.level || 1, badges: p.badges || 0,
+      .map(p => ({ uid: p.uid, name: p.name, avatar: p.avatar || '', pic: p.pic || '', level: p.level || 1, badges: p.badges || 0,
         online: !!(p.online && Date.now() - ms(p.lastActive) < ONLINE_MS) }));
   };
   Social.relation = uid => S.friends.some(f => f.uid === uid) ? 'friend' : S.reqOut.some(r => r.to === uid) ? 'sent' : S.reqIn.some(r => r.from === uid) ? 'received' : 'none';

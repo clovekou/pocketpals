@@ -41,7 +41,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     { id: 'profile', icon: 'user', label: 'tabProfile' },
   ];
   // which tab lights up for each screen: the Shop lives in the Bag tab, Friends and Settings in Profile
-  const TAB_OF = { pals: 'pals', explore: 'explore', bag: 'bag', shop: 'bag', profile: 'profile', party: 'profile', settings: 'profile' };
+  const TAB_OF = { pals: 'pals', explore: 'explore', bag: 'bag', shop: 'bag', profile: 'profile', party: 'profile', settings: 'profile', avatar: 'profile' };
   // screens that share one tab show sub-tabs at the top: [kind, label]
   const GROUPS = {
     bag: () => [['bag', 'Items', 'bag'], ['shop', data.settings.tabShop, 'cart']],
@@ -532,7 +532,10 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     persist(); S.log('system', `Restored a backup (${save.name}, Lv ${save.level})`);
     location.reload();
   }
-  document.addEventListener('change', e => { if (e.target && e.target.id === 'restoreFile') restoreSave(e.target.files[0]); });
+  document.addEventListener('change', e => {
+    if (e.target && e.target.id === 'restoreFile') restoreSave(e.target.files[0]);
+    if (e.target && e.target.id === 'avatarFile') { setAvatarFile(e.target.files[0]); e.target.value = ''; }
+  });
 
   // ---------------- area bosses ----------------
   const waitText = ms => { const t = Math.max(1, Math.ceil(ms / 60000)), h = Math.floor(t / 60), m = t % 60; return h ? `${h}h ${m}m` : `${m}m`; };
@@ -1197,6 +1200,15 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   const petLabel = () => labelOf(partnerEntry());
   /** the Pokémon shown as the profile icon: the chosen one, or the partner */
   const avatarSpecies = () => speciesOf(save.avatar) || petSpecies();
+  /** a custom profile picture: only a small JPEG/PNG/WebP image made in this page (so it can't carry anything else) */
+  const safePic = u => (typeof u === 'string' && u.length < 60000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(u) ? u : '');
+  const avatarPic = () => safePic(save.avatarPic);
+  /** the player's own picture as HTML: their custom picture, else the chosen Pokémon's portrait */
+  function myAvatarHTML() {
+    const own = avatarPic(); if (own) return `<img class="av-custom" src="${own}" alt="">`;
+    const sp = avatarSpecies(), pic = sp && PP.Sprite.portrait(sp.folder);
+    return pic ? `<img ${picAttrs(sp, ownShiny(sp))} alt="">` : '';
+  }
   /** is the player's Pokémon of this species shiny? (the partner if it's that species, otherwise any one they own) */
   const ownShiny = sp => { if (!sp) return false; const pe = partnerEntry(); return pe && pe.species === sp.id ? !!pe.shiny : save.box.some(e => e.species === sp.id && e.shiny); };
   /** an <img> tag's src + fallback for a portrait, shiny or not (a missing shiny picture falls back to the recoloured normal one) */
@@ -1257,9 +1269,29 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   }
   function setAvatar(species) {
     const sp = speciesOf(species); if (!sp || !save.box.some(e => e.species === species)) return;
-    save.avatar = species;
-    S.log('system', `Profile icon changed to ${sp.name}`);
-    commit(); toast('Profile icon updated');
+    save.avatar = species; save.avatarPic = '';
+    S.log('system', `Profile picture changed to ${sp.name}`);
+    commit(); toast('Profile picture updated');
+  }
+
+  /** an uploaded picture: cropped to a square from the middle, made 128 × 128 and saved as a small JPEG */
+  async function setAvatarFile(file) {
+    if (!file || !/^image\//.test(file.type)) return toast('Pick a picture file (JPG or PNG).', 'warn');
+    if (file.size > 15e6) return toast('That picture is too big. Try a smaller one.', 'warn');
+    let img;
+    try { img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = URL.createObjectURL(file); }); }
+    catch (e) { return toast('Couldn’t open that picture. Try another one.', 'warn'); }
+    const N = 128, c = document.createElement('canvas'); c.width = c.height = N;
+    const g = c.getContext('2d'), side = Math.min(img.naturalWidth, img.naturalHeight);
+    g.fillStyle = '#fff'; g.fillRect(0, 0, N, N);
+    g.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, N, N);
+    URL.revokeObjectURL(img.src);
+    let url = c.toDataURL('image/jpeg', .85);
+    for (let q = .7; url.length > 40000 && q > .3; q -= .15) url = c.toDataURL('image/jpeg', q);
+    if (!safePic(url)) return toast('Couldn’t use that picture. Try another one.', 'warn');
+    save.avatarPic = url;
+    S.log('system', 'Profile picture changed to a custom picture');
+    commit(); toast('Profile picture updated'); openSheet('profile');
   }
 
   const petCanvas = $('petCanvas'), petCtx = petCanvas.getContext('2d');
@@ -2032,11 +2064,11 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     applyScene();
 
     // profile icon: the chosen Pokémon's portrait (the partner's by default)
-    const sp = avatarSpecies(), pic = sp && PP.Sprite.portrait(sp.folder), avShiny = ownShiny(sp);
-    const avSig = (pic || 'none') + (avShiny ? '*' : '');
+    const sp = avatarSpecies(), pic = sp && PP.Sprite.portrait(sp.folder), avShiny = ownShiny(sp), own = avatarPic();
+    const avSig = own ? own.length + own.slice(-24) : (pic || 'none') + (avShiny ? '*' : '');
     if (sig.avatar !== avSig) {
       sig.avatar = avSig;
-      document.querySelector('.avatar').innerHTML = pic ? `<img ${picAttrs(sp, avShiny)} alt="">` : '<span class="avatar-empty"></span>';
+      document.querySelector('.avatar').innerHTML = myAvatarHTML() || '<span class="avatar-empty"></span>';
     }
 
     // area card
@@ -2411,6 +2443,23 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
           </button>`).join('')}</div>
         <button class="btn btn-primary starter-go" data-do="choose-starter" ${pick ? '' : 'disabled'}>${pick ? `Choose ${esc(pick.name)}` : 'Pick a Pokémon'}</button>` };
     },
+    avatar() {
+      const own = avatarPic(), icon = own ? '' : (avatarSpecies() || {}).id, owned = [...new Set(save.box.map(b => b.species))].map(speciesOf).filter(Boolean);
+      return { title: 'Profile picture', body: `
+        <button class="f-back" data-do="sheet" data-kind="profile">${I('chevron')}Trainer</button>
+        <div class="av-now"><span class="av-big">${myAvatarHTML() || I('user')}</span>
+          <div><b>${esc(save.name)}</b><span>${own ? 'Your own picture' : avatarSpecies() ? avatarSpecies().name : 'No picture yet'} · friends see this too</span></div></div>
+        <div class="sec-label">Your own picture</div>
+        <div class="av-actions">
+          <label class="btn btn-primary av-upload" for="avatarFile">${I('upload')}${own ? 'Change picture' : 'Upload a picture'}</label>
+          ${own ? `<button class="btn" data-do="avatar-clear">${I('trash')}Remove</button>` : ''}
+          <input type="file" id="avatarFile" accept="image/*" hidden></div>
+        <p class="muted av-note">Pick a photo or drawing. It’s cut to a square from the middle.</p>
+        <div class="sec-label">Or one of your Pokémon</div>
+        ${owned.length ? `<div class="icon-grid">${owned.map(p => { const pic = PP.Sprite.portrait(p.folder);
+          return `<button class="icon-pick${p.id === icon ? ' on' : ''}" data-do="avatar" data-id="${esc(p.id)}" title="${esc(p.name)}" aria-pressed="${p.id === icon}">${pic ? `<img ${picAttrs(p, ownShiny(p))} alt="">` : I('pokeball')}<span>${esc(p.name)}</span></button>`; }).join('')}</div>`
+          : '<p class="muted" style="text-align:left">Choose a starter first.</p>'}` };
+    },
     olddata() {
       const title = 'Old Data', O = oldXfer, OS = PP.OldSave;
       if (!PP.Cloud.on || !OS) return { title, body: empty('download', 'Needs Google sign-in', 'Sign in with Google to bring Pokémon over from the first Pocket Pals.') };
@@ -2457,7 +2506,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       return { title: s.tabProfile, body: `
         <section class="trainer-card theme-${esc((CARD_THEMES.find(t => t.id === save.cardTheme && t.ok()) || CARD_THEMES[0]).id)}">
           <div class="tc-top">
-            <span class="tc-avatar">${pic ? `<img ${picAttrs(av, ownShiny(av))} alt="">` : I('user')}</span>
+            <button class="tc-avatar tc-avatar-btn" data-do="sheet" data-kind="avatar" aria-label="Change your profile picture">${myAvatarHTML() || I('user')}<span class="tc-edit" aria-hidden="true">${I('image')}</span></button>
             <div class="tc-who"><b>${esc(save.name)}</b><span>${STAGE[0]} · trainer for ${days} day${days === 1 ? '' : 's'}</span></div>
             <span class="tc-level"><small>Lv</small><b class="tnum">${save.level}</b></span>
           </div>
@@ -2493,7 +2542,6 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
           <div class="row-main"><div class="row-title">Pokémon & Pokédex</div><div class="row-sub">${save.box.length} Pokémon in your PC box</div></div>${I('chevron')}</button>` };
     },
     settings() {
-      const icon = (avatarSpecies() || {}).id, owned = [...new Set(save.box.map(b => b.species))].map(speciesOf).filter(Boolean);
       return { title: 'Profile & settings', body: `
         <div class="sec-label">In-game name</div>
         ${SO.on ? `<div class="f-me"><b>${esc(save.name)}</b><span>Your unique player name. Friends find you by it, so it can’t be changed.</span></div>`
@@ -2505,10 +2553,6 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
           <span class="switch"><input type="checkbox" data-expshare ${save.expShareOn ? 'checked' : ''}><span></span></span></label>` : ''}
         ${loginCardHTML() ? `<div class="sec-label">Daily login</div>${loginCardHTML()}` : ''}
         ${installHTML()}
-        <div class="sec-label">Profile icon</div>
-        ${owned.length ? `<div class="icon-grid">${owned.map(p => { const pic = PP.Sprite.portrait(p.folder);
-          return `<button class="icon-pick${p.id === icon ? ' on' : ''}" data-do="avatar" data-id="${esc(p.id)}" title="${esc(p.name)}" aria-pressed="${p.id === icon}">${pic ? `<img ${picAttrs(p, ownShiny(p))} alt="">` : I('pokeball')}<span>${esc(p.name)}</span></button>`; }).join('')}</div>
-          <p class="muted" style="margin-top:8px;text-align:left">Pick from the Pokémon in your PC box.</p>` : '<p class="muted" style="text-align:left">Choose a starter first.</p>'}
         <div class="sec-label">Theme colour</div>
         <div class="color-row" role="radiogroup" aria-label="Theme colour">${UI_COLORS.map(([id, name, hex]) => { const on = (save.uiColor || 'red') === id;
           return `<button class="color-dot${on ? ' on' : ''}" role="radio" aria-checked="${on}" data-do="ui-color" data-id="${id}" style="--sw:${hex}" title="${name}">
@@ -2547,7 +2591,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   const handled = new Set();              // trades and battles this tab already acted on
   let pvpOn = null;
   const portraitOf = sp => { const p = speciesOf(sp); return p ? PP.Sprite.portrait(p.folder) : null; };
-  const avatarImg = sp => { const pic = sp && portraitOf(sp); return `<span class="f-ava">${pic ? `<img src="${pic}" alt="">` : I('user')}</span>`; };
+  const avatarImg = (sp, own) => { const c = safePic(own), pic = c || (sp && portraitOf(sp)); return `<span class="f-ava${c ? ' own' : ''}">${pic ? `<img src="${pic}" alt="">` : I('user')}</span>`; };
   function agoText(t) {
     if (!t) return 'a while ago';
     const m = Math.round((Date.now() - t) / 60000);
@@ -2644,7 +2688,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const fr = st.friends.slice().sort((a, b) => (SO.isOnline(b.uid) - SO.isOnline(a.uid)) || a.name.localeCompare(b.name));
     const friends = fr.map(f => {
       const p = st.profiles[f.uid] || {}, n = offersIn().filter(t => t.from === f.uid).length + invitesIn().filter(b => b.a === f.uid).length;
-      return `<button class="row f-row" data-do="friend" data-id="${esc(f.uid)}">${avatarImg(p.avatar)}${dot(f.uid)}
+      return `<button class="row f-row" data-do="friend" data-id="${esc(f.uid)}">${avatarImg(p.avatar, p.pic)}${dot(f.uid)}
         <div class="row-main"><div class="row-title">${esc(f.name)}${SO.unread(f) ? ' <span class="f-new">new message</span>' : ''}</div>
         <div class="row-sub">${esc(statusText(f.uid))}${p.level ? ` · Lv ${p.level}` : ''}${p.badges ? ` · ${p.badges} badge${p.badges === 1 ? '' : 's'}` : ''}</div></div>
         <div class="row-side">${n ? `<span class="tab-dot">${n}</span>` : ''}${I('chevron')}</div></button>`;
@@ -2655,7 +2699,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       : sug.length ? sug.map(p => { const rel = SO.relation(p.uid);
           const btn = rel === 'sent' ? '<span class="qty">Requested</span>'
             : `<button class="btn btn-primary btn-sm" data-do="f-add" data-id="${esc(p.uid)}" data-name="${esc(p.name)}">${rel === 'received' ? 'Accept' : 'Add'}</button>`;
-          return `<div class="row f-sug">${avatarImg(p.avatar)}<div class="row-main"><div class="row-title">${p.online ? '<i class="f-dot on" title="Online"></i>' : ''}${esc(p.name)}</div>
+          return `<div class="row f-sug">${avatarImg(p.avatar, p.pic)}<div class="row-main"><div class="row-title">${p.online ? '<i class="f-dot on" title="Online"></i>' : ''}${esc(p.name)}</div>
             <div class="row-sub">Trainer Lv ${p.level}${p.badges ? ` · ${p.badges} badge${p.badges === 1 ? '' : 's'}` : ''}${p.online ? ' · online' : ''}</div></div><div class="row-side">${btn}</div></div>`; }).join('')
       : '<p class="muted" style="text-align:left">No other players to suggest right now.</p>';
     return `<div class="f-me"><small>Your player name</small><b>${esc(save.name)}</b><span>Friends find you by this name.</span></div>
@@ -2688,7 +2732,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const inOffer = offersIn().find(t => t.from === f.uid), outOffer = offersOut().find(t => t.to === f.uid);
     const trade = tradeHTML(f, inOffer, outOffer);
     return `<button class="f-back" data-do="friend" data-id="">${I('chevron')}Friends</button>
-      <div class="f-head">${avatarImg(p.avatar)}<div><b>${esc(f.name)}</b><span>${dot(f.uid)}${esc(statusText(f.uid))}${p.level ? ` · Trainer Lv ${p.level}` : ''}</span>
+      <div class="f-head">${avatarImg(p.avatar, p.pic)}<div><b>${esc(f.name)}</b><span>${dot(f.uid)}${esc(statusText(f.uid))}${p.level ? ` · Trainer Lv ${p.level}` : ''}</span>
         <small>${p.caught ? `${p.caught} Pokémon caught` : ''}${p.badges ? ` · ${p.badges} badge${p.badges === 1 ? '' : 's'}` : ''}</small></div>
         <button class="f-chat-btn" data-do="f-chat" aria-label="Chat with ${esc(f.name)}" title="Chat">${I('chat')}${SO.unread(f) ? '<i class="f-chat-dot" aria-hidden="true"></i>' : ''}</button></div>
       <div class="sec-label">Visit</div>
@@ -2704,7 +2748,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     if (chatPair !== f.id) openChat(f.id);
     return `<div class="chat-screen">
       <div class="chat-top"><button class="chat-back" data-do="f-chat-close" aria-label="Back to ${esc(f.name)}">${I('chevron')}</button>
-        ${avatarImg(p.avatar)}<div class="chat-who"><b>${esc(f.name)}</b><span>${dot(f.uid)}${esc(statusText(f.uid))}</span></div></div>
+        ${avatarImg(p.avatar, p.pic)}<div class="chat-who"><b>${esc(f.name)}</b><span>${dot(f.uid)}${esc(statusText(f.uid))}</span></div></div>
       <div class="chat-log" id="chatLog" aria-live="polite">${chatHTML()}</div>
       <form class="chat-bar" data-form="chat"><input id="chatInput" placeholder="Message ${esc(f.name)}…" maxlength="300" autocomplete="off" enterkeyhint="send">
         <button class="chat-send" type="submit" aria-label="Send">${I('send')}</button></form></div>`;
@@ -3083,7 +3127,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
     const el = document.createElement('div'); el.id = 'incoming'; el.className = 'incoming';
     el.innerHTML = `<div class="inc-scrim" data-do="pop-close"></div><div class="inc-card" role="dialog" aria-modal="true" style="--c:${battle ? '#e8590c' : '#2f86eb'}">
       <span class="inc-kicker">${I(battle ? 'swords' : 'box')}${battle ? 'Battle challenge' : 'Trade offer'}</span>
-      <div class="inc-who">${avatarImg(prof.avatar)}<p><b>${esc(name)}</b> ${battle ? 'challenges you to a live battle!' : 'wants to trade with you. They offer:'}</p></div>
+      <div class="inc-who">${avatarImg(prof.avatar, prof.pic)}<p><b>${esc(name)}</b> ${battle ? 'challenges you to a live battle!' : 'wants to trade with you. They offer:'}</p></div>
       ${battle ? '' : entryCard(x.offer)}
       <div class="inc-actions">${battle
         ? `<button class="btn" data-do="b-decline" data-id="${esc(x.id)}">Not now</button><button class="btn btn-primary" data-do="b-accept" data-id="${esc(x.id)}">${I('swords')}Battle!</button>`
@@ -3475,10 +3519,12 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
   // ---- announcement: "recover your old Pokémon" (Old Data), shown once to each player who can still use it.
   // Its buttons wait 3 seconds before they can be pressed, so it gets read.
   const oldEligible = () => !!(PP.Cloud.on && PP.OldSave && save.named && petSpecies() && save.tutorialDone && !save.oldImport);
+  // ?preview=announce in the address shows it once now, for a look, without counting it as seen
+  let announcePreview = /[?&]preview=announce\b/.test(location.search);
   function announceShow() {
-    if (save.oldNotice || !oldEligible() || loginNew) return;
+    if (!announcePreview && (save.oldNotice || !oldEligible() || loginNew)) return;
     if (sheetKind || storyOn() || dun || walk || !$('battleLayer').hidden || pvpOn || $('reveal')) return;
-    save.oldNotice = Date.now(); persist();
+    if (announcePreview) announcePreview = false; else { save.oldNotice = Date.now(); persist(); }
     reveal({ kicker: 'Announcement', color: '#2a75bb', sound: 'message', hero: `<div class="rv-gift">${I('download')}</div>`,
       title: 'Recover your old Pokémon!',
       sub: 'Played the first Pocket Pals? You can now bring your Pokémon from the old game into this one. They start again at Lv 1. Tap “Old Data” under your quest button any time.',
@@ -4061,7 +4107,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'story-go': runStep(PP.Story.current(data, save)); break;
       case 'wild': { const l = locOf(id); if (l) explore(l, true); break; }
       case 'pals-view': palsView = id; renderSheet(); break;
-      case 'avatar': setAvatar(id); break;
+      case 'avatar': setAvatar(id); if (sheetKind === 'avatar') openSheet('profile'); break;
       case 'choose-starter': { const sp = data.pokemon.find(p => p.id === starterPick); if (sp) choose(sp); break; }
       case 'bag-cat': bagCat = id; bagPick = null; renderSheet(); $('sheetBody').scrollTop = 0; break;
       case 'cat': {
@@ -4093,6 +4139,7 @@ PP.whenReady(function () {   // after sign-in when online (js/online/cloud.js), 
       case 'gift-claim': claimWelcome(); break;
       case 'gift-open': openGift(id === 'v2' ? 'v2' : 'welcome'); break;
       case 'gift-type': giftType = id; document.querySelectorAll('.wg-type').forEach(x => x.classList.toggle('on', x.dataset.id === id)); filterGift(); break;
+      case 'avatar-clear': save.avatarPic = ''; S.log('system', 'Custom profile picture removed'); commit(); toast('Picture removed'); break;
       case 'old-announce-go': closeReveal(true); openSheet('olddata'); break;
       case 'old-signin': oldSignIn(); break;
       case 'old-load': oldLoad(); break;
